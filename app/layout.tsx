@@ -1,49 +1,9 @@
-import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
+import { SiteProvider } from '@/components/site-provider'
+import { SiteHeader, SiteFooter } from '@/components/site-shell'
+import { agency } from '@/lib/site-data'
 import './globals.css'
 
-export const metadata: Metadata = {
-  title: 'CasaDrive | Location de voitures à Casablanca',
-  description: 'Louez votre voiture à Casablanca en toute simplicité avec CasaDrive : véhicules fiables, prix transparents et livraison flexible.',
-  generator: 'v0.app',
-  icons: {
-    icon: [
-      {
-        url: '/icon-light-32x32.png',
-        media: '(prefers-color-scheme: light)',
-      },
-      {
-        url: '/icon-dark-32x32.png',
-        media: '(prefers-color-scheme: dark)',
-      },
-      {
-        url: '/icon.svg',
-        type: 'image/svg+xml',
-      },
-    ],
-    apple: '/apple-icon.png',
-  },
-}
-
-export const viewport: Viewport = {
-  colorScheme: 'light dark',
-  themeColor: [
-    { media: '(prefers-color-scheme: light)', color: 'white' },
-    { media: '(prefers-color-scheme: dark)', color: 'black' },
-  ],
-}
-
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode
-}>) {
-  return (
-    <html lang="fr">
-      <body className="antialiased">
-        {children}
-        {process.env.NODE_ENV === 'production' && <Analytics />}
-      </body>
-    </html>
-  )
-}
+export const metadata:Metadata={title:{default:`${agency.name} | Location de voitures à ${agency.city}`,template:`%s | ${agency.name}`},description:`${agency.name} à ${agency.city} : consultez des véhicules, estimez votre location et préparez une demande à confirmer par notre agence.`,robots:{index:false,follow:false},icons:{icon:'/icon.svg'}}
+export const viewport:Viewport={width:'device-width',initialScale:1,themeColor:'#0B0B0D'}
+export default function RootLayout({children}:{children:React.ReactNode}){return <html lang="fr" data-scroll-behavior="smooth"><body><SiteProvider><SiteHeader/><main id="main-content">{children}</main><SiteFooter/></SiteProvider></body></html>}
