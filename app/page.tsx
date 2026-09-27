@@ -1,5 +1,2 @@
-import CasaDriveHome from '@/components/casadrive-home'
-
-export default function Page() {
-  return <CasaDriveHome />
-}
+import { HomePage } from '@/components/public-pages'
+export default function Page(){return <HomePage/>}

@@ -1,0 +1,70 @@
+'use client'
+import Image from 'next/image'
+import Link from 'next/link'
+import { usePathname, useRouter } from 'next/navigation'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { CalendarDays, CarFront, CreditCard, LayoutDashboard, LogOut, Menu, Users, UserRound, X } from 'lucide-react'
+import { adminClient, AdminRequestError } from '@/lib/admin-client'
+import type { StaffUser } from '@/lib/admin-types'
+
+type AdminContextValue = { user: StaffUser | null; loading: boolean; error: string; refresh: () => Promise<void> }
+const AdminContext = createContext<AdminContextValue | null>(null)
+export function useAdmin() { const value = useContext(AdminContext); if (!value) throw new Error('AdminProvider manquant'); return value }
+
+const links = [
+  { href:'/gestion', label:'Tableau de bord', icon:LayoutDashboard },
+  { href:'/gestion/reservations', label:'Réservations', icon:CalendarDays },
+  { href:'/gestion/clients', label:'Clients', icon:UserRound },
+  { href:'/gestion/paiements', label:'Paiements', icon:CreditCard },
+  { href:'/gestion/vehicules', label:'Véhicules', icon:CarFront },
+  { href:'/gestion/equipe', label:'Équipe', icon:Users, ownerOnly:true },
+]
+
+export function AdminShell({ children }: { children: ReactNode }) {
+  const pathname = usePathname()
+  const router = useRouter()
+  const [user,setUser] = useState<StaffUser | null>(null)
+  const [loading,setLoading] = useState(true)
+  const [error,setError] = useState('')
+  const [menuOpen,setMenuOpen] = useState(false)
+  async function refresh() {
+    setLoading(true)
+    try { const session = await adminClient.session(); setUser(session.user); setError('') }
+    catch (cause) {
+      setUser(null)
+      setError(cause instanceof AdminRequestError && cause.status === 503 ? cause.message : '')
+    } finally { setLoading(false) }
+  }
+  useEffect(() => { void refresh() }, [])
+  useEffect(() => { if (!loading && !user && pathname !== '/gestion/connexion') router.replace('/gestion/connexion') }, [loading,user,pathname,router])
+  useEffect(() => { setMenuOpen(false) }, [pathname])
+
+  async function logout() {
+    try { await adminClient.logout() } finally { setUser(null); router.replace('/gestion/connexion'); router.refresh() }
+  }
+
+  const isLogin = pathname === '/gestion/connexion'
+  return <AdminContext.Provider value={{ user, loading, error, refresh }}>
+    {isLogin ? children : loading ? <div className="admin-loading" role="status">Chargement de l’espace de gestion…</div> : !user ? <div className="admin-loading" role="status">Redirection vers la connexion…</div> :
+    <div className="admin-app">
+      <aside className={`admin-sidebar ${menuOpen ? 'open' : ''}`}>
+        <Link href="/gestion" className="admin-brand" aria-label="BTM DRIVE · Gestion"><Image src="/btm-drive-logo.jpg" alt="" width={56} height={56}/><span>BTM DRIVE<small>ESPACE DE GESTION</small></span></Link>
+        <nav aria-label="Navigation de gestion">{links.filter(link=>!link.ownerOnly || user.role==='owner').map(({ href,label,icon:Icon })=><Link href={href} key={href} className={pathname===href?'active':''}><Icon size={18}/>{label}</Link>)}</nav>
+        <div className="admin-sidebar-bottom"><Link href="/">Voir le site public</Link><button type="button" onClick={logout}><LogOut size={17}/> Se déconnecter</button></div>
+      </aside>
+      {menuOpen && <button className="admin-sidebar-backdrop" type="button" onClick={()=>setMenuOpen(false)} aria-label="Fermer le menu"/>}
+      <div className="admin-content">
+        <header className="admin-topbar"><button className="admin-menu-button" type="button" onClick={()=>setMenuOpen(!menuOpen)} aria-label={menuOpen?'Fermer le menu':'Ouvrir le menu'} aria-expanded={menuOpen}>{menuOpen?<X/>:<Menu/>}</button><span className="admin-topbar-title">BTM DRIVE <em>/ Gestion</em></span><div className="admin-profile"><span>{user.name}<small>{user.role==='owner'?'Propriétaire':'Réceptionniste'}</small></span><b>{user.name.charAt(0).toUpperCase()}</b></div></header>
+        <div className="admin-page">{children}</div>
+      </div>
+    </div>}
+  </AdminContext.Provider>
+}
+
+export function AdminHeading({ eyebrow, title, description, action }: { eyebrow:string; title:string; description?:string; action?:ReactNode }) {
+  return <div className="admin-heading"><div><span className="admin-eyebrow">{eyebrow}</span><h1>{title}</h1>{description&&<p>{description}</p>}</div>{action}</div>
+}
+
+export function AdminMessage({ children, kind='error' }: { children:ReactNode; kind?:'error'|'info'|'success' }) {
+  return <p className={`admin-message ${kind}`} role={kind==='error'?'alert':'status'}>{children}</p>
+}
