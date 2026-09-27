@@ -1,8 +1,8 @@
 {
-  "name": "my-project",
+  "name": "btm-location",
   "version": "0.1.0",
   "private": true,
-  "packageManager": "pnpm@12.3.4",
+  "packageManager": "npm@11.14.1",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
