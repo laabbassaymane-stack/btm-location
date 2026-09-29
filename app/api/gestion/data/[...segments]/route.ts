@@ -51,7 +51,7 @@ async function getVehiclesFromSupabase() {
   const { data: vehicles, error: vehiclesError } = await supabase
     .from("vehicles")
     .select(
-      "id, brand, model, registration_number, category, daily_rate, status"
+      "id, brand, model, registration_number, category, daily_rate, security_deposit, included_km, extra_km_rate, transmission, fuel, seats, doors, luggage, air_conditioning, production_year, color, image_url, description_fr, description_en, conditions_fr, conditions_en, status, is_demo"
     )
     .order("brand")
     .order("model")
@@ -119,7 +119,25 @@ async function getVehiclesFromSupabase() {
       registration: vehicle.registration_number,
       category: vehicle.category,
       dailyPriceDh: vehicle.daily_rate,
+      securityDepositDh: vehicle.security_deposit,
+      includedKm: vehicle.included_km,
+      extraKmPriceDh: vehicle.extra_km_rate,
+      transmission: vehicle.transmission,
+      fuel: vehicle.fuel,
+      seats: vehicle.seats,
+      doors: vehicle.doors,
+      luggage: vehicle.luggage,
+      airConditioning: vehicle.air_conditioning,
+      productionYear: vehicle.production_year,
+      color: vehicle.color ?? "",
+      imageUrl: vehicle.image_url ?? "",
+      descriptionFr: vehicle.description_fr ?? "",
+      descriptionEn: vehicle.description_en ?? "",
+      conditionsFr: vehicle.conditions_fr ?? "",
+      conditionsEn: vehicle.conditions_en ?? "",
+      operationalStatus: vehicle.status,
       status,
+      isDemo: vehicle.is_demo,
     }
   })
 

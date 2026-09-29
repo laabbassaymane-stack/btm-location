@@ -1,31 +1,120 @@
-import type { StaffAccount, StaffClient, StaffPayment, StaffReservation, StaffUser, StaffVehicle } from './admin-types'
+import type {
+  StaffAccount,
+  StaffClient,
+  StaffPayment,
+  StaffReservation,
+  StaffUser,
+  StaffVehicle,
+  VehicleFormInput,
+  VehicleUpdateInput,
+} from './admin-types'
 
 export class AdminRequestError extends Error {
-  constructor(message: string, public status: number) { super(message) }
+  constructor(
+    message: string,
+    public status: number
+  ) {
+    super(message)
+  }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function request<T>(
+  path: string,
+  init?: RequestInit
+): Promise<T> {
   const response = await fetch(`/api/gestion/${path}`, {
     ...init,
     credentials: 'same-origin',
     cache: 'no-store',
-    headers: { 'Content-Type':'application/json', ...init?.headers },
+    headers: {
+      'Content-Type': 'application/json',
+      ...init?.headers,
+    },
   })
+
   const body = await response.json().catch(() => ({}))
-  if (!response.ok) throw new AdminRequestError(body.message || 'Le serveur est indisponible. Réessayez.', response.status)
+
+  if (!response.ok) {
+    throw new AdminRequestError(
+      body.message || 'Le serveur est indisponible. Réessayez.',
+      response.status
+    )
+  }
+
   return body as T
 }
 
 export const adminClient = {
-  session: () => request<{ user: StaffUser }>('session'),
-  login: (email: string, password: string) => request<{ user: StaffUser }>('login', { method:'POST', body:JSON.stringify({ email, password }) }),
-  logout: () => request<{ ok: boolean }>('logout', { method:'POST' }),
-  reservations: () => request<StaffReservation[]>('data/reservations'),
-  updateReservation: (id: string, patch: Partial<Pick<StaffReservation,'status'|'notes'>>) => request<StaffReservation>(`data/reservations/${encodeURIComponent(id)}`, { method:'PATCH', body:JSON.stringify(patch) }),
-  vehicles: () => request<StaffVehicle[]>('data/vehicles'),
-  updateVehicle: (id: string, patch: Partial<Pick<StaffVehicle,'dailyPriceDh'|'status'>>) => request<StaffVehicle>(`data/vehicles/${encodeURIComponent(id)}`, { method:'PATCH', body:JSON.stringify(patch) }),
-  clients: () => request<StaffClient[]>('data/clients'),
-  payments: () => request<StaffPayment[]>('data/payments'),
-  manualPayment: (reservationId: string, amountDh: number, method: string) => request<StaffPayment>('data/payments', { method:'POST', body:JSON.stringify({ reservationId, amountDh, method }) }),
-  accounts: () => request<StaffAccount[]>('data/users'),
+  session: () =>
+    request<{ user: StaffUser }>('session'),
+
+  login: (email: string, password: string) =>
+    request<{ user: StaffUser }>('login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    }),
+
+  logout: () =>
+    request<{ ok: boolean }>('logout', {
+      method: 'POST',
+    }),
+
+  reservations: () =>
+    request<StaffReservation[]>('data/reservations'),
+
+  updateReservation: (
+    id: string,
+    patch: Partial<Pick<StaffReservation, 'status' | 'notes'>>
+  ) =>
+    request<StaffReservation>(
+      `data/reservations/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      }
+    ),
+
+  vehicles: () =>
+    request<StaffVehicle[]>('data/vehicles'),
+
+  createVehicle: (input: VehicleFormInput) =>
+    request<{ id: string }>('data/vehicles', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+
+  updateVehicle: (
+    id: string,
+    patch: VehicleUpdateInput
+  ) =>
+    request<{ id: string }>(
+      `data/vehicles/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      }
+    ),
+
+  clients: () =>
+    request<StaffClient[]>('data/clients'),
+
+  payments: () =>
+    request<StaffPayment[]>('data/payments'),
+
+  manualPayment: (
+    reservationId: string,
+    amountDh: number,
+    method: string
+  ) =>
+    request<StaffPayment>('data/payments', {
+      method: 'POST',
+      body: JSON.stringify({
+        reservationId,
+        amountDh,
+        method,
+      }),
+    }),
+
+  accounts: () =>
+    request<StaffAccount[]>('data/users'),
 }

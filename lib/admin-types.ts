@@ -27,6 +27,28 @@ export type StaffReservation = {
   notes: string
 }
 
+export type VehicleFuel =
+  | 'gasoline'
+  | 'diesel'
+  | 'hybrid'
+  | 'electric'
+
+export type VehicleTransmission =
+  | 'manual'
+  | 'automatic'
+
+export type VehicleOperationalStatus =
+  | 'active'
+  | 'maintenance'
+  | 'inactive'
+
+export type VehicleDisplayStatus =
+  | 'available'
+  | 'reserved'
+  | 'rented'
+  | 'maintenance'
+  | 'inactive'
+
 export type StaffVehicle = {
   id: string
   brand: string
@@ -34,9 +56,35 @@ export type StaffVehicle = {
   registration: string
   category: string
   dailyPriceDh: number
-  status: 'available' | 'reserved' | 'rented' | 'maintenance' | 'inactive'
+  securityDepositDh: number
+  includedKm: number
+  extraKmPriceDh: number
+  transmission: VehicleTransmission
+  fuel: VehicleFuel
+  seats: number
+  doors: number
+  luggage: number
+  airConditioning: boolean
+  productionYear: number | null
+  color: string
+  imageUrl: string
+  descriptionFr: string
+  descriptionEn: string
+  conditionsFr: string
+  conditionsEn: string
+  operationalStatus: VehicleOperationalStatus
+  status: VehicleDisplayStatus
+  isDemo: boolean
 }
+export type VehicleFormInput = Omit<
+  StaffVehicle,
+  'id' | 'status' | 'isDemo'
+>
 
+export type VehicleUpdateInput =
+  Partial<VehicleFormInput> & {
+    status?: VehicleDisplayStatus
+  }
 export type StaffClient = {
   id: string
   name: string
@@ -44,7 +92,6 @@ export type StaffClient = {
   email?: string
   reservationCount: number
 }
-
 export type StaffPayment = {
   id: string
   reservationReference: string
