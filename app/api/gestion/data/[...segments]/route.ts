@@ -1,5 +1,8 @@
 import { createClient } from "@/lib/supabase/server"
-import type { StaffVehicle } from "@/lib/admin-types"
+import type {
+  StaffReservation,
+  StaffVehicle,
+} from "@/lib/admin-types"
 import type { Database } from "@/types/database.types"
 import {
   backendEndpoint,
@@ -20,6 +23,155 @@ const resources = [
 ] as const
 
 type Resource = (typeof resources)[number]
+
+type ReservationQueryRow = Pick<
+  Database["public"]["Tables"]["reservations"]["Row"],
+  | "id"
+  | "booking_reference"
+  | "pickup_at"
+  | "return_at"
+  | "pickup_location"
+  | "return_location"
+  | "status"
+  | "total_amount"
+  | "internal_notes"
+> & {
+    customer: Pick<
+      Database["public"]["Tables"]["customers"]["Row"],
+      "full_name" | "phone"
+    > | null
+    vehicle: Pick<
+      Database["public"]["Tables"]["vehicles"]["Row"],
+      "brand" | "model"
+    > | null
+    payments: Array<
+      Pick<
+        Database["public"]["Tables"]["payments"]["Row"],
+        "amount" | "direction" | "status"
+      >
+    >
+  }
+
+async function getReservationsFromSupabase() {
+  const supabase = await createClient()
+
+  const { data: claimsData, error: claimsError } =
+    await supabase.auth.getClaims()
+
+  const userId = claimsData?.claims?.sub
+
+  if (claimsError || !userId) {
+    return Response.json(
+      { message: "Session non authentifiée." },
+      { status: 401 }
+    )
+  }
+
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("role, is_active")
+    .eq("id", userId)
+    .single()
+
+  if (profileError || !profile?.is_active) {
+    return Response.json(
+      { message: "Accès non autorisé." },
+      { status: 403 }
+    )
+  }
+
+  const { data, error } = await supabase
+    .from("reservations")
+    .select(
+      "id, booking_reference, pickup_at, return_at, pickup_location, return_location, status, total_amount, internal_notes, customer:customers!reservations_customer_id_fkey(full_name, phone), vehicle:vehicles!reservations_vehicle_id_fkey(brand, model), payments(amount, direction, status)"
+    )
+    .order("created_at", { ascending: false })
+
+  if (error) {
+    console.error("Unable to load reservations:", error)
+
+    return Response.json(
+      { message: "Impossible de charger les réservations." },
+      { status: 500 }
+    )
+  }
+
+  const statusMap: Record<
+    Database["public"]["Enums"]["reservation_status"],
+    StaffReservation["status"]
+  > = {
+    pending: "requested",
+    confirmed: "confirmed",
+    in_progress: "active",
+    completed: "completed",
+    cancelled: "cancelled",
+  }
+
+  const reservations = (data ?? []) as ReservationQueryRow[]
+
+  const result: StaffReservation[] = reservations.map((reservation) => {
+    const completedPayments = reservation.payments.filter(
+      (payment) => payment.status === "completed"
+    )
+    const paidAmount = completedPayments.reduce(
+      (total, payment) =>
+        total +
+        (payment.direction === "refund"
+          ? -payment.amount
+          : payment.amount),
+      0
+    )
+    const paidDh = Math.max(0, paidAmount)
+    const hasPendingPayment = reservation.payments.some(
+      (payment) => payment.status === "pending"
+    )
+    const hasCompletedRefund = completedPayments.some(
+      (payment) => payment.direction === "refund"
+    )
+
+    let paymentStatus: StaffReservation["paymentStatus"]
+
+    if (hasPendingPayment) {
+      paymentStatus = "pending"
+    } else if (
+      reservation.total_amount > 0 &&
+      paidDh >= reservation.total_amount
+    ) {
+      paymentStatus = "paid"
+    } else if (paidDh > 0) {
+      paymentStatus = "partial"
+    } else if (hasCompletedRefund) {
+      paymentStatus = "refunded"
+    } else {
+      paymentStatus = "unpaid"
+    }
+
+    return {
+      id: reservation.id,
+      reference: reservation.booking_reference,
+      clientName: reservation.customer?.full_name ?? "Client inconnu",
+      clientPhone: reservation.customer?.phone ?? "",
+      vehicleName: reservation.vehicle
+        ? `${reservation.vehicle.brand} ${reservation.vehicle.model}`
+        : "Véhicule inconnu",
+      startAt: reservation.pickup_at,
+      endAt: reservation.return_at,
+      pickupLocation: reservation.pickup_location,
+      returnLocation: reservation.return_location,
+      status: statusMap[reservation.status],
+      paymentStatus,
+      totalDh: reservation.total_amount,
+      paidDh,
+      notes: reservation.internal_notes ?? "",
+    }
+  })
+
+  return Response.json(result, {
+    headers: {
+      "Cache-Control": "no-store",
+    },
+  })
+}
 
 async function getVehiclesFromSupabase() {
   const supabase = await createClient()
@@ -741,6 +893,14 @@ async function handle(
       { message: "Ressource inconnue." },
       { status: 404 }
     )
+  }
+
+  if (
+    request.method === "GET" &&
+    resource === "reservations" &&
+    !id
+  ) {
+    return getReservationsFromSupabase()
   }
 
   if (
