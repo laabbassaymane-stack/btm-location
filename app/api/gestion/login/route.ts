@@ -1,20 +1,61 @@
-import { NextResponse } from 'next/server'
-import { backendEndpoint, backendFetch, backendJson, extractToken, publicError, sessionFromToken, staffCookie, validOrigin } from '@/lib/admin-backend'
+import { createClient } from "@/lib/supabase/server"
 
 export async function POST(request: Request) {
-  if (!validOrigin(request)) return Response.json({ message:'Origine non autorisée.' }, { status:403 })
-  try {
-    const body = await request.json()
-    const email = String(body.email ?? '').trim()
-    const password = String(body.password ?? '')
-    if (!email || !password) return Response.json({ message:'Renseignez votre identifiant et votre mot de passe.' }, { status:400 })
-    const login = await backendFetch(backendEndpoint('login'), undefined, { method:'POST', body:JSON.stringify({ email, password }) })
-    const payload = await backendJson(login)
-    const token = extractToken(payload)
-    if (!token) return Response.json({ message:'Format de connexion non reconnu. Vérifiez le contrat de l’API.' }, { status:502 })
-    const user = await sessionFromToken(token)
-    const response = NextResponse.json({ user })
-    response.cookies.set(staffCookie, token, { httpOnly:true, secure:process.env.NODE_ENV==='production', sameSite:'lax', path:'/', maxAge:60*60*8 })
-    return response
-  } catch (error) { return publicError(error) }
+  const body = await request.json().catch(() => null)
+
+  const email =
+    typeof body?.email === "string" ? body.email.trim() : ""
+
+  const password =
+    typeof body?.password === "string" ? body.password : ""
+
+  if (!email || !password) {
+    return Response.json(
+      { message: "Renseignez votre adresse email et votre mot de passe." },
+      { status: 400 }
+    )
+  }
+
+  const supabase = await createClient()
+
+  const { data: authData, error: authError } =
+    await supabase.auth.signInWithPassword({
+      email,
+      password,
+    })
+
+  if (authError || !authData.user) {
+    return Response.json(
+      { message: "Adresse email ou mot de passe incorrect." },
+      { status: 401 }
+    )
+  }
+
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("full_name, role, is_active")
+    .eq("id", authData.user.id)
+    .single()
+
+  if (
+    profileError ||
+    !profile?.is_active ||
+    !["owner", "receptionist"].includes(profile.role)
+  ) {
+    await supabase.auth.signOut()
+
+    return Response.json(
+      { message: "Ce compte ne peut pas accéder à l’espace de gestion." },
+      { status: 403 }
+    )
+  }
+
+  return Response.json({
+    user: {
+      id: authData.user.id,
+      name: profile.full_name,
+      email: authData.user.email ?? email,
+      role: profile.role,
+    },
+  })
 }

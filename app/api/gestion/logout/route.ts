@@ -1,11 +1,15 @@
-import { NextResponse } from 'next/server'
-import { backendEndpoint, backendFetch, staffCookie, validOrigin } from '@/lib/admin-backend'
+import { createClient } from "@/lib/supabase/server"
 
-export async function POST(request: Request) {
-  if (!validOrigin(request)) return Response.json({ message:'Origine non autorisée.' }, { status:403 })
-  const token = request.headers.get('cookie')?.split(';').map(part=>part.trim()).find(part=>part.startsWith(`${staffCookie}=`))?.slice(staffCookie.length+1)
-  if (token) await backendFetch(backendEndpoint('logout'), decodeURIComponent(token), { method:'POST' }).catch(() => null)
-  const response = NextResponse.json({ ok:true })
-  response.cookies.delete(staffCookie)
-  return response
+export async function POST() {
+  const supabase = await createClient()
+  const { error } = await supabase.auth.signOut()
+
+  if (error) {
+    return Response.json(
+      { message: "La déconnexion a échoué." },
+      { status: 500 }
+    )
+  }
+
+  return Response.json({ ok: true })
 }
