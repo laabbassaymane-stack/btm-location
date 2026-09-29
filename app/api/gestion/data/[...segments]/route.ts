@@ -173,6 +173,331 @@ async function getReservationsFromSupabase() {
   })
 }
 
+async function updateReservationInSupabase(
+  request: Request,
+  reservationId: string
+) {
+  const supabase = await createClient()
+
+  const { data: claimsData, error: claimsError } =
+    await supabase.auth.getClaims()
+
+  const userId = claimsData?.claims?.sub
+
+  if (claimsError || !userId) {
+    return Response.json(
+      { message: "Session non authentifiée." },
+      { status: 401 }
+    )
+  }
+
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("role, is_active")
+    .eq("id", userId)
+    .single()
+
+  if (profileError || !profile?.is_active) {
+    return Response.json(
+      { message: "Accès non autorisé." },
+      { status: 403 }
+    )
+  }
+
+  const body = await request.json().catch(() => null)
+
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return Response.json(
+      { message: "Données invalides." },
+      { status: 400 }
+    )
+  }
+
+  const input = body as Record<string, unknown>
+
+  if (input.status === undefined && input.notes === undefined) {
+    return Response.json(
+      { message: "Aucune modification reçue." },
+      { status: 400 }
+    )
+  }
+
+  if (input.notes !== undefined && typeof input.notes !== "string") {
+    return Response.json(
+      { message: "La note interne est invalide." },
+      { status: 400 }
+    )
+  }
+
+  if (typeof input.notes === "string" && input.notes.length > 2000) {
+    return Response.json(
+      { message: "La note interne ne peut pas dépasser 2 000 caractères." },
+      { status: 400 }
+    )
+  }
+
+  const statusMap: Record<
+    StaffReservation["status"],
+    Database["public"]["Enums"]["reservation_status"]
+  > = {
+    requested: "pending",
+    confirmed: "confirmed",
+    active: "in_progress",
+    completed: "completed",
+    cancelled: "cancelled",
+  }
+
+  let requestedStatus:
+    | Database["public"]["Enums"]["reservation_status"]
+    | undefined
+
+  if (input.status !== undefined) {
+    const status = input.status
+
+    if (
+      status !== "requested" &&
+      status !== "confirmed" &&
+      status !== "active" &&
+      status !== "completed" &&
+      status !== "cancelled"
+    ) {
+      return Response.json(
+        { message: "Le statut de la réservation est invalide." },
+        { status: 400 }
+      )
+    }
+
+    requestedStatus = statusMap[status]
+  }
+
+  const { data: reservation, error: reservationError } = await supabase
+    .from("reservations")
+    .select(
+      "id, vehicle_id, pickup_at, return_at, status, required_advance"
+    )
+    .eq("id", reservationId)
+    .maybeSingle()
+
+  if (reservationError) {
+    console.error("Unable to load reservation for update:", reservationError)
+
+    return Response.json(
+      { message: "Impossible de vérifier la réservation." },
+      { status: 500 }
+    )
+  }
+
+  if (!reservation) {
+    return Response.json(
+      { message: "Réservation introuvable." },
+      { status: 404 }
+    )
+  }
+
+  const allowedTransitions: Record<
+    Database["public"]["Enums"]["reservation_status"],
+    Database["public"]["Enums"]["reservation_status"][]
+  > = {
+    pending: ["pending", "confirmed", "cancelled"],
+    confirmed: ["confirmed", "in_progress", "cancelled"],
+    in_progress: ["in_progress", "completed"],
+    completed: ["completed"],
+    cancelled: ["cancelled"],
+  }
+
+  if (
+    requestedStatus &&
+    !allowedTransitions[reservation.status].includes(requestedStatus)
+  ) {
+    return Response.json(
+      {
+        message:
+          "Cette transition de statut n’est pas autorisée.",
+      },
+      { status: 409 }
+    )
+  }
+
+  if (
+    requestedStatus === "confirmed" &&
+    reservation.status !== "confirmed"
+  ) {
+    const { data: payments, error: paymentsError } = await supabase
+      .from("payments")
+      .select("amount, direction")
+      .eq("reservation_id", reservation.id)
+      .eq("status", "completed")
+
+    if (paymentsError) {
+      console.error(
+        "Unable to verify reservation payments:",
+        paymentsError
+      )
+
+      return Response.json(
+        { message: "Impossible de vérifier les paiements." },
+        { status: 500 }
+      )
+    }
+
+    const paidAmount = (payments ?? []).reduce(
+      (total, payment) =>
+        total +
+        (payment.direction === "refund"
+          ? -payment.amount
+          : payment.amount),
+      0
+    )
+
+    if (paidAmount < reservation.required_advance) {
+      return Response.json(
+        {
+          message:
+            "L’avance requise doit être encaissée avant la confirmation.",
+        },
+        { status: 409 }
+      )
+    }
+  }
+
+  if (
+    requestedStatus !== reservation.status &&
+    (requestedStatus === "confirmed" ||
+      requestedStatus === "in_progress")
+  ) {
+    const { data: vehicle, error: vehicleError } = await supabase
+      .from("vehicles")
+      .select("status")
+      .eq("id", reservation.vehicle_id)
+      .maybeSingle()
+
+    if (vehicleError) {
+      console.error(
+        "Unable to verify reservation vehicle:",
+        vehicleError
+      )
+
+      return Response.json(
+        { message: "Impossible de vérifier le véhicule." },
+        { status: 500 }
+      )
+    }
+
+    if (!vehicle || vehicle.status !== "active") {
+      return Response.json(
+        { message: "Ce véhicule n’est pas disponible à la location." },
+        { status: 409 }
+      )
+    }
+
+    const { data: conflicts, error: conflictsError } = await supabase
+      .from("reservations")
+      .select("id")
+      .eq("vehicle_id", reservation.vehicle_id)
+      .in("status", ["confirmed", "in_progress"])
+      .neq("id", reservation.id)
+      .lt("pickup_at", reservation.return_at)
+      .gt("return_at", reservation.pickup_at)
+      .limit(1)
+
+    if (conflictsError) {
+      console.error(
+        "Unable to verify reservation conflicts:",
+        conflictsError
+      )
+
+      return Response.json(
+        { message: "Impossible de vérifier la disponibilité." },
+        { status: 500 }
+      )
+    }
+
+    if ((conflicts ?? []).length > 0) {
+      return Response.json(
+        {
+          message:
+            "Le véhicule possède déjà une réservation sur cette période.",
+        },
+        { status: 409 }
+      )
+    }
+
+    const { data: blocks, error: blocksError } = await supabase
+      .from("vehicle_blocks")
+      .select("id")
+      .eq("vehicle_id", reservation.vehicle_id)
+      .lt("starts_at", reservation.return_at)
+      .gt("ends_at", reservation.pickup_at)
+      .limit(1)
+
+    if (blocksError) {
+      console.error("Unable to verify vehicle blocks:", blocksError)
+
+      return Response.json(
+        { message: "Impossible de vérifier les indisponibilités." },
+        { status: 500 }
+      )
+    }
+
+    if ((blocks ?? []).length > 0) {
+      return Response.json(
+        {
+          message:
+            "Le véhicule est indisponible sur cette période.",
+        },
+        { status: 409 }
+      )
+    }
+  }
+
+  const updates: Database["public"]["Tables"]["reservations"]["Update"] = {
+    updated_by: userId,
+  }
+
+  if (input.notes !== undefined) {
+    const notes = String(input.notes).trim()
+    updates.internal_notes = notes || null
+  }
+
+  if (requestedStatus !== undefined) {
+    updates.status = requestedStatus
+
+    if (
+      requestedStatus === "confirmed" &&
+      reservation.status !== "confirmed"
+    ) {
+      updates.confirmed_at = new Date().toISOString()
+    }
+
+    if (
+      requestedStatus === "cancelled" &&
+      reservation.status !== "cancelled"
+    ) {
+      updates.cancelled_at = new Date().toISOString()
+    }
+  }
+
+  const { data: updatedReservation, error: updateError } = await supabase
+    .from("reservations")
+    .update(updates)
+    .eq("id", reservation.id)
+    .select("id")
+    .single()
+
+  if (updateError || !updatedReservation) {
+    console.error("Unable to update reservation:", updateError)
+
+    return Response.json(
+      { message: "Impossible de modifier la réservation." },
+      { status: 500 }
+    )
+  }
+
+  return Response.json({
+    id: updatedReservation.id,
+  })
+}
+
 async function getVehiclesFromSupabase() {
   const supabase = await createClient()
 
@@ -916,6 +1241,14 @@ async function handle(
       { message: "Origine non autorisée." },
       { status: 403 }
     )
+  }
+
+  if (
+    request.method === "PATCH" &&
+    resource === "reservations" &&
+    id
+  ) {
+    return updateReservationInSupabase(request, id)
   }
 
   if (
