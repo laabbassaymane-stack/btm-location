@@ -152,6 +152,311 @@ async function getVehiclesFromSupabase() {
   })
 }
 
+function vehicleSlug(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+}
+
+async function createVehicleInSupabase(request: Request) {
+  const supabase = await createClient()
+
+  const { data: claimsData, error: claimsError } =
+    await supabase.auth.getClaims()
+
+  const userId = claimsData?.claims?.sub
+
+  if (claimsError || !userId) {
+    return Response.json(
+      { message: "Session non authentifiée." },
+      { status: 401 }
+    )
+  }
+
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("role, is_active")
+    .eq("id", userId)
+    .single()
+
+  if (
+    profileError ||
+    !profile?.is_active ||
+    profile.role !== "owner"
+  ) {
+    return Response.json(
+      { message: "Action réservée au propriétaire." },
+      { status: 403 }
+    )
+  }
+
+  const body = await request.json().catch(() => null)
+
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return Response.json(
+      { message: "Données invalides." },
+      { status: 400 }
+    )
+  }
+
+  const input = body as Record<string, unknown>
+  const requiredTextFields = [
+    ["brand", "La marque"],
+    ["model", "Le modèle"],
+    ["registration", "L’immatriculation"],
+    ["category", "La catégorie"],
+  ] as const
+
+  for (const [inputName, label] of requiredTextFields) {
+    const value = input[inputName]
+
+    if (typeof value !== "string" || !value.trim()) {
+      return Response.json(
+        { message: `${label} est obligatoire.` },
+        { status: 400 }
+      )
+    }
+  }
+
+  const optionalTextFields = [
+    "color",
+    "imageUrl",
+    "descriptionFr",
+    "descriptionEn",
+    "conditionsFr",
+    "conditionsEn",
+  ] as const
+
+  for (const inputName of optionalTextFields) {
+    if (
+      input[inputName] !== undefined &&
+      typeof input[inputName] !== "string"
+    ) {
+      return Response.json(
+        { message: `Le champ ${inputName} est invalide.` },
+        { status: 400 }
+      )
+    }
+  }
+
+  const numericFields = [
+    ["dailyPriceDh", 0.01, false, "Le tarif journalier"],
+    ["securityDepositDh", 0, false, "La caution"],
+    ["includedKm", 0, true, "Le kilométrage inclus"],
+    ["extraKmPriceDh", 0, false, "Le tarif kilométrique"],
+    ["seats", 1, true, "Le nombre de places"],
+    ["doors", 2, true, "Le nombre de portes"],
+    ["luggage", 0, true, "La capacité des bagages"],
+  ] as const
+
+  const numericValues: Record<string, number> = {}
+
+  for (const [inputName, minimum, integerRequired, label] of numericFields) {
+    const value = Number(input[inputName])
+
+    if (
+      !Number.isFinite(value) ||
+      value < minimum ||
+      (integerRequired && !Number.isInteger(value))
+    ) {
+      return Response.json(
+        { message: `${label} est invalide.` },
+        { status: 400 }
+      )
+    }
+
+    numericValues[inputName] = value
+  }
+
+  let productionYear: number | null = null
+
+  if (
+    input.productionYear !== undefined &&
+    input.productionYear !== null &&
+    input.productionYear !== ""
+  ) {
+    productionYear = Number(input.productionYear)
+    const maximumYear = new Date().getFullYear() + 1
+
+    if (
+      !Number.isInteger(productionYear) ||
+      productionYear < 1950 ||
+      productionYear > maximumYear
+    ) {
+      return Response.json(
+        { message: "L’année du véhicule est invalide." },
+        { status: 400 }
+      )
+    }
+  }
+
+  if (typeof input.airConditioning !== "boolean") {
+    return Response.json(
+      { message: "La valeur de climatisation est invalide." },
+      { status: 400 }
+    )
+  }
+
+  if (
+    input.transmission !== "manual" &&
+    input.transmission !== "automatic"
+  ) {
+    return Response.json(
+      { message: "La transmission est invalide." },
+      { status: 400 }
+    )
+  }
+
+  if (
+    input.fuel !== "gasoline" &&
+    input.fuel !== "diesel" &&
+    input.fuel !== "hybrid" &&
+    input.fuel !== "electric"
+  ) {
+    return Response.json(
+      { message: "Le carburant est invalide." },
+      { status: 400 }
+    )
+  }
+
+  if (
+    input.operationalStatus !== "active" &&
+    input.operationalStatus !== "maintenance" &&
+    input.operationalStatus !== "inactive"
+  ) {
+    return Response.json(
+      { message: "L’état du véhicule est invalide." },
+      { status: 400 }
+    )
+  }
+
+  const brand = String(input.brand).trim()
+  const model = String(input.model).trim()
+  const registration = String(input.registration).trim().toUpperCase()
+  const category = String(input.category).trim()
+  const baseSlug = vehicleSlug(`${brand}-${model}`) || "vehicule"
+
+  const { data: existingRegistration, error: registrationError } =
+    await supabase
+      .from("vehicles")
+      .select("id")
+      .eq("registration_number", registration)
+      .maybeSingle()
+
+  if (registrationError) {
+    console.error(
+      "Unable to verify vehicle registration:",
+      registrationError
+    )
+
+    return Response.json(
+      { message: "Impossible de vérifier l’immatriculation." },
+      { status: 500 }
+    )
+  }
+
+  if (existingRegistration) {
+    return Response.json(
+      { message: "Cette immatriculation existe déjà." },
+      { status: 409 }
+    )
+  }
+
+  const { data: matchingSlugs, error: slugError } = await supabase
+    .from("vehicles")
+    .select("slug")
+    .like("slug", `${baseSlug}%`)
+
+  if (slugError) {
+    console.error("Unable to generate vehicle slug:", slugError)
+
+    return Response.json(
+      { message: "Impossible de préparer le véhicule." },
+      { status: 500 }
+    )
+  }
+
+  const usedSlugs = new Set(
+    (matchingSlugs ?? []).map((vehicle) => vehicle.slug)
+  )
+  let slug = baseSlug
+  let suffix = 2
+
+  while (usedSlugs.has(slug)) {
+    slug = `${baseSlug}-${suffix}`
+    suffix += 1
+  }
+
+  const optionalText = (name: (typeof optionalTextFields)[number]) => {
+    const value = input[name]
+    return typeof value === "string" && value.trim()
+      ? value.trim()
+      : null
+  }
+
+  const vehicleInput: Database["public"]["Tables"]["vehicles"]["Insert"] = {
+    brand,
+    model,
+    registration_number: registration,
+    category,
+    slug,
+    daily_rate: numericValues.dailyPriceDh,
+    security_deposit: numericValues.securityDepositDh,
+    included_km: numericValues.includedKm,
+    extra_km_rate: numericValues.extraKmPriceDh,
+    transmission: input.transmission,
+    fuel: input.fuel,
+    seats: numericValues.seats,
+    doors: numericValues.doors,
+    luggage: numericValues.luggage,
+    air_conditioning: input.airConditioning,
+    production_year: productionYear,
+    color: optionalText("color"),
+    image_url: optionalText("imageUrl"),
+    description_fr: optionalText("descriptionFr"),
+    description_en: optionalText("descriptionEn"),
+    conditions_fr: optionalText("conditionsFr"),
+    conditions_en: optionalText("conditionsEn"),
+    status: input.operationalStatus,
+    is_demo: false,
+    created_by: userId,
+    updated_by: userId,
+  }
+
+  const { data: vehicle, error } = await supabase
+    .from("vehicles")
+    .insert(vehicleInput)
+    .select("id")
+    .single()
+
+  if (error?.code === "23505") {
+    return Response.json(
+      {
+        message:
+          "Cette immatriculation ou cet identifiant de véhicule existe déjà.",
+      },
+      { status: 409 }
+    )
+  }
+
+  if (error || !vehicle) {
+    console.error("Unable to create vehicle:", error)
+
+    return Response.json(
+      { message: "Impossible d’ajouter le véhicule." },
+      { status: 500 }
+    )
+  }
+
+  return Response.json(
+    { id: vehicle.id },
+    { status: 201 }
+  )
+}
+
 async function updateVehicleInSupabase(
   request: Request,
   vehicleId: string
@@ -451,6 +756,14 @@ async function handle(
       { message: "Origine non autorisée." },
       { status: 403 }
     )
+  }
+
+  if (
+    request.method === "POST" &&
+    resource === "vehicles" &&
+    !id
+  ) {
+    return createVehicleInSupabase(request)
   }
 
   if (
