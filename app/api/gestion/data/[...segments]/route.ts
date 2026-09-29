@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server"
 import type { StaffVehicle } from "@/lib/admin-types"
+import type { Database } from "@/types/database.types"
 import {
   backendEndpoint,
   backendFetch,
@@ -71,7 +72,10 @@ async function getVehiclesFromSupabase() {
     .in("status", ["confirmed", "in_progress"])
 
   if (reservationsError) {
-    console.error("Unable to load vehicle reservations:", reservationsError)
+    console.error(
+      "Unable to load vehicle reservations:",
+      reservationsError
+    )
 
     return Response.json(
       { message: "Impossible de vérifier la disponibilité des véhicules." },
@@ -147,6 +151,7 @@ async function getVehiclesFromSupabase() {
     },
   })
 }
+
 async function updateVehicleInSupabase(
   request: Request,
   vehicleId: string
@@ -182,61 +187,227 @@ async function updateVehicleInSupabase(
     )
   }
 
-  const input = await request.json().catch(() => null)
+  const body = await request.json().catch(() => null)
 
-  if (!input || typeof input !== "object" || Array.isArray(input)) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
     return Response.json(
       { message: "Données invalides." },
       { status: 400 }
     )
   }
 
-  const dailyRate = Number(input.dailyPriceDh)
-  const requestedStatus = String(input.status ?? "")
+  const input = body as Record<string, unknown>
+  const updates: Record<string, unknown> = {}
 
-  if (!Number.isFinite(dailyRate) || dailyRate <= 0) {
+  const textFields = [
+    ["brand", "brand", "La marque"],
+    ["model", "model", "Le modèle"],
+    ["registration", "registration_number", "L’immatriculation"],
+    ["category", "category", "La catégorie"],
+  ] as const
+
+  for (const [inputName, databaseName, label] of textFields) {
+    if (input[inputName] !== undefined) {
+      const rawValue = input[inputName]
+
+      if (typeof rawValue !== "string" || !rawValue.trim()) {
+        return Response.json(
+          { message: `${label} est obligatoire.` },
+          { status: 400 }
+        )
+      }
+
+      const value = rawValue.trim()
+
+      updates[databaseName] =
+        inputName === "registration" ? value.toUpperCase() : value
+    }
+  }
+
+  const optionalTextFields = [
+    ["color", "color"],
+    ["imageUrl", "image_url"],
+    ["descriptionFr", "description_fr"],
+    ["descriptionEn", "description_en"],
+    ["conditionsFr", "conditions_fr"],
+    ["conditionsEn", "conditions_en"],
+  ] as const
+
+  for (const [inputName, databaseName] of optionalTextFields) {
+    if (input[inputName] !== undefined) {
+      const rawValue = input[inputName]
+
+      if (typeof rawValue !== "string") {
+        return Response.json(
+          { message: `Le champ ${inputName} est invalide.` },
+          { status: 400 }
+        )
+      }
+
+      const value = rawValue.trim()
+      updates[databaseName] = value || null
+    }
+  }
+
+  const numericFields = [
+    ["dailyPriceDh", "daily_rate", 0.01, false, "Le tarif journalier"],
+    ["securityDepositDh", "security_deposit", 0, false, "La caution"],
+    ["includedKm", "included_km", 0, true, "Le kilométrage inclus"],
+    [
+      "extraKmPriceDh",
+      "extra_km_rate",
+      0,
+      false,
+      "Le tarif kilométrique",
+    ],
+    ["seats", "seats", 1, true, "Le nombre de places"],
+    ["doors", "doors", 2, true, "Le nombre de portes"],
+    ["luggage", "luggage", 0, true, "La capacité des bagages"],
+  ] as const
+
+  for (
+    const [
+      inputName,
+      databaseName,
+      minimum,
+      integerRequired,
+      label,
+    ] of numericFields
+  ) {
+    if (input[inputName] !== undefined) {
+      const value = Number(input[inputName])
+
+      if (
+        !Number.isFinite(value) ||
+        value < minimum ||
+        (integerRequired && !Number.isInteger(value))
+      ) {
+        return Response.json(
+          { message: `${label} est invalide.` },
+          { status: 400 }
+        )
+      }
+
+      updates[databaseName] = value
+    }
+  }
+
+  if (input.productionYear !== undefined) {
+    if (input.productionYear === null || input.productionYear === "") {
+      updates.production_year = null
+    } else {
+      const productionYear = Number(input.productionYear)
+      const maximumYear = new Date().getFullYear() + 1
+
+      if (
+        !Number.isInteger(productionYear) ||
+        productionYear < 1950 ||
+        productionYear > maximumYear
+      ) {
+        return Response.json(
+          { message: "L’année du véhicule est invalide." },
+          { status: 400 }
+        )
+      }
+
+      updates.production_year = productionYear
+    }
+  }
+
+  if (input.airConditioning !== undefined) {
+    if (typeof input.airConditioning !== "boolean") {
+      return Response.json(
+        { message: "La valeur de climatisation est invalide." },
+        { status: 400 }
+      )
+    }
+
+    updates.air_conditioning = input.airConditioning
+  }
+
+  if (input.transmission !== undefined) {
+    if (
+      input.transmission !== "manual" &&
+      input.transmission !== "automatic"
+    ) {
+      return Response.json(
+        { message: "La transmission est invalide." },
+        { status: 400 }
+      )
+    }
+
+    updates.transmission = input.transmission
+  }
+
+  if (input.fuel !== undefined) {
+    if (
+      input.fuel !== "gasoline" &&
+      input.fuel !== "diesel" &&
+      input.fuel !== "hybrid" &&
+      input.fuel !== "electric"
+    ) {
+      return Response.json(
+        { message: "Le carburant est invalide." },
+        { status: 400 }
+      )
+    }
+
+    updates.fuel = input.fuel
+  }
+
+  const requestedStatus = input.operationalStatus ?? input.status
+
+  if (requestedStatus !== undefined) {
+    const statusMap: Record<
+      string,
+      "active" | "maintenance" | "inactive"
+    > = {
+      active: "active",
+      available: "active",
+      reserved: "active",
+      rented: "active",
+      maintenance: "maintenance",
+      inactive: "inactive",
+    }
+
+    const databaseStatus = statusMap[String(requestedStatus)]
+
+    if (!databaseStatus) {
+      return Response.json(
+        { message: "L’état du véhicule est invalide." },
+        { status: 400 }
+      )
+    }
+
+    updates.status = databaseStatus
+  }
+
+  if (Object.keys(updates).length === 0) {
     return Response.json(
-      { message: "Le tarif journalier doit être positif." },
+      { message: "Aucune modification reçue." },
       { status: 400 }
     )
   }
 
-  const allowedStatuses = [
-    "available",
-    "reserved",
-    "rented",
-    "maintenance",
-    "inactive",
-  ]
-
-  if (!allowedStatuses.includes(requestedStatus)) {
-    return Response.json(
-      { message: "État du véhicule invalide." },
-      { status: 400 }
-    )
-  }
-
-  const databaseStatus =
-    requestedStatus === "maintenance"
-      ? "maintenance"
-      : requestedStatus === "inactive"
-        ? "inactive"
-        : "active"
+  updates.updated_by = userId
 
   const { data: vehicle, error } = await supabase
     .from("vehicles")
-    .update({
-      daily_rate: dailyRate,
-      status: databaseStatus,
-      updated_by: userId,
-    })
-    .eq("id", vehicleId)
-    .select(
-      "id, brand, model, registration_number, category, daily_rate, status"
+    .update(
+      updates as Database["public"]["Tables"]["vehicles"]["Update"]
     )
+    .eq("id", vehicleId)
+    .select("id")
     .single()
 
-  if (error) {
+  if (error?.code === "23505") {
+    return Response.json(
+      { message: "Cette immatriculation existe déjà." },
+      { status: 409 }
+    )
+  }
+
+  if (error || !vehicle) {
     console.error("Unable to update vehicle:", error)
 
     return Response.json(
@@ -247,17 +418,6 @@ async function updateVehicleInSupabase(
 
   return Response.json({
     id: vehicle.id,
-    brand: vehicle.brand,
-    model: vehicle.model,
-    registration: vehicle.registration_number,
-    category: vehicle.category,
-    dailyPriceDh: vehicle.daily_rate,
-    status:
-      vehicle.status === "maintenance"
-        ? "maintenance"
-        : vehicle.status === "inactive"
-          ? "inactive"
-          : "available",
   })
 }
 
