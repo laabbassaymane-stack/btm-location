@@ -101,4 +101,24 @@ La connexion fonctionne, mais la table `vehicles` ne contient encore aucun véhi
 - Remplacer les immatriculations temporaires.
 - Faire valider les véhicules et tarifs par le propriétaire.
 - Connecter la modification des tarifs et états.
-- Connecter le catalogue public à Supabase.
+- Connecter le catalogue public à Supabase. 
+
+## 29 septembre 2026 — Modification opérationnelle des véhicules
+
+### Réalisé
+
+- Connexion de `PATCH /api/gestion/data/vehicles/:id` à Supabase.
+- Vérification de la session Supabase avant modification.
+- Restriction de la modification au rôle propriétaire actif.
+- Validation du tarif journalier.
+- Conversion des états affichés vers les états enregistrés en base.
+- Enregistrement de l’utilisateur ayant effectué la modification.
+
+### Validation
+
+- Modification du tarif de Dacia Logan de 320 DH à 321 DH.
+- Persistance du nouveau tarif après actualisation.
+- Restauration réussie du tarif à 320 DH.
+- Passage du véhicule en maintenance validé.
+- Persistance du statut après actualisation.
+- Retour du véhicule à l’état disponible validé.

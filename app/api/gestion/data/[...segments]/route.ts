@@ -129,6 +129,119 @@ async function getVehiclesFromSupabase() {
     },
   })
 }
+async function updateVehicleInSupabase(
+  request: Request,
+  vehicleId: string
+) {
+  const supabase = await createClient()
+
+  const { data: claimsData, error: claimsError } =
+    await supabase.auth.getClaims()
+
+  const userId = claimsData?.claims?.sub
+
+  if (claimsError || !userId) {
+    return Response.json(
+      { message: "Session non authentifiée." },
+      { status: 401 }
+    )
+  }
+
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("role, is_active")
+    .eq("id", userId)
+    .single()
+
+  if (
+    profileError ||
+    !profile?.is_active ||
+    profile.role !== "owner"
+  ) {
+    return Response.json(
+      { message: "Action réservée au propriétaire." },
+      { status: 403 }
+    )
+  }
+
+  const input = await request.json().catch(() => null)
+
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return Response.json(
+      { message: "Données invalides." },
+      { status: 400 }
+    )
+  }
+
+  const dailyRate = Number(input.dailyPriceDh)
+  const requestedStatus = String(input.status ?? "")
+
+  if (!Number.isFinite(dailyRate) || dailyRate <= 0) {
+    return Response.json(
+      { message: "Le tarif journalier doit être positif." },
+      { status: 400 }
+    )
+  }
+
+  const allowedStatuses = [
+    "available",
+    "reserved",
+    "rented",
+    "maintenance",
+    "inactive",
+  ]
+
+  if (!allowedStatuses.includes(requestedStatus)) {
+    return Response.json(
+      { message: "État du véhicule invalide." },
+      { status: 400 }
+    )
+  }
+
+  const databaseStatus =
+    requestedStatus === "maintenance"
+      ? "maintenance"
+      : requestedStatus === "inactive"
+        ? "inactive"
+        : "active"
+
+  const { data: vehicle, error } = await supabase
+    .from("vehicles")
+    .update({
+      daily_rate: dailyRate,
+      status: databaseStatus,
+      updated_by: userId,
+    })
+    .eq("id", vehicleId)
+    .select(
+      "id, brand, model, registration_number, category, daily_rate, status"
+    )
+    .single()
+
+  if (error) {
+    console.error("Unable to update vehicle:", error)
+
+    return Response.json(
+      { message: "Impossible de modifier le véhicule." },
+      { status: 500 }
+    )
+  }
+
+  return Response.json({
+    id: vehicle.id,
+    brand: vehicle.brand,
+    model: vehicle.model,
+    registration: vehicle.registration_number,
+    category: vehicle.category,
+    dailyPriceDh: vehicle.daily_rate,
+    status:
+      vehicle.status === "maintenance"
+        ? "maintenance"
+        : vehicle.status === "inactive"
+          ? "inactive"
+          : "available",
+  })
+}
 
 async function handle(
   request: Request,
@@ -160,6 +273,14 @@ async function handle(
       { message: "Origine non autorisée." },
       { status: 403 }
     )
+  }
+
+  if (
+    request.method === "PATCH" &&
+    resource === "vehicles" &&
+    id
+  ) {
+    return updateVehicleInSupabase(request, id)
   }
 
   try {
