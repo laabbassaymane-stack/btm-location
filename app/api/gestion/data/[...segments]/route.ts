@@ -1,40 +1,278 @@
-import { backendEndpoint, backendFetch, backendJson, currentStaff, publicError, unwrapList, validOrigin } from '@/lib/admin-backend'
+import { createClient } from "@/lib/supabase/server"
+import type { StaffVehicle } from "@/lib/admin-types"
+import {
+  backendEndpoint,
+  backendFetch,
+  backendJson,
+  currentStaff,
+  publicError,
+  unwrapList,
+  validOrigin,
+} from "@/lib/admin-backend"
 
-const resources = ['reservations','vehicles','clients','payments','users'] as const
-type Resource = typeof resources[number]
+const resources = [
+  "reservations",
+  "vehicles",
+  "clients",
+  "payments",
+  "users",
+] as const
 
-async function handle(request: Request, params: Promise<{ segments: string[] }>) {
-  if (request.method !== 'GET' && !validOrigin(request)) return Response.json({ message:'Origine non autorisée.' }, { status:403 })
-  try {
-    const { segments } = await params
-    const [resource, id] = segments
-    if (!resources.includes(resource as Resource) || segments.length > 2) return Response.json({ message:'Ressource inconnue.' }, { status:404 })
-    const { token, user } = await currentStaff()
-    const owner = user.role === 'owner'
-    const method = request.method
-    const allowed = method === 'GET' && !id && (resource !== 'users' || owner)
-      || method === 'PATCH' && Boolean(id) && (resource === 'reservations' || resource === 'vehicles' && owner)
-      || method === 'POST' && !id && resource === 'payments'
-    if (!allowed) return Response.json({ message:'Action non autorisée pour ce rôle.' }, { status:403 })
-    let body: Record<string, unknown> | undefined
-    if (method !== 'GET') {
-      const input = await request.json().catch(() => null)
-      if (!input || typeof input !== 'object' || Array.isArray(input)) return Response.json({ message:'Données invalides.' }, { status:400 })
-      if (resource === 'reservations') body = { status:input.status, notes:input.notes }
-      if (resource === 'vehicles') body = { dailyPriceDh:input.dailyPriceDh, status:input.status }
-      if (resource === 'payments') {
-        const amount = Number(input.amountDh)
-        if (!input.reservationId || !Number.isFinite(amount) || amount <= 0 || !['cash','transfer','terminal'].includes(String(input.method))) return Response.json({ message:'Paiement manuel invalide.' }, { status:400 })
-        body = { reservationId:input.reservationId, amountDh:amount, method:input.method, source:'manual' }
+type Resource = (typeof resources)[number]
+
+async function getVehiclesFromSupabase() {
+  const supabase = await createClient()
+
+  const { data: claimsData, error: claimsError } =
+    await supabase.auth.getClaims()
+
+  const userId = claimsData?.claims?.sub
+
+  if (claimsError || !userId) {
+    return Response.json(
+      { message: "Session non authentifiée." },
+      { status: 401 }
+    )
+  }
+
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("role, is_active")
+    .eq("id", userId)
+    .single()
+
+  if (profileError || !profile?.is_active) {
+    return Response.json(
+      { message: "Accès non autorisé." },
+      { status: 403 }
+    )
+  }
+
+  const { data: vehicles, error: vehiclesError } = await supabase
+    .from("vehicles")
+    .select(
+      "id, brand, model, registration_number, category, daily_rate, status"
+    )
+    .order("brand")
+    .order("model")
+
+  if (vehiclesError) {
+    console.error("Unable to load vehicles:", vehiclesError)
+
+    return Response.json(
+      { message: "Impossible de charger les véhicules." },
+      { status: 500 }
+    )
+  }
+
+  const { data: reservations, error: reservationsError } = await supabase
+    .from("reservations")
+    .select("vehicle_id, status, pickup_at, return_at")
+    .in("status", ["confirmed", "in_progress"])
+
+  if (reservationsError) {
+    console.error("Unable to load vehicle reservations:", reservationsError)
+
+    return Response.json(
+      { message: "Impossible de vérifier la disponibilité des véhicules." },
+      { status: 500 }
+    )
+  }
+
+  const now = new Date()
+
+  const result: StaffVehicle[] = (vehicles ?? []).map((vehicle) => {
+    let status: StaffVehicle["status"]
+
+    if (vehicle.status === "maintenance") {
+      status = "maintenance"
+    } else if (vehicle.status === "inactive") {
+      status = "inactive"
+    } else {
+      const vehicleReservations = (reservations ?? []).filter(
+        (reservation) => reservation.vehicle_id === vehicle.id
+      )
+
+      const currentlyRented = vehicleReservations.some(
+        (reservation) => reservation.status === "in_progress"
+      )
+
+      const reserved = vehicleReservations.some(
+        (reservation) =>
+          reservation.status === "confirmed" &&
+          new Date(reservation.return_at) > now
+      )
+
+      if (currentlyRented) {
+        status = "rented"
+      } else if (reserved) {
+        status = "reserved"
+      } else {
+        status = "available"
       }
     }
-    const response = await backendFetch(backendEndpoint(resource as Resource, id), token, { method, ...(body ? { body:JSON.stringify(body) } : {}) })
-    const payload = await backendJson(response)
-    return Response.json(method === 'GET' ? unwrapList(payload) : payload ?? {}, { headers:{ 'Cache-Control':'no-store' } })
-  } catch (error) { return publicError(error) }
+
+    return {
+      id: vehicle.id,
+      brand: vehicle.brand,
+      model: vehicle.model,
+      registration: vehicle.registration_number,
+      category: vehicle.category,
+      dailyPriceDh: vehicle.daily_rate,
+      status,
+    }
+  })
+
+  return Response.json(result, {
+    headers: {
+      "Cache-Control": "no-store",
+    },
+  })
 }
 
-type RouteContext = { params: Promise<{ segments: string[] }> }
-export const GET = (request: Request, context: RouteContext) => handle(request, context.params)
-export const POST = (request: Request, context: RouteContext) => handle(request, context.params)
-export const PATCH = (request: Request, context: RouteContext) => handle(request, context.params)
+async function handle(
+  request: Request,
+  params: Promise<{ segments: string[] }>
+) {
+  const { segments } = await params
+  const [resource, id] = segments
+
+  if (
+    !resources.includes(resource as Resource) ||
+    segments.length > 2
+  ) {
+    return Response.json(
+      { message: "Ressource inconnue." },
+      { status: 404 }
+    )
+  }
+
+  if (
+    request.method === "GET" &&
+    resource === "vehicles" &&
+    !id
+  ) {
+    return getVehiclesFromSupabase()
+  }
+
+  if (request.method !== "GET" && !validOrigin(request)) {
+    return Response.json(
+      { message: "Origine non autorisée." },
+      { status: 403 }
+    )
+  }
+
+  try {
+    const { token, user } = await currentStaff()
+    const owner = user.role === "owner"
+    const method = request.method
+
+    const allowed =
+      (method === "GET" && !id && (resource !== "users" || owner)) ||
+      (method === "PATCH" &&
+        Boolean(id) &&
+        (resource === "reservations" ||
+          (resource === "vehicles" && owner))) ||
+      (method === "POST" && !id && resource === "payments")
+
+    if (!allowed) {
+      return Response.json(
+        { message: "Action non autorisée pour ce rôle." },
+        { status: 403 }
+      )
+    }
+
+    let body: Record<string, unknown> | undefined
+
+    if (method !== "GET") {
+      const input = await request.json().catch(() => null)
+
+      if (!input || typeof input !== "object" || Array.isArray(input)) {
+        return Response.json(
+          { message: "Données invalides." },
+          { status: 400 }
+        )
+      }
+
+      if (resource === "reservations") {
+        body = {
+          status: input.status,
+          notes: input.notes,
+        }
+      }
+
+      if (resource === "vehicles") {
+        body = {
+          dailyPriceDh: input.dailyPriceDh,
+          status: input.status,
+        }
+      }
+
+      if (resource === "payments") {
+        const amount = Number(input.amountDh)
+
+        if (
+          !input.reservationId ||
+          !Number.isFinite(amount) ||
+          amount <= 0 ||
+          !["cash", "transfer", "terminal"].includes(
+            String(input.method)
+          )
+        ) {
+          return Response.json(
+            { message: "Paiement manuel invalide." },
+            { status: 400 }
+          )
+        }
+
+        body = {
+          reservationId: input.reservationId,
+          amountDh: amount,
+          method: input.method,
+          source: "manual",
+        }
+      }
+    }
+
+    const response = await backendFetch(
+      backendEndpoint(resource as Resource, id),
+      token,
+      {
+        method,
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      }
+    )
+
+    const payload = await backendJson(response)
+
+    return Response.json(
+      method === "GET" ? unwrapList(payload) : payload ?? {},
+      {
+        headers: {
+          "Cache-Control": "no-store",
+        },
+      }
+    )
+  } catch (error) {
+    return publicError(error)
+  }
+}
+
+type RouteContext = {
+  params: Promise<{ segments: string[] }>
+}
+
+export const GET = (
+  request: Request,
+  context: RouteContext
+) => handle(request, context.params)
+
+export const POST = (
+  request: Request,
+  context: RouteContext
+) => handle(request, context.params)
+
+export const PATCH = (
+  request: Request,
+  context: RouteContext
+) => handle(request, context.params)

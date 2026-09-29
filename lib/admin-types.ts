@@ -34,7 +34,7 @@ export type StaffVehicle = {
   registration: string
   category: string
   dailyPriceDh: number
-  status: 'available' | 'reserved' | 'rented' | 'maintenance'
+  status: 'available' | 'reserved' | 'rented' | 'maintenance' | 'inactive'
 }
 
 export type StaffClient = {
@@ -72,11 +72,15 @@ export const paymentStatusLabel: Record<PaymentStatus, string> = {
 }
 
 export const vehicleStatusLabel: Record<StaffVehicle['status'], string> = {
-  available: 'Disponible', reserved: 'Réservé', rented: 'Loué', maintenance: 'Maintenance',
+  available: 'Disponible',
+  reserved: 'Réservé',
+  rented: 'Loué',
+  maintenance: 'Maintenance',
+  inactive: 'Inactif',
 }
 
 export const moneyDh = (amount: number) => Number.isFinite(amount) ? `${new Intl.NumberFormat('fr-MA').format(amount)} DH` : '—'
 export const dateTime = (value: string) => {
   const date = new Date(value)
-  return value && Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat('fr-MA', { dateStyle:'medium', timeStyle:'short' }).format(date) : '—'
+  return value && Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat('fr-MA', { dateStyle: 'medium', timeStyle: 'short' }).format(date) : '—'
 }
