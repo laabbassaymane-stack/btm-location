@@ -73,4 +73,32 @@ Ce document suit les principales modifications techniques, les décisions prises
 
 ### État actuel
 
-La connexion fonctionne, mais la table `vehicles` ne contient encore aucun véhicule.
+La connexion fonctionne, mais la table `vehicles` ne contient encore aucun véhicule. 
+
+## 29 septembre 2026 — Migration de la flotte de démonstration
+
+### Réalisé
+
+- Extension de la table `vehicles` avec les informations nécessaires au catalogue.
+- Ajout du slug, nombre de portes, bagages et climatisation.
+- Ajout de la caution, du kilométrage inclus et du tarif kilométrique supplémentaire.
+- Ajout des descriptions et conditions multilingues.
+- Ajout d’un ordre d’affichage et du marqueur `is_demo`.
+- Migration des huit véhicules présents dans le frontend vers Supabase.
+- Ajout d’immatriculations temporaires `DEMO-001` à `DEMO-008`.
+- Régénération des types TypeScript.
+
+### Validation
+
+- Migration appliquée avec succès au projet Supabase distant.
+- Huit véhicules chargés depuis l’API authentifiée.
+- Huit véhicules affichés dans `/gestion/vehicules`.
+- Tarifs et statuts correctement affichés.
+- TypeScript et build de production validés.
+
+### À finaliser
+
+- Remplacer les immatriculations temporaires.
+- Faire valider les véhicules et tarifs par le propriétaire.
+- Connecter la modification des tarifs et états.
+- Connecter le catalogue public à Supabase.

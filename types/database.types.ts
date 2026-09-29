@@ -447,63 +447,102 @@ export type Database = {
       }
       vehicles: {
         Row: {
+          air_conditioning: boolean
           brand: string
           category: string
           color: string | null
+          conditions_ar: string | null
+          conditions_en: string | null
+          conditions_fr: string | null
           created_at: string
           created_by: string | null
           daily_rate: number
+          description_ar: string | null
           description_en: string | null
           description_fr: string | null
+          display_order: number
+          doors: number
+          extra_km_rate: number
           fuel: Database["public"]["Enums"]["fuel_type"]
           id: string
           image_url: string | null
+          included_km: number
+          is_demo: boolean
+          luggage: number
           model: string
           production_year: number | null
           registration_number: string
           seats: number
+          security_deposit: number
+          slug: string
           status: Database["public"]["Enums"]["vehicle_status"]
           transmission: Database["public"]["Enums"]["transmission_type"]
           updated_at: string
           updated_by: string | null
         }
         Insert: {
+          air_conditioning?: boolean
           brand: string
           category: string
           color?: string | null
+          conditions_ar?: string | null
+          conditions_en?: string | null
+          conditions_fr?: string | null
           created_at?: string
           created_by?: string | null
           daily_rate: number
+          description_ar?: string | null
           description_en?: string | null
           description_fr?: string | null
+          display_order?: number
+          doors?: number
+          extra_km_rate?: number
           fuel: Database["public"]["Enums"]["fuel_type"]
           id?: string
           image_url?: string | null
+          included_km?: number
+          is_demo?: boolean
+          luggage?: number
           model: string
           production_year?: number | null
           registration_number: string
           seats: number
+          security_deposit?: number
+          slug: string
           status?: Database["public"]["Enums"]["vehicle_status"]
           transmission: Database["public"]["Enums"]["transmission_type"]
           updated_at?: string
           updated_by?: string | null
         }
         Update: {
+          air_conditioning?: boolean
           brand?: string
           category?: string
           color?: string | null
+          conditions_ar?: string | null
+          conditions_en?: string | null
+          conditions_fr?: string | null
           created_at?: string
           created_by?: string | null
           daily_rate?: number
+          description_ar?: string | null
           description_en?: string | null
           description_fr?: string | null
+          display_order?: number
+          doors?: number
+          extra_km_rate?: number
           fuel?: Database["public"]["Enums"]["fuel_type"]
           id?: string
           image_url?: string | null
+          included_km?: number
+          is_demo?: boolean
+          luggage?: number
           model?: string
           production_year?: number | null
           registration_number?: string
           seats?: number
+          security_deposit?: number
+          slug?: string
           status?: Database["public"]["Enums"]["vehicle_status"]
           transmission?: Database["public"]["Enums"]["transmission_type"]
           updated_at?: string
