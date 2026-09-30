@@ -720,23 +720,32 @@ async function createVehicleInSupabase(request: Request) {
   }
 
   const numericFields = [
-    ["dailyPriceDh", 0.01, false, "Le tarif journalier"],
-    ["securityDepositDh", 0, false, "La caution"],
-    ["includedKm", 0, true, "Le kilométrage inclus"],
-    ["extraKmPriceDh", 0, false, "Le tarif kilométrique"],
-    ["seats", 1, true, "Le nombre de places"],
-    ["doors", 2, true, "Le nombre de portes"],
-    ["luggage", 0, true, "La capacité des bagages"],
+    ["dailyPriceDh", 0.01, null, false, "Le tarif journalier"],
+    ["securityDepositDh", 0, null, false, "La caution"],
+    ["includedKm", 0, null, true, "Le kilométrage inclus"],
+    ["extraKmPriceDh", 0, null, false, "Le tarif kilométrique"],
+    ["seats", 1, 9, true, "Le nombre de places"],
+    ["doors", 2, 6, true, "Le nombre de portes"],
+    ["luggage", 0, 10, true, "La capacité des bagages"],
   ] as const
 
   const numericValues: Record<string, number> = {}
 
-  for (const [inputName, minimum, integerRequired, label] of numericFields) {
+  for (
+    const [
+      inputName,
+      minimum,
+      maximum,
+      integerRequired,
+      label,
+    ] of numericFields
+  ) {
     const value = Number(input[inputName])
 
     if (
       !Number.isFinite(value) ||
       value < minimum ||
+      (maximum !== null && value > maximum) ||
       (integerRequired && !Number.isInteger(value))
     ) {
       return Response.json(
@@ -1032,19 +1041,20 @@ async function updateVehicleInSupabase(
   }
 
   const numericFields = [
-    ["dailyPriceDh", "daily_rate", 0.01, false, "Le tarif journalier"],
-    ["securityDepositDh", "security_deposit", 0, false, "La caution"],
-    ["includedKm", "included_km", 0, true, "Le kilométrage inclus"],
+    ["dailyPriceDh", "daily_rate", 0.01, null, false, "Le tarif journalier"],
+    ["securityDepositDh", "security_deposit", 0, null, false, "La caution"],
+    ["includedKm", "included_km", 0, null, true, "Le kilométrage inclus"],
     [
       "extraKmPriceDh",
       "extra_km_rate",
       0,
+      null,
       false,
       "Le tarif kilométrique",
     ],
-    ["seats", "seats", 1, true, "Le nombre de places"],
-    ["doors", "doors", 2, true, "Le nombre de portes"],
-    ["luggage", "luggage", 0, true, "La capacité des bagages"],
+    ["seats", "seats", 1, 9, true, "Le nombre de places"],
+    ["doors", "doors", 2, 6, true, "Le nombre de portes"],
+    ["luggage", "luggage", 0, 10, true, "La capacité des bagages"],
   ] as const
 
   for (
@@ -1052,6 +1062,7 @@ async function updateVehicleInSupabase(
       inputName,
       databaseName,
       minimum,
+      maximum,
       integerRequired,
       label,
     ] of numericFields
@@ -1062,6 +1073,7 @@ async function updateVehicleInSupabase(
       if (
         !Number.isFinite(value) ||
         value < minimum ||
+        (maximum !== null && value > maximum) ||
         (integerRequired && !Number.isInteger(value))
       ) {
         return Response.json(
@@ -1159,6 +1171,79 @@ async function updateVehicleInSupabase(
         { message: "L’état du véhicule est invalide." },
         { status: 400 }
       )
+    }
+
+    const { data: currentVehicle, error: currentVehicleError } =
+      await supabase
+        .from("vehicles")
+        .select("status")
+        .eq("id", vehicleId)
+        .maybeSingle()
+
+    if (currentVehicleError) {
+      console.error(
+        "Unable to load vehicle before status update:",
+        currentVehicleError
+      )
+
+      return Response.json(
+        { message: "Impossible de vérifier l’état du véhicule." },
+        { status: 500 }
+      )
+    }
+
+    if (!currentVehicle) {
+      return Response.json(
+        { message: "Véhicule introuvable." },
+        { status: 404 }
+      )
+    }
+
+    if (
+      databaseStatus !== "active" &&
+      currentVehicle.status !== databaseStatus
+    ) {
+      const now = new Date().toISOString()
+      const [inProgressResult, confirmedResult] = await Promise.all([
+        supabase
+          .from("reservations")
+          .select("id")
+          .eq("vehicle_id", vehicleId)
+          .eq("status", "in_progress")
+          .limit(1),
+        supabase
+          .from("reservations")
+          .select("id")
+          .eq("vehicle_id", vehicleId)
+          .eq("status", "confirmed")
+          .gt("return_at", now)
+          .limit(1),
+      ])
+
+      if (inProgressResult.error || confirmedResult.error) {
+        console.error(
+          "Unable to verify vehicle reservations before status update:",
+          inProgressResult.error ?? confirmedResult.error
+        )
+
+        return Response.json(
+          { message: "Impossible de vérifier les réservations du véhicule." },
+          { status: 500 }
+        )
+      }
+
+      if (
+        (inProgressResult.data ?? []).length > 0 ||
+        (confirmedResult.data ?? []).length > 0
+      ) {
+        return Response.json(
+          {
+            message:
+              "Ce véhicule a une location en cours ou une réservation confirmée à venir.",
+          },
+          { status: 409 }
+        )
+      }
     }
 
     updates.status = databaseStatus

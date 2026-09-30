@@ -151,9 +151,9 @@ function VehicleForm({ vehicle, saving, error, onSave, onCancel }: {
         <label>Carburant *<select name="fuel" required defaultValue={vehicle?.fuel ?? 'gasoline'}>
           <option value="gasoline">Essence</option><option value="diesel">Diesel</option><option value="hybrid">Hybride</option><option value="electric">Électrique</option>
         </select></label>
-        <label>Nombre de places *<input name="seats" type="number" required min="1" step="1" defaultValue={vehicle?.seats ?? 5}/></label>
-        <label>Nombre de portes *<input name="doors" type="number" required min="2" step="1" defaultValue={vehicle?.doors ?? 5}/></label>
-        <label>Capacité des bagages *<input name="luggage" type="number" required min="0" step="1" defaultValue={vehicle?.luggage ?? 0}/></label>
+        <label>Nombre de places *<input name="seats" type="number" required min="1" max="9" step="1" defaultValue={vehicle?.seats ?? 5}/></label>
+        <label>Nombre de portes *<input name="doors" type="number" required min="2" max="6" step="1" defaultValue={vehicle?.doors ?? 5}/></label>
+        <label>Capacité des bagages *<input name="luggage" type="number" required min="0" max="10" step="1" defaultValue={vehicle?.luggage ?? 0}/></label>
         <label className="admin-vehicle-checkbox"><input name="airConditioning" type="checkbox" defaultChecked={vehicle?.airConditioning ?? true}/>Climatisation</label>
       </div>
     </fieldset>
@@ -188,7 +188,7 @@ export function AdminVehicles() {
   const owner = user?.role === 'owner'
 
   function openForm(vehicle?: StaffVehicle) {
-    if (!owner || saving) return
+    if (!owner || saving || editor) return
     setEditor({ vehicle })
     setSaveError('')
     setMessage('')
@@ -228,7 +228,7 @@ export function AdminVehicles() {
           <tbody>{items.map(item => <tr key={item.id}>
             <td><strong>{item.brand} {item.model}</strong></td><td>{item.registration || '—'}</td><td>{item.category}</td><td>{moneyDh(item.dailyPriceDh)}</td>
             <td><Status value={item.status} label={vehicleStatusLabel[item.status]}/></td>
-            {owner && <td><button className="admin-row-button" type="button" onClick={() => openForm(item)} disabled={saving} aria-label={`Modifier ${item.brand} ${item.model} (${item.registration})`}>Modifier</button></td>}
+            {owner && <td><button className="admin-row-button" type="button" onClick={() => openForm(item)} disabled={saving || Boolean(editor)} aria-label={`Modifier ${item.brand} ${item.model} (${item.registration})`}>Modifier</button></td>}
           </tr>)}</tbody>
         </table>
       </div>}
