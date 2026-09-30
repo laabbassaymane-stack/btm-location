@@ -368,6 +368,7 @@ export type Database = {
           cancelled_at: string | null
           channel: Database["public"]["Enums"]["booking_channel"]
           confirmed_at: string | null
+          checkout_payment_key: string
           created_at: string
           created_by: string | null
           customer_id: string
@@ -401,6 +402,7 @@ export type Database = {
           cancelled_at?: string | null
           channel?: Database["public"]["Enums"]["booking_channel"]
           confirmed_at?: string | null
+          checkout_payment_key?: string
           created_at?: string
           created_by?: string | null
           customer_id: string
@@ -434,6 +436,7 @@ export type Database = {
           cancelled_at?: string | null
           channel?: Database["public"]["Enums"]["booking_channel"]
           confirmed_at?: string | null
+          checkout_payment_key?: string
           created_at?: string
           created_by?: string | null
           customer_id?: string
@@ -714,6 +717,28 @@ export type Database = {
           paid_amount: number
           payment_status: string
         }[]
+      }
+      record_manual_payment: {
+        Args: {
+          p_amount: number
+          p_method: Database["public"]["Enums"]["payment_method"]
+          p_reservation_id: string
+        }
+        Returns: {
+          amount: number
+          booking_reference: string
+          method: Database["public"]["Enums"]["payment_method"]
+          payment_id: string
+          received_at: string
+        }[]
+      }
+      staff_update_reservation: {
+        Args: {
+          p_internal_notes: string | null
+          p_reservation_id: string
+          p_status: Database["public"]["Enums"]["reservation_status"] | null
+        }
+        Returns: { reservation_id: string }[]
       }
       is_active_staff: { Args: never; Returns: boolean }
       is_owner: { Args: never; Returns: boolean }

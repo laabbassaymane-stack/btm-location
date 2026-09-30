@@ -200,69 +200,28 @@ async function createManualPaymentInSupabase(request: Request) {
   const staff = await getAuthenticatedStaff()
   if (staff.error) return staff.error
 
-  const { data: reservation, error: reservationError } =
-    await staff.supabase
-      .from("reservations")
-      .select("id, booking_reference, total_amount, status")
-      .eq("id", String(input.reservationId))
-      .single()
-
-  if (reservationError || !reservation) {
-    return Response.json(
-      { message: "Réservation introuvable." },
-      { status: 404 }
-    )
-  }
-
-  if (reservation.status === "cancelled") {
-    return Response.json(
-      { message: "Cette réservation est annulée." },
-      { status: 409 }
-    )
-  }
-
-  const { data: existing, error: existingError } = await staff.supabase
-    .from("payments")
-    .select("amount, direction")
-    .eq("reservation_id", reservation.id)
-    .eq("status", "completed")
-
-  if (existingError) {
-    return Response.json(
-      { message: "Impossible de vérifier le solde." },
-      { status: 500 }
-    )
-  }
-
-  const paid = (existing ?? []).reduce(
-    (total, payment) =>
-      total +
-      (payment.direction === "refund" ? -payment.amount : payment.amount),
-    0
+  const { data, error: paymentError } = await staff.supabase.rpc(
+    "record_manual_payment",
+    {
+      p_reservation_id: String(input.reservationId),
+      p_amount: amount,
+      p_method: method,
+    }
   )
-  const balance = Math.max(0, reservation.total_amount - paid)
-
-  if (amount > balance) {
-    return Response.json(
-      { message: `Le montant dépasse le solde restant de ${balance.toFixed(2)} DH.` },
-      { status: 409 }
-    )
-  }
-
-  const { data: payment, error: paymentError } = await staff.supabase
-    .from("payments")
-    .insert({
-      reservation_id: reservation.id,
-      amount,
-      method,
-      status: "completed",
-      direction: "payment",
-      recorded_by: staff.userId,
-    })
-    .select("id, amount, received_at, method")
-    .single()
+  const payment = data?.[0]
 
   if (paymentError || !payment) {
+    if (paymentError?.code === "P0002") {
+      return Response.json({ message: "Réservation introuvable." }, { status: 404 })
+    }
+    if (paymentError?.code === "P0001") {
+      return Response.json(
+        { message: paymentError.message === "reservation_cancelled"
+          ? "Cette réservation est annulée."
+          : "Le montant dépasse le solde restant." },
+        { status: 409 }
+      )
+    }
     console.error("Unable to create manual payment:", paymentError)
     return Response.json(
       { message: "Impossible d’enregistrer le paiement." },
@@ -271,8 +230,8 @@ async function createManualPaymentInSupabase(request: Request) {
   }
 
   return Response.json({
-    id: payment.id,
-    reservationReference: reservation.booking_reference,
+    id: payment.payment_id,
+    reservationReference: payment.booking_reference,
     amountDh: payment.amount,
     date: payment.received_at,
     method: payment.method,
@@ -503,230 +462,33 @@ async function updateReservationInSupabase(
     requestedStatus = statusMap[status]
   }
 
-  const { data: reservation, error: reservationError } = await supabase
-    .from("reservations")
-    .select(
-      "id, vehicle_id, pickup_at, return_at, status, required_advance, pricing_snapshot"
-    )
-    .eq("id", reservationId)
-    .maybeSingle()
 
-  if (reservationError) {
-    console.error("Unable to load reservation for update:", reservationError)
-
-    return Response.json(
-      { message: "Impossible de vérifier la réservation." },
-      { status: 500 }
-    )
-  }
-
-  if (!reservation) {
-    return Response.json(
-      { message: "Réservation introuvable." },
-      { status: 404 }
-    )
-  }
-
-  const pricingSnapshot =
-    reservation.pricing_snapshot &&
-    typeof reservation.pricing_snapshot === "object" &&
-    !Array.isArray(reservation.pricing_snapshot)
-      ? reservation.pricing_snapshot
-      : {}
-  const checkoutMethod = pricingSnapshot.checkoutMethod
-
-  const allowedTransitions: Record<
-    Database["public"]["Enums"]["reservation_status"],
-    Database["public"]["Enums"]["reservation_status"][]
-  > = {
-    pending: ["pending", "confirmed", "cancelled"],
-    confirmed: ["confirmed", "in_progress", "cancelled"],
-    in_progress: ["in_progress", "completed"],
-    completed: ["completed"],
-    cancelled: ["cancelled"],
-  }
-
-  if (
-    requestedStatus &&
-    !allowedTransitions[reservation.status].includes(requestedStatus)
-  ) {
-    return Response.json(
-      {
-        message:
-          "Cette transition de statut n’est pas autorisée.",
-      },
-      { status: 409 }
-    )
-  }
-
-  if (
-    requestedStatus === "confirmed" &&
-    reservation.status !== "confirmed" &&
-    checkoutMethod !== "pay_later"
-  ) {
-    const { data: payments, error: paymentsError } = await supabase
-      .from("payments")
-      .select("amount, direction")
-      .eq("reservation_id", reservation.id)
-      .eq("status", "completed")
-
-    if (paymentsError) {
-      console.error(
-        "Unable to verify reservation payments:",
-        paymentsError
-      )
-
-      return Response.json(
-        { message: "Impossible de vérifier les paiements." },
-        { status: 500 }
-      )
+  const notes = input.notes === undefined ? null : String(input.notes).trim()
+  const { data, error: updateError } = await supabase.rpc(
+    "staff_update_reservation",
+    {
+      p_reservation_id: reservationId,
+      p_status: requestedStatus ?? null,
+      p_internal_notes: notes,
     }
-
-    const paidAmount = (payments ?? []).reduce(
-      (total, payment) =>
-        total +
-        (payment.direction === "refund"
-          ? -payment.amount
-          : payment.amount),
-      0
-    )
-
-    if (paidAmount < reservation.required_advance) {
-      return Response.json(
-        {
-          message:
-            "L’avance requise doit être encaissée avant la confirmation.",
-        },
-        { status: 409 }
-      )
-    }
-  }
-
-  if (
-    requestedStatus !== reservation.status &&
-    (requestedStatus === "confirmed" ||
-      requestedStatus === "in_progress")
-  ) {
-    const { data: vehicle, error: vehicleError } = await supabase
-      .from("vehicles")
-      .select("status")
-      .eq("id", reservation.vehicle_id)
-      .maybeSingle()
-
-    if (vehicleError) {
-      console.error(
-        "Unable to verify reservation vehicle:",
-        vehicleError
-      )
-
-      return Response.json(
-        { message: "Impossible de vérifier le véhicule." },
-        { status: 500 }
-      )
-    }
-
-    if (!vehicle || vehicle.status !== "active") {
-      return Response.json(
-        { message: "Ce véhicule n’est pas disponible à la location." },
-        { status: 409 }
-      )
-    }
-
-    const { data: conflicts, error: conflictsError } = await supabase
-      .from("reservations")
-      .select("id")
-      .eq("vehicle_id", reservation.vehicle_id)
-      .in("status", ["confirmed", "in_progress"])
-      .neq("id", reservation.id)
-      .lt("pickup_at", reservation.return_at)
-      .gt("return_at", reservation.pickup_at)
-      .limit(1)
-
-    if (conflictsError) {
-      console.error(
-        "Unable to verify reservation conflicts:",
-        conflictsError
-      )
-
-      return Response.json(
-        { message: "Impossible de vérifier la disponibilité." },
-        { status: 500 }
-      )
-    }
-
-    if ((conflicts ?? []).length > 0) {
-      return Response.json(
-        {
-          message:
-            "Le véhicule possède déjà une réservation sur cette période.",
-        },
-        { status: 409 }
-      )
-    }
-
-    const { data: blocks, error: blocksError } = await supabase
-      .from("vehicle_blocks")
-      .select("id")
-      .eq("vehicle_id", reservation.vehicle_id)
-      .lt("starts_at", reservation.return_at)
-      .gt("ends_at", reservation.pickup_at)
-      .limit(1)
-
-    if (blocksError) {
-      console.error("Unable to verify vehicle blocks:", blocksError)
-
-      return Response.json(
-        { message: "Impossible de vérifier les indisponibilités." },
-        { status: 500 }
-      )
-    }
-
-    if ((blocks ?? []).length > 0) {
-      return Response.json(
-        {
-          message:
-            "Le véhicule est indisponible sur cette période.",
-        },
-        { status: 409 }
-      )
-    }
-  }
-
-  const updates: Database["public"]["Tables"]["reservations"]["Update"] = {
-    updated_by: userId,
-  }
-
-  if (input.notes !== undefined) {
-    const notes = String(input.notes).trim()
-    updates.internal_notes = notes || null
-  }
-
-  if (requestedStatus !== undefined) {
-    updates.status = requestedStatus
-
-    if (
-      requestedStatus === "confirmed" &&
-      reservation.status !== "confirmed"
-    ) {
-      updates.confirmed_at = new Date().toISOString()
-    }
-
-    if (
-      requestedStatus === "cancelled" &&
-      reservation.status !== "cancelled"
-    ) {
-      updates.cancelled_at = new Date().toISOString()
-    }
-  }
-
-  const { data: updatedReservation, error: updateError } = await supabase
-    .from("reservations")
-    .update(updates)
-    .eq("id", reservation.id)
-    .select("id")
-    .single()
+  )
+  const updatedReservation = data?.[0]
 
   if (updateError || !updatedReservation) {
+    if (updateError?.code === "P0002") {
+      return Response.json({ message: "Réservation introuvable." }, { status: 404 })
+    }
+    if (updateError?.code === "P0001") {
+      const messages: Record<string, string> = {
+        invalid_status_transition: "Cette transition de statut n’est pas autorisée.",
+        vehicle_unavailable: "Le véhicule est indisponible pour cette période.",
+        advance_required: "L’avance requise doit être encaissée avant la confirmation.",
+      }
+      return Response.json(
+        { message: messages[updateError.message] ?? "Impossible de modifier la réservation." },
+        { status: 409 }
+      )
+    }
     console.error("Unable to update reservation:", updateError)
 
     return Response.json(
@@ -736,7 +498,7 @@ async function updateReservationInSupabase(
   }
 
   return Response.json({
-    id: updatedReservation.id,
+    id: updatedReservation.reservation_id,
   })
 }
 

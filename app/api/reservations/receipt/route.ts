@@ -1,4 +1,7 @@
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
+import { PDFDocument, rgb } from 'pdf-lib'
+import * as fontkit from '@pdf-lib/fontkit'
+import { readFile } from 'node:fs/promises'
+import path from 'node:path'
 import { agency } from '@/lib/site-data'
 import { createAdminClient } from '@/lib/supabase/admin'
 
@@ -24,8 +27,8 @@ const dateTime = (value: string) =>
     timeZone: 'Africa/Casablanca',
   }).format(new Date(value))
 
-const safePdfText = (value: string) =>
-  value.replace(/[–—]/g, '-').replace(/’/g, "'")
+const hasArabic = (value:string) => /[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff]/.test(value)
+const pdfFontkit = (fontkit as unknown as { default?: typeof fontkit }).default ?? fontkit
 
 export async function GET(request: Request) {
   const url = new URL(request.url)
@@ -74,12 +77,19 @@ export async function GET(request: Request) {
   const refunded = netPaid <= 0
 
   const document = await PDFDocument.create()
+  document.registerFontkit(pdfFontkit)
   document.setTitle(`Justificatif ${booking.booking_reference}`)
   document.setAuthor(agency.name)
   document.setSubject('Justificatif de paiement de réservation')
   const page = document.addPage([595.28, 841.89])
-  const regular = await document.embedFont(StandardFonts.Helvetica)
-  const bold = await document.embedFont(StandardFonts.HelveticaBold)
+  const [regularBytes,boldBytes,arabicBytes] = await Promise.all([
+    readFile(path.join(process.cwd(),'node_modules/@fontsource/noto-sans/files/noto-sans-latin-ext-400-normal.woff')),
+    readFile(path.join(process.cwd(),'node_modules/@fontsource/noto-sans/files/noto-sans-latin-ext-700-normal.woff')),
+    readFile(path.join(process.cwd(),'node_modules/@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-700-normal.woff')),
+  ])
+  const regular = await document.embedFont(regularBytes)
+  const bold = await document.embedFont(boldBytes)
+  const arabic = await document.embedFont(arabicBytes)
   const red = rgb(0.86, 0.15, 0.15)
   const green = rgb(0.09, 0.45, 0.2)
   const black = rgb(0.06, 0.06, 0.07)
@@ -127,10 +137,14 @@ export async function GET(request: Request) {
     const x = column === 0 ? left : 310
     const width = column === 0 ? 225 : 235
     const y = 625 - row * 70
-    const value = safePdfText(rawValue)
-    page.drawText(safePdfText(label), { x, y, size: 8, font: regular, color: muted })
+    const value = rawValue
+    page.drawText(label, { x, y, size: 8, font: regular, color: muted })
     const valueSize = value.length > 48 ? 8 : value.length > 34 ? 9 : 11
-    page.drawText(value, { x, y: y - 19, size: valueSize, font: bold, color: black, maxWidth: width })
+    const valueFont = hasArabic(value) ? arabic : bold
+    const valueX = hasArabic(value)
+      ? Math.max(x, x + width - valueFont.widthOfTextAtSize(value, valueSize))
+      : x
+    page.drawText(value, { x: valueX, y: y - 19, size: valueSize, font: valueFont, color: black, maxWidth: width })
     page.drawLine({ start: { x, y: y - 36 }, end: { x: x + width, y: y - 36 }, thickness: 0.7, color: line })
   })
 

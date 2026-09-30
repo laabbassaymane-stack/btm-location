@@ -42,7 +42,12 @@ export async function POST(request: Request) {
   const { data: receipt, error: receiptError } = await supabase
     .from("payments")
     .select("external_reference, received_at")
-    .eq("idempotency_key", idempotencyKey)
+    .eq("reservation_id", reservationId)
+    .eq("direction", "payment")
+    .eq("method", "online")
+    .eq("status", "completed")
+    .order("received_at", { ascending: false })
+    .limit(1)
     .single()
 
   if (receiptError || !receipt) {

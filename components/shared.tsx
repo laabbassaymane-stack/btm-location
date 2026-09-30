@@ -8,10 +8,10 @@ import { useSite } from './site-provider'
 import { MIN_RENTAL_MS, validateTrip, money } from '@/lib/rental'
 import type { TranslationKey } from '@/lib/i18n'
 
-const categoryKey:Record<Vehicle['category'],TranslationKey>={Citadine:'city',Berline:'sedan',SUV:'suv',Premium:'premium',Utilitaire:'utility'}
+const categoryKey:Record<string,TranslationKey>={Citadine:'city',Berline:'sedan',SUV:'suv',Premium:'premium',Utilitaire:'utility'}
 const transmissionKey:Record<Vehicle['transmission'],TranslationKey>={Manuelle:'manual',Automatique:'automatic'}
-const fuelKey:Record<Vehicle['fuel'],TranslationKey>={Essence:'petrol',Diesel:'diesel',Hybride:'hybrid'}
-export function carLabels(v:Vehicle,t:(key:TranslationKey)=>string){return {category:t(categoryKey[v.category]),transmission:t(transmissionKey[v.transmission]),fuel:t(fuelKey[v.fuel])}}
+const fuelKey:Partial<Record<Vehicle['fuel'],TranslationKey>>={Essence:'petrol',Diesel:'diesel',Hybride:'hybrid'}
+export function carLabels(v:Vehicle,t:(key:TranslationKey)=>string){return {category:categoryKey[v.category]?t(categoryKey[v.category]):v.category,transmission:t(transmissionKey[v.transmission]),fuel:fuelKey[v.fuel]?t(fuelKey[v.fuel]!):v.fuel}}
 
 export function VehicleCard({vehicle}:{vehicle:Vehicle}){const {t,locale}=useSite();const labels=carLabels(vehicle,t);return <article className="vehicle-card"><Link href={`/vehicules/${vehicle.slug}`} className="vehicle-photo"><img src={vehicle.image} alt={vehicleAlt(vehicle,locale)} loading="lazy"/><span className="photo-tag">{labels.category}</span></Link><div className="vehicle-content"><div className="vehicle-heading"><div><p className="eyebrow">{vehicle.brand}</p><h3>{vehicle.model}</h3></div><div className="vehicle-price"><span>{t('from')}</span><strong>{money(vehicle.price)}</strong><small>/ {t('perDay').replace('DH/','')}</small></div></div><div className="vehicle-specs"><span><Settings2 size={16}/>{labels.transmission}</span><span><Fuel size={16}/>{labels.fuel}</span><span><Users size={16}/>{vehicle.seats}</span><span><BriefcaseBusiness size={16}/>{vehicle.luggage}</span></div><p className="micro muted">{t('availability')}</p><div className="card-actions"><Link className="btn btn-ghost" href={`/vehicules/${vehicle.slug}`}>{t('details')}</Link><Link className="btn btn-red" href={`/reservation?vehicle=${vehicle.slug}`}>{t('request')} <ArrowRight size={16}/></Link></div></div></article>}
 

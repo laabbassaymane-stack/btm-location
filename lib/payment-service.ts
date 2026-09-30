@@ -1,6 +1,6 @@
 export type DemoOutcome = 'success' | 'refused' | 'cancelled' | 'pending'
 export type CheckoutMethod = 'online' | 'pay_later'
-export type ReservationCheckout = { reservationId:string; publicToken:string; reference:string; holdExpiresAt:string; checkoutMethod:CheckoutMethod; payment:{ mode:'deposit'|'full'; amountDh:number; currency:'MAD' } }
+export type ReservationCheckout = { reservationId:string; publicToken:string; reference:string; holdExpiresAt:string; paymentAttemptKey:string; checkoutMethod:CheckoutMethod; payment:{ mode:'deposit'|'full'; amountDh:number; currency:'MAD' } }
 export type ReservationRequest = { vehicleSlug:string; pickupAt:string; returnAt:string; pickupLocation:string; returnLocation:string; deliveryAddress:string; flightNumber:string; locale:'fr'|'en'|'ar'; optionIds:string[]; paymentMode:'deposit'|'full'; checkoutMethod:CheckoutMethod; termsAccepted:true; customer:{ name:string; phone:string; email:string; message:string } }
 export type PaymentResult = { status:DemoOutcome; simulated:true; paidAmount:number; reference:string; transactionReference?:string|null; paidAt?:string }
 export type AvailabilityResult = { pickupAt:string; returnAt:string; availability:Record<string,boolean> }
@@ -13,7 +13,7 @@ async function post<T>(path:string,body:unknown):Promise<T>{
 }
 
 export const createReservation=(input:ReservationRequest)=>post<ReservationCheckout>('/api/reservations',input)
-export const startDemoPayment=(checkout:ReservationCheckout)=>post<PaymentResult>('/api/payments/demo',{reservationId:checkout.reservationId,publicToken:checkout.publicToken,idempotencyKey:crypto.randomUUID()})
+export const startDemoPayment=(checkout:ReservationCheckout)=>post<PaymentResult>('/api/payments/demo',{reservationId:checkout.reservationId,publicToken:checkout.publicToken,idempotencyKey:checkout.paymentAttemptKey})
 export async function checkAvailability(pickupAt:string,returnAt:string):Promise<AvailabilityResult>{
   const query=new URLSearchParams({pickupAt,returnAt})
   const response=await fetch(`/api/availability?${query}`,{cache:'no-store'})

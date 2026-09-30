@@ -26,6 +26,7 @@ const dateTime = (value: string) =>
   new Intl.DateTimeFormat('fr-MA', {
     dateStyle: 'long',
     timeStyle: 'short',
+    timeZone: 'Africa/Casablanca',
   }).format(new Date(value))
 
 export default async function ReceiptPage({

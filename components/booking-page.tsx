@@ -3,16 +3,13 @@ import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, Copy, CreditCard, MessageCircle, ShieldCheck } from 'lucide-react'
 import { agency, pickupLocations, rentalOptions, vehicleAlt, vehicleSlugAliases } from '@/lib/site-data'
-import { catalogService } from '@/lib/catalog-service'
 import { estimate, initialClient, MIN_RENTAL_MS, money, validateClient, validateTrip, type Client } from '@/lib/rental'
 import { checkAvailability, createReservation, startDemoPayment, type CheckoutMethod, type PaymentResult, type ReservationCheckout } from '@/lib/payment-service'
 import { useSite } from './site-provider'
 import { PageIntro } from './public-pages'
 import type { TranslationKey } from '@/lib/i18n'
-const vehicles = catalogService.list()
-
 export function BookingPage({vehicleSlug}:{vehicleSlug?:string}) {
-  const {locale,t,trip,setTrip}=useSite()
+  const {locale,t,trip,setTrip,vehicles}=useSite()
   const requestedSlug=vehicleSlug?vehicleSlugAliases[vehicleSlug]??vehicleSlug:''
   const [slug,setSlug]=useState(vehicles.some(v=>v.slug===requestedSlug)?requestedSlug:'')
   const [step,setStep]=useState(0)
@@ -29,7 +26,9 @@ export function BookingPage({vehicleSlug}:{vehicleSlug?:string}) {
   const [result,setResult]=useState<PaymentResult|null>(null)
   const [checkout,setCheckout]=useState<ReservationCheckout|null>(null)
   const [apiError,setApiError]=useState('')
+  const checkoutFingerprint=JSON.stringify({slug,trip,optionIds:[...optionIds].sort(),client,mode,checkoutMethod})
   const vehicle=vehicles.find(v=>v.slug===slug)
+  useEffect(()=>{if(requestedSlug&&vehicles.some(v=>v.slug===requestedSlug)&&!slug)setSlug(requestedSlug)},[requestedSlug,slug,vehicles])
   const calc=useMemo(()=>vehicle?estimate(vehicle,trip,optionIds):null,[vehicle,trip,optionIds])
   const amount=calc?(mode==='deposit'?Math.ceil(calc.total*agency.payment.depositPercent/100):calc.total):0
   const balance=(calc?.total??0)-amount
@@ -38,6 +37,7 @@ export function BookingPage({vehicleSlug}:{vehicleSlug?:string}) {
   const minimumReturn=(startValue:string)=>{const start=new Date(startValue);if(!Number.isFinite(start.getTime()))return '';const minimum=new Date(start.getTime()+MIN_RENTAL_MS);return new Date(minimum.getTime()-minimum.getTimezoneOffset()*60_000).toISOString().slice(0,16)}
   const minReturn=minimumReturn(trip.start)
   const durationTooShort=Boolean(trip.start&&trip.end&&new Date(trip.end).getTime()-new Date(trip.start).getTime()<MIN_RENTAL_MS)
+  useEffect(()=>{setCheckout(null);setResult(null)},[checkoutFingerprint])
   function changeStart(value:string){const minimum=minimumReturn(value);setTrip({...trip,start:value,end:trip.end&&trip.end<minimum?minimum:trip.end})}
   useEffect(()=>{
     const start=new Date(trip.start)
