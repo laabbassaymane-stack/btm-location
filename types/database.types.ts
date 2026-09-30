@@ -202,12 +202,18 @@ export type Database = {
       payments: {
         Row: {
           amount: number
+          checkout_expires_at: string | null
+          completed_at: string | null
           created_at: string
           direction: Database["public"]["Enums"]["payment_direction"]
           external_reference: string | null
           id: string
+          idempotency_key: string | null
           method: Database["public"]["Enums"]["payment_method"]
+          metadata: Json
           notes: string | null
+          provider: string | null
+          provider_status: string | null
           received_at: string
           recorded_by: string | null
           reservation_id: string
@@ -216,12 +222,18 @@ export type Database = {
         }
         Insert: {
           amount: number
+          checkout_expires_at?: string | null
+          completed_at?: string | null
           created_at?: string
           direction?: Database["public"]["Enums"]["payment_direction"]
           external_reference?: string | null
           id?: string
+          idempotency_key?: string | null
           method: Database["public"]["Enums"]["payment_method"]
+          metadata?: Json
           notes?: string | null
+          provider?: string | null
+          provider_status?: string | null
           received_at?: string
           recorded_by?: string | null
           reservation_id: string
@@ -230,12 +242,18 @@ export type Database = {
         }
         Update: {
           amount?: number
+          checkout_expires_at?: string | null
+          completed_at?: string | null
           created_at?: string
           direction?: Database["public"]["Enums"]["payment_direction"]
           external_reference?: string | null
           id?: string
+          idempotency_key?: string | null
           method?: Database["public"]["Enums"]["payment_method"]
+          metadata?: Json
           notes?: string | null
+          provider?: string | null
+          provider_status?: string | null
           received_at?: string
           recorded_by?: string | null
           reservation_id?: string
@@ -293,6 +311,57 @@ export type Database = {
         }
         Relationships: []
       }
+      reservation_holds: {
+        Row: {
+          created_at: string
+          ends_at: string
+          expires_at: string
+          id: string
+          release_reason: string | null
+          released_at: string | null
+          reservation_id: string
+          starts_at: string
+          vehicle_id: string
+        }
+        Insert: {
+          created_at?: string
+          ends_at: string
+          expires_at: string
+          id?: string
+          release_reason?: string | null
+          released_at?: string | null
+          reservation_id: string
+          starts_at: string
+          vehicle_id: string
+        }
+        Update: {
+          created_at?: string
+          ends_at?: string
+          expires_at?: string
+          id?: string
+          release_reason?: string | null
+          released_at?: string | null
+          reservation_id?: string
+          starts_at?: string
+          vehicle_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reservation_holds_reservation_id_fkey"
+            columns: ["reservation_id"]
+            isOneToOne: true
+            referencedRelation: "reservations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reservation_holds_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       reservations: {
         Row: {
           booking_reference: string
@@ -305,14 +374,22 @@ export type Database = {
           customer_message: string | null
           daily_rate_locked: number
           delivery_fee: number
+          delivery_address: string | null
           discount_amount: number
+          flight_number: string | null
+          hold_expires_at: string | null
           id: string
           internal_notes: string | null
+          locale: string
+          payment_mode: string | null
           pickup_at: string
           pickup_location: string
+          pricing_snapshot: Json
+          public_token: string
           required_advance: number
           return_at: string
           return_location: string
+          selected_options: Json
           status: Database["public"]["Enums"]["reservation_status"]
           total_amount: number
           updated_at: string
@@ -330,14 +407,22 @@ export type Database = {
           customer_message?: string | null
           daily_rate_locked: number
           delivery_fee?: number
+          delivery_address?: string | null
           discount_amount?: number
+          flight_number?: string | null
+          hold_expires_at?: string | null
           id?: string
           internal_notes?: string | null
+          locale?: string
+          payment_mode?: string | null
           pickup_at: string
           pickup_location: string
+          pricing_snapshot?: Json
+          public_token?: string
           required_advance?: number
           return_at: string
           return_location: string
+          selected_options?: Json
           status?: Database["public"]["Enums"]["reservation_status"]
           total_amount: number
           updated_at?: string
@@ -355,14 +440,22 @@ export type Database = {
           customer_message?: string | null
           daily_rate_locked?: number
           delivery_fee?: number
+          delivery_address?: string | null
           discount_amount?: number
+          flight_number?: string | null
+          hold_expires_at?: string | null
           id?: string
           internal_notes?: string | null
+          locale?: string
+          payment_mode?: string | null
           pickup_at?: string
           pickup_location?: string
+          pricing_snapshot?: Json
+          public_token?: string
           required_advance?: number
           return_at?: string
           return_location?: string
+          selected_options?: Json
           status?: Database["public"]["Enums"]["reservation_status"]
           total_amount?: number
           updated_at?: string
@@ -607,6 +700,19 @@ export type Database = {
           hold_expires_at: string
           public_token: string
           reservation_id: string
+        }[]
+      }
+      finalize_demo_payment: {
+        Args: {
+          p_idempotency_key: string
+          p_outcome: string
+          p_public_token: string
+          p_reservation_id: string
+        }
+        Returns: {
+          booking_reference: string
+          paid_amount: number
+          payment_status: string
         }[]
       }
       is_active_staff: { Args: never; Returns: boolean }

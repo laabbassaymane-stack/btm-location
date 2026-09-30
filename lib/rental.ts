@@ -5,6 +5,8 @@ export type Trip = { start: string; end: string; pickup: string; dropoff: string
 export type Client = { name: string; phone: string; email: string; comment: string; flight: string }
 export const initialTrip: Trip = { start:'', end:'', pickup:'agency', dropoff:'agency', address:'' }
 export const initialClient: Client = { name:'', phone:'', email:'', comment:'', flight:'' }
+export const MIN_RENTAL_DAYS = 3
+export const MIN_RENTAL_MS = MIN_RENTAL_DAYS * 86_400_000
 
 export function validateTrip(trip: Trip): TranslationKey | null {
   if (!trip.start || !trip.end) return 'errDates'
@@ -12,6 +14,7 @@ export function validateTrip(trip: Trip): TranslationKey | null {
   if (!Number.isFinite(start) || !Number.isFinite(end)) return 'errDates'
   if (start < Date.now() - 60_000) return 'errPast'
   if (end <= start) return 'errOrder'
+  if (end - start < MIN_RENTAL_MS) return 'errMinDays'
   if ((trip.pickup === 'delivery' || trip.dropoff === 'delivery') && !trip.address.trim()) return 'errAddress'
   return null
 }

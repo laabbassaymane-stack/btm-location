@@ -1,0 +1,162 @@
+import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
+import { agency } from '@/lib/site-data'
+import { createAdminClient } from '@/lib/supabase/admin'
+
+export const runtime = 'nodejs'
+
+type ReceiptReservation = {
+  id: string
+  booking_reference: string
+  pickup_at: string
+  return_at: string
+  total_amount: number
+  customer: { full_name: string } | null
+  vehicle: { brand: string; model: string } | null
+}
+
+const money = (amount: number) =>
+  `${new Intl.NumberFormat('fr-MA').format(amount)} DH`
+
+const dateTime = (value: string) =>
+  new Intl.DateTimeFormat('fr-MA', {
+    dateStyle: 'long',
+    timeStyle: 'short',
+    timeZone: 'Africa/Casablanca',
+  }).format(new Date(value))
+
+const safePdfText = (value: string) =>
+  value.replace(/[–—]/g, '-').replace(/’/g, "'")
+
+export async function GET(request: Request) {
+  const url = new URL(request.url)
+  const reservationId = url.searchParams.get('reservation') ?? ''
+  const token = url.searchParams.get('token') ?? ''
+
+  if (!reservationId || !token) {
+    return Response.json({ message: 'Justificatif introuvable.' }, { status: 404 })
+  }
+
+  const supabase = createAdminClient()
+  const { data, error } = await supabase
+    .from('reservations')
+    .select(
+      'id, booking_reference, pickup_at, return_at, total_amount, customer:customers!reservations_customer_id_fkey(full_name), vehicle:vehicles!reservations_vehicle_id_fkey(brand, model)'
+    )
+    .eq('id', reservationId)
+    .eq('public_token', token)
+    .maybeSingle()
+
+  if (error || !data) {
+    return Response.json({ message: 'Justificatif introuvable.' }, { status: 404 })
+  }
+  const booking = data as ReceiptReservation
+
+  const { data: payments, error: paymentsError } = await supabase
+    .from('payments')
+    .select('amount, direction, status, external_reference, received_at')
+    .eq('reservation_id', booking.id)
+    .eq('status', 'completed')
+    .order('received_at', { ascending: false })
+
+  if (paymentsError) {
+    return Response.json({ message: 'Impossible de générer le justificatif.' }, { status: 500 })
+  }
+
+  const payment = payments?.find((item) => item.direction === 'payment')
+  if (!payment) {
+    return Response.json({ message: 'Aucun paiement validé.' }, { status: 404 })
+  }
+
+  const netPaid = (payments ?? []).reduce(
+    (sum, item) => sum + (item.direction === 'refund' ? -item.amount : item.amount),
+    0
+  )
+  const refunded = netPaid <= 0
+
+  const document = await PDFDocument.create()
+  document.setTitle(`Justificatif ${booking.booking_reference}`)
+  document.setAuthor(agency.name)
+  document.setSubject('Justificatif de paiement de réservation')
+  const page = document.addPage([595.28, 841.89])
+  const regular = await document.embedFont(StandardFonts.Helvetica)
+  const bold = await document.embedFont(StandardFonts.HelveticaBold)
+  const red = rgb(0.86, 0.15, 0.15)
+  const green = rgb(0.09, 0.45, 0.2)
+  const black = rgb(0.06, 0.06, 0.07)
+  const muted = rgb(0.42, 0.42, 0.46)
+  const line = rgb(0.88, 0.88, 0.9)
+  const warning = rgb(1, 0.97, 0.88)
+  const left = 50
+  const right = 545
+
+  page.drawText('BTM DRIVE', { x: left, y: 785, size: 10, font: bold, color: red })
+  page.drawText('JUSTIFICATIF DE PAIEMENT', { x: left, y: 746, size: 23, font: bold, color: black })
+  page.drawText(refunded ? 'REMBOURSE' : 'PAIEMENT RECU', {
+    x: refunded ? 454 : 448,
+    y: 785,
+    size: 10,
+    font: bold,
+    color: refunded ? red : green,
+  })
+  page.drawLine({ start: { x: left, y: 728 }, end: { x: right, y: 728 }, thickness: 1.3, color: black })
+
+  page.drawRectangle({ x: left, y: 665, width: 495, height: 42, color: warning })
+  page.drawText("Ce document confirme le paiement. La réservation reste soumise à", {
+    x: 63, y: 686, size: 10, font: regular, color: black,
+  })
+  page.drawText("la confirmation de l'agence.", {
+    x: 63, y: 672, size: 10, font: regular, color: black,
+  })
+
+  const fields = [
+    ['Réservation', booking.booking_reference],
+    ['Transaction', payment.external_reference ?? '-'],
+    ['Date du paiement', dateTime(payment.received_at)],
+    ['Client', booking.customer?.full_name ?? '-'],
+    ['Véhicule', booking.vehicle ? `${booking.vehicle.brand} ${booking.vehicle.model}` : '-'],
+    ['Période', `${dateTime(booking.pickup_at)} - ${dateTime(booking.return_at)}`],
+    ['Montant initialement payé', money(payment.amount)],
+    ['Montant net payé', money(Math.max(0, netPaid))],
+    ['Total de la location', money(booking.total_amount)],
+    ['Solde indicatif', money(Math.max(0, booking.total_amount - netPaid))],
+  ]
+
+  fields.forEach(([label, rawValue], index) => {
+    const column = index % 2
+    const row = Math.floor(index / 2)
+    const x = column === 0 ? left : 310
+    const width = column === 0 ? 225 : 235
+    const y = 625 - row * 70
+    const value = safePdfText(rawValue)
+    page.drawText(safePdfText(label), { x, y, size: 8, font: regular, color: muted })
+    const valueSize = value.length > 48 ? 8 : value.length > 34 ? 9 : 11
+    page.drawText(value, { x, y: y - 19, size: valueSize, font: bold, color: black, maxWidth: width })
+    page.drawLine({ start: { x, y: y - 36 }, end: { x: x + width, y: y - 36 }, thickness: 0.7, color: line })
+  })
+
+  page.drawLine({ start: { x: left, y: 230 }, end: { x: right, y: 230 }, thickness: 1, color: line })
+  page.drawText(`${agency.name} - Casablanca - ${agency.phoneDisplay}`, {
+    x: left, y: 204, size: 9, font: regular, color: muted,
+  })
+  page.drawText(`Généré le ${dateTime(new Date().toISOString())}`, {
+    x: 375, y: 204, size: 9, font: regular, color: muted,
+  })
+  page.drawText('Ce justificatif ne constitue pas un contrat de location.', {
+    x: left, y: 170, size: 9, font: regular, color: muted,
+  })
+
+  const bytes = await document.save()
+  const body = bytes.buffer.slice(
+    bytes.byteOffset,
+    bytes.byteOffset + bytes.byteLength
+  ) as ArrayBuffer
+  const filename = `BTM-justificatif-${booking.booking_reference}.pdf`
+
+  return new Response(body, {
+    headers: {
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="${filename}"`,
+      'Cache-Control': 'private, no-store',
+    },
+  })
+}

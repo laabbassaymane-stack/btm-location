@@ -1,6 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin"
 import { agency, pickupLocations, rentalOptions } from "@/lib/site-data"
-import { rentalDays } from "@/lib/rental"
+import { MIN_RENTAL_DAYS, MIN_RENTAL_MS, rentalDays } from "@/lib/rental"
 import type { Json } from "@/types/database.types"
 
 const HOLD_MINUTES = 15
@@ -36,6 +36,7 @@ export async function POST(request: Request) {
   const customerMessage = clean(customer.message, 2_000)
   const locale = input.locale
   const paymentMode = input.paymentMode
+  const checkoutMethod = input.checkoutMethod
   const pickupAt = new Date(String(input.pickupAt ?? ""))
   const returnAt = new Date(String(input.returnAt ?? ""))
   const optionIds = Array.isArray(input.optionIds)
@@ -49,6 +50,7 @@ export async function POST(request: Request) {
     !pickupLocations.some(({ id }) => id === pickupLocation) ||
     !pickupLocations.some(({ id }) => id === returnLocation) ||
     (locale !== "fr" && locale !== "en" && locale !== "ar") ||
+    (checkoutMethod !== "online" && checkoutMethod !== "pay_later") ||
     (paymentMode !== "deposit" && paymentMode !== "full") ||
     !agency.payment.allowedModes.includes(paymentMode) || input.termsAccepted !== true) {
     return Response.json({ message: "Informations de réservation invalides." }, { status: 400 })
@@ -57,9 +59,12 @@ export async function POST(request: Request) {
     pickupAt.getTime() < Date.now() - 60_000 || returnAt <= pickupAt) {
     return Response.json({ message: "Période de location invalide." }, { status: 400 })
   }
+  if (returnAt.getTime() - pickupAt.getTime() < MIN_RENTAL_MS) {
+    return Response.json({ message: "La durée minimale de location est de trois jours." }, { status: 400 })
+  }
   const days = rentalDays(pickupAt.toISOString(), returnAt.toISOString())
-  if (days < 1 || days > MAX_RENTAL_DAYS) {
-    return Response.json({ message: "La location doit durer entre 1 et 90 jours." }, { status: 400 })
+  if (days < MIN_RENTAL_DAYS || days > MAX_RENTAL_DAYS) {
+    return Response.json({ message: "La location doit durer entre 3 et 90 jours." }, { status: 400 })
   }
   const selectedOptions = optionIds.map((id) => rentalOptions.find((option) => option.id === id))
   if (selectedOptions.some((option) => !option)) {
@@ -94,6 +99,7 @@ export async function POST(request: Request) {
     ? Math.ceil(totalAmount * agency.payment.depositPercent / 100) : totalAmount
   const holdExpiresAt = new Date(Date.now() + HOLD_MINUTES * 60_000).toISOString()
   const pricingSnapshot: Json = { currency: "MAD", days,
+    checkoutMethod,
     dailyRateDh: vehicle.daily_rate, baseAmountDh: baseAmount,
     deliveryFeeDh: deliveryFee, optionsTotalDh: optionsTotal,
     totalAmountDh: totalAmount, requiredAdvanceDh: requiredAdvance,
@@ -122,9 +128,26 @@ export async function POST(request: Request) {
   if (!reservation) {
     return Response.json({ message: "Impossible de créer la réservation." }, { status: 500 })
   }
+
+  if (checkoutMethod === "pay_later") {
+    const { error: releaseError } = await supabase
+      .from("reservation_holds")
+      .update({
+        released_at: new Date().toISOString(),
+        release_reason: "pay_later_pending_review",
+      })
+      .eq("reservation_id", reservation.reservation_id)
+      .is("released_at", null)
+
+    if (releaseError) {
+      console.error("Unable to release pay-later hold:", releaseError)
+    }
+  }
+
   return Response.json({ reservationId: reservation.reservation_id,
     publicToken: reservation.public_token, reference: reservation.booking_reference,
     holdExpiresAt: reservation.hold_expires_at,
+    checkoutMethod,
     payment: { mode: paymentMode, amountDh: requiredAdvance, currency: "MAD" } },
   { status: 201 })
 }

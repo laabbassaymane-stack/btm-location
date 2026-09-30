@@ -24,6 +24,12 @@ const resources = [
 
 type Resource = (typeof resources)[number]
 
+const locationLabels: Record<string, string> = {
+  agency: "Agence à Casablanca",
+  airport: "Aéroport Mohammed V",
+  delivery: "Livraison à une adresse",
+}
+
 type ReservationQueryRow = Pick<
   Database["public"]["Tables"]["reservations"]["Row"],
   | "id"
@@ -51,6 +57,229 @@ type ReservationQueryRow = Pick<
       >
     >
   }
+
+type PaymentQueryRow = Pick<
+  Database["public"]["Tables"]["payments"]["Row"],
+  | "id"
+  | "reservation_id"
+  | "amount"
+  | "received_at"
+  | "method"
+  | "status"
+  | "direction"
+>
+
+async function getAuthenticatedStaff() {
+  const supabase = await createClient()
+  const { data: claimsData, error: claimsError } =
+    await supabase.auth.getClaims()
+  const userId = claimsData?.claims?.sub
+
+  if (claimsError || !userId) {
+    return {
+      error: Response.json(
+        { message: "Session non authentifiée." },
+        { status: 401 }
+      ),
+    }
+  }
+
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("is_active")
+    .eq("id", userId)
+    .single()
+
+  if (profileError || !profile?.is_active) {
+    return {
+      error: Response.json(
+        { message: "Accès non autorisé." },
+        { status: 403 }
+      ),
+    }
+  }
+
+  return { supabase, userId }
+}
+
+async function getPaymentsFromSupabase() {
+  const staff = await getAuthenticatedStaff()
+  if (staff.error) return staff.error
+
+  const { data, error } = await staff.supabase
+    .from("payments")
+    .select(
+      "id, reservation_id, amount, received_at, method, status, direction"
+    )
+    .order("received_at", { ascending: false })
+
+  if (error) {
+    console.error("Unable to load payments:", error)
+    return Response.json(
+      { message: "Impossible de charger les paiements." },
+      { status: 500 }
+    )
+  }
+
+  const payments = (data ?? []) as PaymentQueryRow[]
+  const reservationIds = [
+    ...new Set(payments.map((payment) => payment.reservation_id)),
+  ]
+  const references = new Map<string, string>()
+
+  if (reservationIds.length > 0) {
+    const { data: reservations, error: reservationsError } =
+      await staff.supabase
+        .from("reservations")
+        .select("id, booking_reference")
+        .in("id", reservationIds)
+
+    if (reservationsError) {
+      console.error(
+        "Unable to load payment reservations:",
+        reservationsError
+      )
+      return Response.json(
+        { message: "Impossible de charger les paiements." },
+        { status: 500 }
+      )
+    }
+
+    for (const reservation of reservations ?? []) {
+      references.set(reservation.id, reservation.booking_reference)
+    }
+  }
+
+  const result = payments.map((payment) => ({
+    id: payment.id,
+    reservationReference:
+      references.get(payment.reservation_id) ?? "Réservation inconnue",
+    amountDh: payment.amount,
+    date: payment.received_at,
+    method: payment.method,
+    status:
+      payment.direction === "refund" && payment.status === "completed"
+        ? "refunded"
+        : payment.status === "completed"
+          ? "validated"
+          : payment.status === "failed"
+            ? "refused"
+            : payment.status === "cancelled"
+              ? "refused"
+              : "pending",
+    source: payment.method === "online" ? "online" : "manual",
+  }))
+
+  return Response.json(result, {
+    headers: { "Cache-Control": "no-store" },
+  })
+}
+
+async function createManualPaymentInSupabase(request: Request) {
+  const input = await request.json().catch(() => null)
+  const amount = Number(input?.amountDh)
+  const methodMap = {
+    cash: "cash",
+    transfer: "bank_transfer",
+    terminal: "card_terminal",
+  } as const
+  const method = methodMap[input?.method as keyof typeof methodMap]
+
+  if (
+    !input?.reservationId ||
+    !Number.isFinite(amount) ||
+    amount <= 0 ||
+    !method
+  ) {
+    return Response.json(
+      { message: "Paiement manuel invalide." },
+      { status: 400 }
+    )
+  }
+
+  const staff = await getAuthenticatedStaff()
+  if (staff.error) return staff.error
+
+  const { data: reservation, error: reservationError } =
+    await staff.supabase
+      .from("reservations")
+      .select("id, booking_reference, total_amount, status")
+      .eq("id", String(input.reservationId))
+      .single()
+
+  if (reservationError || !reservation) {
+    return Response.json(
+      { message: "Réservation introuvable." },
+      { status: 404 }
+    )
+  }
+
+  if (reservation.status === "cancelled") {
+    return Response.json(
+      { message: "Cette réservation est annulée." },
+      { status: 409 }
+    )
+  }
+
+  const { data: existing, error: existingError } = await staff.supabase
+    .from("payments")
+    .select("amount, direction")
+    .eq("reservation_id", reservation.id)
+    .eq("status", "completed")
+
+  if (existingError) {
+    return Response.json(
+      { message: "Impossible de vérifier le solde." },
+      { status: 500 }
+    )
+  }
+
+  const paid = (existing ?? []).reduce(
+    (total, payment) =>
+      total +
+      (payment.direction === "refund" ? -payment.amount : payment.amount),
+    0
+  )
+  const balance = Math.max(0, reservation.total_amount - paid)
+
+  if (amount > balance) {
+    return Response.json(
+      { message: `Le montant dépasse le solde restant de ${balance.toFixed(2)} DH.` },
+      { status: 409 }
+    )
+  }
+
+  const { data: payment, error: paymentError } = await staff.supabase
+    .from("payments")
+    .insert({
+      reservation_id: reservation.id,
+      amount,
+      method,
+      status: "completed",
+      direction: "payment",
+      recorded_by: staff.userId,
+    })
+    .select("id, amount, received_at, method")
+    .single()
+
+  if (paymentError || !payment) {
+    console.error("Unable to create manual payment:", paymentError)
+    return Response.json(
+      { message: "Impossible d’enregistrer le paiement." },
+      { status: 500 }
+    )
+  }
+
+  return Response.json({
+    id: payment.id,
+    reservationReference: reservation.booking_reference,
+    amountDh: payment.amount,
+    date: payment.received_at,
+    method: payment.method,
+    status: "validated",
+    source: "manual",
+  })
+}
 
 async function getReservationsFromSupabase() {
   const supabase = await createClient()
@@ -131,15 +360,15 @@ async function getReservationsFromSupabase() {
 
     let paymentStatus: StaffReservation["paymentStatus"]
 
-    if (hasPendingPayment) {
-      paymentStatus = "pending"
-    } else if (
+    if (
       reservation.total_amount > 0 &&
       paidDh >= reservation.total_amount
     ) {
       paymentStatus = "paid"
     } else if (paidDh > 0) {
       paymentStatus = "partial"
+    } else if (hasPendingPayment) {
+      paymentStatus = "pending"
     } else if (hasCompletedRefund) {
       paymentStatus = "refunded"
     } else {
@@ -156,8 +385,12 @@ async function getReservationsFromSupabase() {
         : "Véhicule inconnu",
       startAt: reservation.pickup_at,
       endAt: reservation.return_at,
-      pickupLocation: reservation.pickup_location,
-      returnLocation: reservation.return_location,
+      pickupLocation:
+        locationLabels[reservation.pickup_location] ??
+        reservation.pickup_location,
+      returnLocation:
+        locationLabels[reservation.return_location] ??
+        reservation.return_location,
       status: statusMap[reservation.status],
       paymentStatus,
       totalDh: reservation.total_amount,
@@ -273,7 +506,7 @@ async function updateReservationInSupabase(
   const { data: reservation, error: reservationError } = await supabase
     .from("reservations")
     .select(
-      "id, vehicle_id, pickup_at, return_at, status, required_advance"
+      "id, vehicle_id, pickup_at, return_at, status, required_advance, pricing_snapshot"
     )
     .eq("id", reservationId)
     .maybeSingle()
@@ -293,6 +526,14 @@ async function updateReservationInSupabase(
       { status: 404 }
     )
   }
+
+  const pricingSnapshot =
+    reservation.pricing_snapshot &&
+    typeof reservation.pricing_snapshot === "object" &&
+    !Array.isArray(reservation.pricing_snapshot)
+      ? reservation.pricing_snapshot
+      : {}
+  const checkoutMethod = pricingSnapshot.checkoutMethod
 
   const allowedTransitions: Record<
     Database["public"]["Enums"]["reservation_status"],
@@ -320,7 +561,8 @@ async function updateReservationInSupabase(
 
   if (
     requestedStatus === "confirmed" &&
-    reservation.status !== "confirmed"
+    reservation.status !== "confirmed" &&
+    checkoutMethod !== "pay_later"
   ) {
     const { data: payments, error: paymentsError } = await supabase
       .from("payments")
@@ -1321,6 +1563,14 @@ async function handle(
     return getVehiclesFromSupabase()
   }
 
+  if (
+    request.method === "GET" &&
+    resource === "payments" &&
+    !id
+  ) {
+    return getPaymentsFromSupabase()
+  }
+
   if (request.method !== "GET" && !validOrigin(request)) {
     return Response.json(
       { message: "Origine non autorisée." },
@@ -1350,6 +1600,14 @@ async function handle(
     id
   ) {
     return updateVehicleInSupabase(request, id)
+  }
+
+  if (
+    request.method === "POST" &&
+    resource === "payments" &&
+    !id
+  ) {
+    return createManualPaymentInSupabase(request)
   }
 
   try {
