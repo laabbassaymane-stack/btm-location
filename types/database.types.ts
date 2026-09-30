@@ -579,6 +579,36 @@ export type Database = {
       }
     }
     Functions: {
+      create_public_reservation: {
+        Args: {
+          p_customer_email: string
+          p_customer_message: string
+          p_customer_name: string
+          p_customer_phone: string
+          p_daily_rate: number
+          p_delivery_address: string
+          p_delivery_fee: number
+          p_flight_number: string
+          p_hold_expires_at: string
+          p_locale: string
+          p_payment_mode: string
+          p_pickup_at: string
+          p_pickup_location: string
+          p_pricing_snapshot: Json
+          p_required_advance: number
+          p_return_at: string
+          p_return_location: string
+          p_selected_options: Json
+          p_total_amount: number
+          p_vehicle_id: string
+        }
+        Returns: {
+          booking_reference: string
+          hold_expires_at: string
+          public_token: string
+          reservation_id: string
+        }[]
+      }
       is_active_staff: { Args: never; Returns: boolean }
       is_owner: { Args: never; Returns: boolean }
     }
