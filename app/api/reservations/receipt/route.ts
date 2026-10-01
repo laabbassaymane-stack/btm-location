@@ -83,13 +83,15 @@ export async function GET(request: Request) {
   document.setSubject('Justificatif de paiement de réservation')
   const page = document.addPage([595.28, 841.89])
   const [regularBytes,boldBytes,arabicBytes] = await Promise.all([
-    readFile(path.join(process.cwd(),'node_modules/@fontsource/noto-sans/files/noto-sans-latin-ext-400-normal.woff')),
-    readFile(path.join(process.cwd(),'node_modules/@fontsource/noto-sans/files/noto-sans-latin-ext-700-normal.woff')),
+    readFile(path.join(process.cwd(),'node_modules/@fontsource/noto-sans/files/noto-sans-latin-400-normal.woff')),
+    readFile(path.join(process.cwd(),'node_modules/@fontsource/noto-sans/files/noto-sans-latin-700-normal.woff')),
     readFile(path.join(process.cwd(),'node_modules/@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-700-normal.woff')),
   ])
-  const regular = await document.embedFont(regularBytes)
-  const bold = await document.embedFont(boldBytes)
-  const arabic = await document.embedFont(arabicBytes)
+  // latin-ext excludes ordinary Latin letters. Subsetting also converts the
+  // webfont container into an embeddable font program for PDF readers.
+  const regular = await document.embedFont(regularBytes, { subset: true })
+  const bold = await document.embedFont(boldBytes, { subset: true })
+  const arabic = await document.embedFont(arabicBytes, { subset: true })
   const red = rgb(0.86, 0.15, 0.15)
   const green = rgb(0.09, 0.45, 0.2)
   const black = rgb(0.06, 0.06, 0.07)
