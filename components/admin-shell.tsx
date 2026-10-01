@@ -3,7 +3,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { CalendarDays, CarFront, CreditCard, LayoutDashboard, LogOut, Menu, Users, UserRound, X } from 'lucide-react'
+import { CalendarDays, CalendarRange, CarFront, CreditCard, LayoutDashboard, LogOut, Menu, Settings2, Users, UserRound, X } from 'lucide-react'
 import { adminClient, AdminRequestError } from '@/lib/admin-client'
 import type { StaffUser } from '@/lib/admin-types'
 
@@ -13,6 +13,8 @@ export function useAdmin() { const value = useContext(AdminContext); if (!value)
 
 const links = [
   { href:'/gestion', label:'Tableau de bord', icon:LayoutDashboard },
+  { href:'/gestion/contenu', label:'Contenu du site', icon:Settings2, ownerOnly:true },
+  { href:'/gestion/planning', label:'Planning', icon:CalendarRange },
   { href:'/gestion/reservations', label:'Réservations', icon:CalendarDays },
   { href:'/gestion/clients', label:'Clients', icon:UserRound },
   { href:'/gestion/paiements', label:'Paiements', icon:CreditCard },
@@ -49,7 +51,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
     <div className="admin-app">
       <aside className={`admin-sidebar ${menuOpen ? 'open' : ''}`}>
         <Link href="/gestion" className="admin-brand" aria-label="BTM DRIVE · Gestion"><Image src="/btm-drive-logo.jpg" alt="" width={56} height={56}/><span>BTM DRIVE<small>ESPACE DE GESTION</small></span></Link>
-        <nav aria-label="Navigation de gestion">{links.filter(link=>!link.ownerOnly || user.role==='owner').map(({ href,label,icon:Icon })=><Link href={href} key={href} className={pathname===href?'active':''}><Icon size={18}/>{label}</Link>)}</nav>
+        <nav aria-label="Navigation de gestion">{links.filter(link=>user.source==='cms' ? link.href==='/gestion/contenu' : !link.ownerOnly || user.role==='owner').map(({ href,label,icon:Icon })=><Link href={href} key={href} className={pathname===href?'active':''}><Icon size={18}/>{label}</Link>)}</nav>
         <div className="admin-sidebar-bottom"><Link href="/">Voir le site public</Link><button type="button" onClick={logout}><LogOut size={17}/> Se déconnecter</button></div>
       </aside>
       {menuOpen && <button className="admin-sidebar-backdrop" type="button" onClick={()=>setMenuOpen(false)} aria-label="Fermer le menu"/>}

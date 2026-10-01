@@ -5,6 +5,7 @@ export type StaffUser = {
   name: string
   email: string
   role: StaffRole
+  source?: 'cms' | 'backend'
 }
 
 export type BookingStatus = 'requested' | 'confirmed' | 'active' | 'completed' | 'cancelled'

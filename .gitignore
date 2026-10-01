@@ -12,5 +12,8 @@ __v0_jsx-dev-runtime.ts
 # Common ignores
 node_modules
 .next/
+/data/
+/tmp/
+/ui-foundation.zip
 .DS_Store
 *.tsbuildinfo

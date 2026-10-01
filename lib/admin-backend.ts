@@ -64,6 +64,7 @@ export function normalizeUser(payload: unknown): StaffUser | null {
     name: String(user.name ?? user.fullName ?? user.nom ?? user.email ?? 'Utilisateur'),
     email: String(user.email ?? ''),
     role,
+    source:'backend',
   }
 }
 
@@ -97,16 +98,18 @@ export function publicError(error: unknown) {
 
 export function validOrigin(request: Request) {
   const origin = request.headers.get('origin')
-  return !origin || new URL(origin).host === new URL(request.url).host
+  if (!origin) return true
+  try { return new URL(origin).origin === new URL(request.url).origin }
+  catch { return false }
 }
 
 export function unwrapList(payload: unknown) {
   if (Array.isArray(payload)) return payload
-  if (!payload || typeof payload !== 'object') return []
+  if (!payload || typeof payload !== 'object') throw new BackendError('Format de liste non reconnu dans la réponse de l’API.', 502)
   const data = payload as Record<string, unknown>
   if (Array.isArray(data.items)) return data.items
   if (Array.isArray(data.results)) return data.results
   if (Array.isArray(data.data)) return data.data
   if (data.data && typeof data.data === 'object') return unwrapList(data.data)
-  return []
+  throw new BackendError('Format de liste non reconnu dans la réponse de l’API.', 502)
 }

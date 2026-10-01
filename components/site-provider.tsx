@@ -1,13 +1,14 @@
 'use client'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { initialTrip, type Trip } from '@/lib/rental'
-import { translate, type TranslationKey } from '@/lib/i18n'
+import { type TranslationKey } from '@/lib/i18n'
 import type { Locale } from '@/lib/site-data'
+import { contentText, type SiteContent } from '@/lib/site-content'
 
-type SiteContextValue = { locale:Locale; setLocale:(locale:Locale)=>void; t:(key:TranslationKey)=>string; trip:Trip; setTrip:(trip:Trip)=>void }
+type SiteContextValue = { locale:Locale; setLocale:(locale:Locale)=>void; t:(key:TranslationKey)=>string; trip:Trip; setTrip:(trip:Trip)=>void; content:SiteContent }
 const SiteContext = createContext<SiteContextValue | null>(null)
 
-export function SiteProvider({ children }: { children:ReactNode }) {
+export function SiteProvider({ children, content }: { children:ReactNode; content:SiteContent }) {
   const [locale,setLocaleState] = useState<Locale>('fr')
   const [trip,setTripState] = useState<Trip>(initialTrip)
   useEffect(() => {
@@ -30,6 +31,6 @@ export function SiteProvider({ children }: { children:ReactNode }) {
     const { start,end,pickup,dropoff } = value
     sessionStorage.setItem('btm-trip',JSON.stringify({ start,end,pickup,dropoff }))
   }
-  return <SiteContext.Provider value={{ locale,setLocale,t:(key)=>translate(locale,key),trip,setTrip }}>{children}</SiteContext.Provider>
+  return <SiteContext.Provider value={{ locale,setLocale,t:(key)=>contentText(content,locale,key),trip,setTrip,content }}>{children}</SiteContext.Provider>
 }
 export function useSite() { const context=useContext(SiteContext); if (!context) throw new Error('SiteProvider missing'); return context }

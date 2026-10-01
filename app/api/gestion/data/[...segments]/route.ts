@@ -1,4 +1,5 @@
 import { backendEndpoint, backendFetch, backendJson, currentStaff, publicError, unwrapList, validOrigin } from '@/lib/admin-backend'
+import { bookingStatusLabel, vehicleStatusLabel } from '@/lib/admin-types'
 
 const resources = ['reservations','vehicles','clients','payments','users'] as const
 type Resource = typeof resources[number]
@@ -20,11 +21,22 @@ async function handle(request: Request, params: Promise<{ segments: string[] }>)
     if (method !== 'GET') {
       const input = await request.json().catch(() => null)
       if (!input || typeof input !== 'object' || Array.isArray(input)) return Response.json({ message:'Données invalides.' }, { status:400 })
-      if (resource === 'reservations') body = { status:input.status, notes:input.notes }
-      if (resource === 'vehicles') body = { dailyPriceDh:input.dailyPriceDh, status:input.status }
+      if (resource === 'reservations') {
+        if (typeof input.status !== 'string' || !(input.status in bookingStatusLabel) || typeof input.notes !== 'string' || input.notes.length > 5000) {
+          return Response.json({ message:'Statut ou note de réservation invalide.' }, { status:400 })
+        }
+        body = { status:input.status, notes:input.notes }
+      }
+      if (resource === 'vehicles') {
+        const price = Number(input.dailyPriceDh)
+        if (!Number.isFinite(price) || price <= 0 || typeof input.status !== 'string' || !(input.status in vehicleStatusLabel)) {
+          return Response.json({ message:'Tarif ou état de véhicule invalide.' }, { status:400 })
+        }
+        body = { dailyPriceDh:price, status:input.status }
+      }
       if (resource === 'payments') {
         const amount = Number(input.amountDh)
-        if (!input.reservationId || !Number.isFinite(amount) || amount <= 0 || !['cash','transfer','terminal'].includes(String(input.method))) return Response.json({ message:'Paiement manuel invalide.' }, { status:400 })
+        if (typeof input.reservationId !== 'string' || !input.reservationId || !Number.isFinite(amount) || amount <= 0 || !['cash','transfer','terminal'].includes(String(input.method))) return Response.json({ message:'Paiement manuel invalide.' }, { status:400 })
         body = { reservationId:input.reservationId, amountDh:amount, method:input.method, source:'manual' }
       }
     }

@@ -1,5 +1,6 @@
 import { pickupLocations, rentalOptions, type Vehicle } from './site-data'
 import type { TranslationKey } from './i18n'
+import { discountedEstimate, type SiteContent } from './site-content'
 
 export type Trip = { start: string; end: string; pickup: string; dropoff: string; address: string }
 export type Client = { name: string; phone: string; email: string; comment: string; flight: string }
@@ -28,14 +29,15 @@ export function rentalDays(start: string, end: string) {
   return Number.isFinite(diff) && diff > 0 ? Math.max(1, Math.ceil(diff / 86_400_000)) : 0
 }
 
-export function estimate(vehicle: Vehicle, trip: Trip, optionIds: string[]) {
+export function estimate(vehicle: Vehicle, trip: Trip, optionIds: string[], content?: Pick<SiteContent, 'pickupLocations' | 'rentalOptions' | 'discountTiers'>) {
   const days = rentalDays(trip.start, trip.end)
   const base = days * vehicle.price
-  const selectedOptions = rentalOptions.filter(option => optionIds.includes(option.id))
+  const selectedOptions = (content?.rentalOptions ?? rentalOptions).filter(option => optionIds.includes(option.id))
   const options = selectedOptions.map(option => ({ ...option, total: option.price * (option.unit === 'day' ? days : 1) }))
   const optionsTotal = options.reduce((sum, option) => sum + option.total, 0)
-  const delivery = [trip.pickup, trip.dropoff].reduce((sum, id) => sum + (pickupLocations.find(place => place.id === id)?.fee ?? 0), 0)
-  return { days, base, options, optionsTotal, delivery, total: base + optionsTotal + delivery, deposit: vehicle.deposit }
+  const delivery = [trip.pickup, trip.dropoff].reduce((sum, id) => sum + ((content?.pickupLocations ?? pickupLocations).find(place => place.id === id)?.fee ?? 0), 0)
+  const discount = discountedEstimate(base, days, content?.discountTiers ?? [])
+  return { days, base, ...discount, options, optionsTotal, delivery, total: discount.rentalDh + optionsTotal + delivery, deposit: vehicle.deposit }
 }
 
 export const money = (amount: number) => `${new Intl.NumberFormat('fr-MA').format(amount)} DH`

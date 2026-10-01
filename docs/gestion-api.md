@@ -1,6 +1,8 @@
 # Raccordement de l’espace de gestion
 
-L’interface privée est disponible sous `/gestion/connexion`. Le projet ne contient **aucun backend** et n’a reçu ni URL ni contrat d’API. Les chemins dans `.env.example` sont des conventions provisoires. Adapter `lib/admin-backend.ts` et, si nécessaire, `lib/admin-client.ts` aux réponses réelles avant mise en production.
+L’interface privée est disponible sous `/gestion/connexion`. Le module de contenu public et la connexion propriétaire fonctionnent avec la base configurée dans `DATABASE_URL` (SQLite en local). Le projet ne contient pas encore le backend **opérationnel** des réservations, clients et paiements, et n’a reçu ni URL ni contrat pour cette API. Les chemins `ADMIN_*` dans `.env.example` sont des conventions provisoires. Adapter `lib/admin-backend.ts` et, si nécessaire, `lib/admin-client.ts` aux réponses réelles avant de mettre ces opérations en production.
+
+Un serveur de test local se trouve dans `tmp/admin-mock.mjs`, avec deux comptes fictifs. Il sert seulement à vérifier l’interface et les autorisations du proxy ; il n’est pas un backend de production. Le contrôle automatisé `tmp/admin-smoke.mjs` vérifie la connexion, les lectures, les modifications autorisées, les refus d’accès et la validation des données. Pour l’exécuter, lancer le mock sur le port 4311, puis Next.js sur le port 3100 avec `ADMIN_API_BASE_URL=http://127.0.0.1:4311/api`, et enfin `node tmp/admin-smoke.mjs`. Retirer cette URL de `.env.local` après l’essai.
 
 ## Configuration
 
