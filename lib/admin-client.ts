@@ -117,4 +117,32 @@ export const adminClient = {
 
   accounts: () =>
     request<StaffAccount[]>('data/users'),
+
+  inviteStaff: (name: string, email: string) =>
+    request<{ accountId: string; setupUrl: string; expiresAt: string }>(
+      'team/invitations',
+      {
+        method: 'POST',
+        body: JSON.stringify({ name, email }),
+      }
+    ),
+
+  updateStaff: (
+    id: string,
+    action: 'suspend' | 'reactivate' | 'revoke_invitation' | 'renew_invitation' | 'reset_access',
+    reason?: string
+  ) =>
+    request<{ ok?: boolean; setupUrl?: string }>(
+      `team/accounts/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ action, reason }),
+      }
+    ),
+
+  activateStaff: (password: string) =>
+    request<{ ok: boolean }>('team/activate', {
+      method: 'POST',
+      body: JSON.stringify({ password }),
+    }),
 }

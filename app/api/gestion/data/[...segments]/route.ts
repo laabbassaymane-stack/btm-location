@@ -1,8 +1,13 @@
 import { createClient } from "@/lib/supabase/server"
+import { createAdminClient } from "@/lib/supabase/admin"
 import type {
   StaffReservation,
   StaffVehicle,
 } from "@/lib/admin-types"
+import {
+  toStaffAccounts,
+  toStaffClients,
+} from "@/lib/admin-directory"
 import type { Database } from "@/types/database.types"
 import {
   backendEndpoint,
@@ -91,7 +96,7 @@ async function getAuthenticatedStaff() {
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("is_active, role")
+    .select("role, is_active")
     .eq("id", userId)
     .single()
 
@@ -110,45 +115,93 @@ async function getAuthenticatedStaff() {
 async function getClientsFromSupabase() {
   const staff = await getAuthenticatedStaff()
   if (staff.error) return staff.error
+
   const { data, error } = await staff.supabase
     .from("customers")
     .select("id, full_name, phone, email, reservations(count)")
-    .order("full_name")
+    .order("full_name", { ascending: true })
+
   if (error) {
     console.error("Unable to load clients:", error)
-    return Response.json({ message: "Impossible de charger les clients." }, { status: 500 })
+    return Response.json(
+      { message: "Impossible de charger les clients." },
+      { status: 500 }
+    )
   }
-  return Response.json((data ?? []).map((client) => ({
-    id: client.id,
-    name: client.full_name,
-    phone: client.phone,
-    email: client.email ?? "",
-    reservationCount: client.reservations[0]?.count ?? 0,
-  })), { headers: { "Cache-Control": "no-store" } })
+
+  const clients = toStaffClients(data ?? [])
+
+  return Response.json(clients, {
+    headers: { "Cache-Control": "no-store" },
+  })
 }
 
-async function getUsersFromSupabase() {
+async function getAccountsFromSupabase() {
   const staff = await getAuthenticatedStaff()
   if (staff.error) return staff.error
+
   if (staff.role !== "owner") {
-    return Response.json({ message: "Accès réservé au propriétaire." }, { status: 403 })
+    return Response.json(
+      { message: "Accès réservé au propriétaire." },
+      { status: 403 }
+    )
   }
-  const { data, error } = await staff.supabase
+
+  const { data: profiles, error: profilesError } = await staff.supabase
     .from("profiles")
     .select("id, full_name, role, is_active")
-    .order("full_name")
-  if (error) {
-    console.error("Unable to load staff accounts:", error)
-    return Response.json({ message: "Impossible de charger les utilisateurs." }, { status: 500 })
+    .order("full_name", { ascending: true })
+
+  if (profilesError) {
+    console.error("Unable to load staff profiles:", profilesError)
+    return Response.json(
+      { message: "Impossible de charger l’équipe." },
+      { status: 500 }
+    )
   }
-  // Auth emails are deliberately not exposed through the public profile table.
-  return Response.json((data ?? []).map((profile) => ({
-    id: profile.id,
-    name: profile.full_name,
-    email: "",
-    role: profile.role,
-    active: profile.is_active,
-  })), { headers: { "Cache-Control": "no-store" } })
+
+  const { data: invitations, error: invitationsError } =
+    await staff.supabase
+      .from("staff_invitations")
+      .select("auth_user_id, accepted_at, expires_at, revoked_at")
+
+  if (invitationsError) {
+    console.error("Unable to load staff invitations:", invitationsError)
+    return Response.json(
+      { message: "Impossible de charger l’équipe." },
+      { status: 500 }
+    )
+  }
+
+  try {
+    const admin = createAdminClient()
+    const { data: authData, error: usersError } =
+      await admin.auth.admin.listUsers({ page: 1, perPage: 1000 })
+
+    if (usersError) {
+      console.error("Unable to load staff login emails:", usersError)
+      return Response.json(
+        { message: "Impossible de charger l’équipe." },
+        { status: 500 }
+      )
+    }
+
+    const accounts = toStaffAccounts(
+      profiles ?? [],
+      authData.users,
+      invitations ?? []
+    )
+
+    return Response.json(accounts, {
+      headers: { "Cache-Control": "no-store" },
+    })
+  } catch (error) {
+    console.error("Unable to configure staff directory:", error)
+    return Response.json(
+      { message: "Impossible de charger l’équipe." },
+      { status: 500 }
+    )
+  }
 }
 
 async function getPaymentsFromSupabase() {
@@ -1348,12 +1401,6 @@ async function handle(
   const { segments } = await params
   const [resource, id] = segments
 
-  if (request.method === "GET" && !id && resource === "clients") {
-    return getClientsFromSupabase()
-  }
-  if (request.method === "GET" && !id && resource === "users") {
-    return getUsersFromSupabase()
-  }
 
   if (
     !resources.includes(resource as Resource) ||
@@ -1387,6 +1434,22 @@ async function handle(
     !id
   ) {
     return getPaymentsFromSupabase()
+  }
+
+  if (
+    request.method === "GET" &&
+    resource === "clients" &&
+    !id
+  ) {
+    return getClientsFromSupabase()
+  }
+
+  if (
+    request.method === "GET" &&
+    resource === "users" &&
+    !id
+  ) {
+    return getAccountsFromSupabase()
   }
 
   if (request.method !== "GET" && !validOrigin(request)) {

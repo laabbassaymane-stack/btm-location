@@ -109,6 +109,8 @@ export type StaffAccount = {
   email: string
   role: StaffRole
   active: boolean
+  status: 'invited' | 'active' | 'suspended' | 'expired' | 'revoked'
+  invitationExpiresAt?: string
 }
 
 export const bookingStatusLabel: Record<BookingStatus, string> = {
