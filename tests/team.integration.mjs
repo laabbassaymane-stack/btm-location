@@ -209,23 +209,20 @@ test('team lifecycle through real Auth and HTTP endpoints on local Supabase',
         name: 'TEST Browser Receptionist', email: `team-browser-${randomUUID()}@example.test`,
       })
       assert.equal(invitation.status, 201)
-      const session = browserSession()
-      await verifyLink(session, invitation.body.setupUrl)
       const browser = await chromium.launch({ channel: 'chrome', headless: true })
       try {
         const context = await browser.newContext()
-        await context.addCookies([...session.cookies].map(([name, value]) => ({
-          name, value, domain: 'localhost', path: '/', sameSite: 'Lax',
-        })))
         const page = await context.newPage()
         const sessionChecks = []
         page.on('request', value => {
           if (value.url().endsWith('/api/gestion/session')) sessionChecks.push(value.url())
         })
-        await page.goto(`${base}/gestion/activation`)
+        // Follow the actual one-time verification link with no session cookies.
+        await page.goto(invitation.body.setupUrl)
         await page.getByRole('button', { name: 'Activer mon compte' }).waitFor()
         await page.waitForFunction(() => !document.querySelector('button[type="submit"]').disabled)
         assert.equal(new URL(page.url()).pathname, '/gestion/activation')
+        assert.equal(new URL(page.url()).hash, '', 'callback tokens are removed')
         assert.equal(sessionChecks.length, 0, 'shell does not sign out the inactive invitee')
         await page.getByLabel('Nouveau mot de passe', { exact: true }).fill(password)
         await page.getByLabel('Confirmer le mot de passe', { exact: true }).fill(password)
@@ -235,6 +232,20 @@ test('team lifecycle through real Auth and HTTP endpoints on local Supabase',
         assert.equal(await page.getByRole('link', { name: 'Équipe', exact: true }).count(), 0)
         assert.equal(await page.getByRole('link', { name: 'Contenu du site', exact: true }).count(), 0)
         assert.equal(await page.getByRole('link', { name: 'Réservations', exact: true }).count(), 1)
+        const recovery = await request(owner, `/api/gestion/team/accounts/${invitation.body.accountId}`, 'PATCH', { action: 'reset_access' })
+        assert.equal(recovery.status, 200)
+        await page.goto(recovery.body.setupUrl)
+        await page.waitForFunction(() => !document.querySelector('button[type="submit"]').disabled)
+        const recoveredPassword = `Recovered-${randomUUID()}!`
+        await page.getByLabel('Nouveau mot de passe', { exact: true }).fill(recoveredPassword)
+        await page.getByLabel('Confirmer le mot de passe', { exact: true }).fill(recoveredPassword)
+        await page.getByRole('button', { name: 'Activer mon compte' }).click()
+        await page.waitForURL(`${base}/gestion`)
+        // A provider error must not reuse the currently authenticated session.
+        await page.goto(`${base}/gestion/activation#error=access_denied&error_code=otp_expired`)
+        await page.getByText('Ce lien est invalide ou a expiré. Demandez un nouveau lien au propriétaire.').waitFor()
+        assert.equal(await page.getByRole('button', { name: 'Activer mon compte' }).isDisabled(), true)
+        assert.equal(new URL(page.url()).hash, '')
       } finally { await browser.close() }
     })
 
