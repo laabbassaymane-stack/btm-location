@@ -37,8 +37,13 @@ export function AdminShell({ children }: { children: ReactNode }) {
       setError(cause instanceof AdminRequestError && cause.status === 503 ? cause.message : '')
     } finally { setLoading(false) }
   }
-  useEffect(() => { void refresh() }, [])
-  useEffect(() => { if (!loading && !user && pathname !== '/gestion/connexion') router.replace('/gestion/connexion') }, [loading,user,pathname,router])
+  useEffect(() => {
+    // An invited user is intentionally inactive. The management session check
+    // signs inactive users out, so let setup finish before running that check.
+    if (pathname === '/gestion/activation') { setLoading(false); return }
+    void refresh()
+  }, [pathname])
+  useEffect(() => { if (!loading && !user && pathname !== '/gestion/connexion' && pathname !== '/gestion/activation') router.replace('/gestion/connexion') }, [loading,user,pathname,router])
   useEffect(() => { setMenuOpen(false) }, [pathname])
 
   async function logout() {
