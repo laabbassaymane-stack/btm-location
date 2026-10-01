@@ -311,6 +311,57 @@ export type Database = {
         }
         Relationships: []
       }
+      staff_invitations: {
+        Row: {
+          accepted_at: string | null
+          auth_user_id: string
+          created_at: string
+          created_by: string
+          email: string
+          expires_at: string
+          id: string
+          revoked_at: string | null
+          updated_at: string
+        }
+        Insert: {
+          accepted_at?: string | null
+          auth_user_id: string
+          created_at?: string
+          created_by: string
+          email: string
+          expires_at: string
+          id?: string
+          revoked_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          accepted_at?: string | null
+          auth_user_id?: string
+          created_at?: string
+          created_by?: string
+          email?: string
+          expires_at?: string
+          id?: string
+          revoked_at?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "staff_invitations_auth_user_id_fkey"
+            columns: ["auth_user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "staff_invitations_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       reservation_holds: {
         Row: {
           created_at: string
@@ -675,6 +726,7 @@ export type Database = {
       }
     }
     Functions: {
+      activate_staff_invitation: { Args: never; Returns: string }
       create_public_reservation: {
         Args: {
           p_customer_email: string
@@ -742,6 +794,34 @@ export type Database = {
       }
       is_active_staff: { Args: never; Returns: boolean }
       is_owner: { Args: never; Returns: boolean }
+      log_staff_access_reset: {
+        Args: { p_target_id: string }
+        Returns: boolean
+      }
+      manage_staff_account: {
+        Args: {
+          p_action: string
+          p_reason?: string | null
+          p_target_id: string
+        }
+        Returns: boolean
+      }
+      register_staff_invitation: {
+        Args: {
+          p_auth_user_id: string
+          p_email: string
+          p_expires_at: string
+          p_full_name: string
+        }
+        Returns: string
+      }
+      renew_staff_invitation: {
+        Args: {
+          p_expires_at: string
+          p_target_id: string
+        }
+        Returns: boolean
+      }
     }
     Enums: {
       booking_channel: "website" | "whatsapp" | "phone" | "in_person"

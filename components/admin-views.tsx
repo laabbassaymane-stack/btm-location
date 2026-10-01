@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { ArrowRight, CalendarDays, CarFront, CreditCard, Search, ShieldCheck, Users } from 'lucide-react'
 import { adminClient } from '@/lib/admin-client'
+import { createClient as createBrowserSupabaseClient } from '@/lib/supabase/client'
 import { bookingStatusLabel, dateTime, moneyDh, paymentStatusLabel, vehicleStatusLabel, type BookingStatus, type StaffAccount, type StaffClient, type StaffPayment, type StaffReservation, type StaffVehicle, type VehicleFormInput } from '@/lib/admin-types'
 import { AdminHeading, AdminMessage, useAdmin } from './admin-shell'
 
@@ -40,6 +41,33 @@ export function AdminLogin() {
     finally { setPending(false) }
   }
   return <div className="admin-login-page"><div className="admin-login-card"><Link href="/" className="admin-login-brand">BTM <b>DRIVE</b><small>ESPACE DE GESTION</small></Link><span className="admin-eyebrow">ACCÈS ÉQUIPE</span><h1>Bienvenue à l’agence.</h1><p>Connectez-vous avec le compte fourni par le propriétaire. Votre rôle détermine les actions disponibles.</p>{configurationError&&<AdminMessage>{configurationError}</AdminMessage>}{error&&<AdminMessage>{error}</AdminMessage>}<form onSubmit={submit}><label>Adresse de connexion<input type="email" autoComplete="username" required value={email} onChange={event=>setEmail(event.target.value)}/></label><label>Mot de passe<input type="password" autoComplete="current-password" required value={password} onChange={event=>setPassword(event.target.value)}/></label><button className="btn btn-red full-width" type="submit" disabled={pending||Boolean(configurationError)}>{pending?'Connexion en cours…':'Se connecter'} <ArrowRight size={17}/></button></form><Link className="admin-back-link" href="/">← Retour au site public</Link></div><div className="admin-login-aside"><span>BTM DRIVE</span><h2>Vos opérations, au même endroit.</h2><p>Demandes, réservations, véhicules et paiements selon vos autorisations.</p><div><ShieldCheck size={18}/> Accès contrôlé par le backend</div></div></div>
+}
+
+export function AdminActivation() {
+  const [password,setPassword]=useState('')
+  const [confirmation,setConfirmation]=useState('')
+  const [ready,setReady]=useState(false)
+  const [pending,setPending]=useState(false)
+  const [error,setError]=useState('')
+
+  useEffect(() => {
+    const supabase=createBrowserSupabaseClient()
+    void supabase.auth.getSession().then(({data}) => {
+      if (!data.session) setError('Ce lien est invalide ou a expiré. Demandez un nouveau lien au propriétaire.')
+      else setReady(true)
+    })
+  }, [])
+
+  async function submit(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();setError('')
+    if(password!==confirmation){setError('Les mots de passe ne correspondent pas.');return}
+    setPending(true)
+    try{await adminClient.activateStaff(password);window.location.assign('/gestion')}
+    catch(cause){setError(cause instanceof Error?cause.message:'Activation impossible.')}
+    finally{setPending(false)}
+  }
+
+  return <div className="admin-login-page"><div className="admin-login-card"><Link href="/" className="admin-login-brand">BTM <b>DRIVE</b><small>ACTIVATION DU COMPTE</small></Link><span className="admin-eyebrow">ACCÈS SÉCURISÉ</span><h1>Choisissez votre mot de passe.</h1><p>Ce lien est personnel. Votre mot de passe ne sera jamais visible par le propriétaire.</p>{error&&<AdminMessage>{error}</AdminMessage>}<form onSubmit={submit}><label>Nouveau mot de passe<input type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={password} onChange={event=>setPassword(event.target.value)}/></label><label>Confirmer le mot de passe<input type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={confirmation} onChange={event=>setConfirmation(event.target.value)}/></label><p className="admin-hint">Utilisez au moins 12 caractères et évitez un mot de passe déjà employé ailleurs.</p><button className="btn btn-red full-width" type="submit" disabled={!ready||pending||Boolean(error&& !password)}>{pending?'Activation…':'Activer mon compte'} <ArrowRight size={17}/></button></form></div><div className="admin-login-aside"><span>BTM DRIVE</span><h2>Votre accès professionnel.</h2><p>L’activation est personnelle, limitée dans le temps et contrôlée par le serveur.</p><div><ShieldCheck size={18}/> Mot de passe privé et chiffré</div></div></div>
 }
 
 export function AdminDashboard() {
@@ -240,4 +268,53 @@ export function AdminClients(){const {items,loading,error}=useAdminList(adminCli
 
 export function AdminPayments(){const {items,loading,error,refresh}=useAdminList(adminClient.payments);const reservations=useAdminList(adminClient.reservations);const [reservationId,setReservationId]=useState('');const [amount,setAmount]=useState('');const [method,setMethod]=useState('cash');const [saving,setSaving]=useState(false);const [message,setMessage]=useState('');async function submit(event:FormEvent<HTMLFormElement>){event.preventDefault();setSaving(true);setMessage('');try{await adminClient.manualPayment(reservationId,Number(amount),method);setReservationId('');setAmount('');await refresh();await reservations.refresh();setMessage('Paiement manuel transmis au serveur.')}catch(cause){setMessage(cause instanceof Error?cause.message:'Enregistrement impossible.')}finally{setSaving(false)}}return <><AdminHeading eyebrow="ENCAISSEMENTS" title="Paiements" description="Suivez les règlements et saisissez les paiements reçus à l’agence."/>{error&&<AdminMessage>{error}</AdminMessage>}{reservations.error&&<AdminMessage>{reservations.error}</AdminMessage>}<div className="admin-card"><div className="admin-card-head"><h2>Enregistrer un paiement manuel</h2></div><form className="admin-payment-form" onSubmit={submit}><label>Réservation<select required value={reservationId} onChange={event=>setReservationId(event.target.value)}><option value="">Choisir un dossier</option>{reservations.items.filter(item=>item.status!=='cancelled').map(item=><option key={item.id} value={item.id}>{item.reference} · {item.clientName}</option>)}</select></label><label>Montant reçu (DH)<input required type="number" min="0.01" step="0.01" value={amount} onChange={event=>setAmount(event.target.value)}/></label><label>Mode<select value={method} onChange={event=>setMethod(event.target.value)}><option value="cash">Espèces</option><option value="transfer">Virement</option><option value="terminal">Terminal à l’agence</option></select></label><button className="btn btn-red" type="submit" disabled={saving||reservations.loading}>{saving?'Enregistrement…':'Enregistrer le paiement'}</button></form><p className="admin-hint">Les paiements en ligne sont validés exclusivement par le backend et la notification du prestataire.</p>{message&&<AdminMessage kind={message.startsWith('Paiement')?'success':'error'}>{message}</AdminMessage>}</div><div className="admin-card"><div className="admin-card-head"><h2>Historique des paiements</h2></div>{loading?<Loading/>:items.length===0?<Empty text="Aucun paiement à afficher."/>:<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Réservation</th><th>Date</th><th>Montant</th><th>Mode</th><th>Origine</th><th>Statut</th></tr></thead><tbody>{items.map(item=><tr key={item.id}><td><strong>{item.reservationReference}</strong></td><td>{dateTime(item.date)}</td><td>{moneyDh(item.amountDh)}</td><td>{item.method}</td><td>{item.source==='online'?'En ligne':'Agence'}</td><td><Status value={item.status} label={item.status==='validated'?'Validé':item.status==='pending'?'À vérifier':item.status==='refused'?'Refusé':'Remboursé'}/></td></tr>)}</tbody></table></div>}</div></>}
 
-export function AdminTeam(){const {user}=useAdmin();const {items,loading,error}=useAdminList(adminClient.accounts);if(user?.role!=='owner')return <AdminMessage>Accès réservé au propriétaire.</AdminMessage>;return <><AdminHeading eyebrow="ADMINISTRATION" title="Équipe" description="Comptes et rôles du personnel de l’agence."/>{error&&<AdminMessage>{error}</AdminMessage>}<div className="admin-card">{loading?<Loading/>:items.length===0?<Empty text="Aucun membre de l’équipe à afficher."/>:<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Nom</th><th>Connexion</th><th>Rôle</th><th>Compte</th></tr></thead><tbody>{items.map(item=><tr key={item.id}><td><strong>{item.name}</strong></td><td>{item.email}</td><td>{item.role==='owner'?'Propriétaire':'Réceptionniste'}</td><td><Status value={item.active?'available':'cancelled'} label={item.active?'Actif':'Désactivé'}/></td></tr>)}</tbody></table></div>}</div><div className="admin-note"><ShieldCheck size={19}/><p>La création, la désactivation et la récupération des comptes doivent utiliser les endpoints sécurisés du backend. Aucun mot de passe n’est conservé dans le navigateur.</p></div></>}
+export function AdminTeam(){
+  const {user}=useAdmin()
+  const {items,loading,error,refresh}=useAdminList(adminClient.accounts)
+  const [showForm,setShowForm]=useState(false)
+  const [name,setName]=useState('')
+  const [email,setEmail]=useState('')
+  const [pending,setPending]=useState(false)
+  const [message,setMessage]=useState('')
+  const [messageKind,setMessageKind]=useState<'error'|'success'|'info'>('info')
+  const [setupUrl,setSetupUrl]=useState('')
+
+  if(user?.role!=='owner')return <AdminMessage>Accès réservé au propriétaire.</AdminMessage>
+
+  async function invite(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();setPending(true);setMessage('');setSetupUrl('')
+    try{
+      const result=await adminClient.inviteStaff(name.trim(),email.trim())
+      setName('');setEmail('');setShowForm(false);setSetupUrl(result.setupUrl)
+      setMessage('Invitation créée pour une heure. Copiez le lien et transmettez-le uniquement à la personne concernée.');setMessageKind('success')
+      await refresh()
+    }catch(cause){setMessage(cause instanceof Error?cause.message:'Invitation impossible.');setMessageKind('error')}
+    finally{setPending(false)}
+  }
+
+  async function act(item:StaffAccount,action:'suspend'|'reactivate'|'revoke_invitation'|'renew_invitation'|'reset_access'){
+    let reason=''
+    if(action==='suspend'||action==='revoke_invitation'){
+      reason=window.prompt(action==='suspend'?'Motif de la suspension :':'Motif de la révocation :')?.trim()??''
+      if(reason.length<3)return
+    }else if(action==='reactivate'&&!window.confirm(`Réactiver le compte de ${item.name} ?`)){return}
+    setPending(true);setMessage('');setSetupUrl('')
+    try{
+      const result=await adminClient.updateStaff(item.id,action,reason)
+      if(result.setupUrl){setSetupUrl(result.setupUrl);setMessage('Lien sécurisé créé. Copiez-le et transmettez-le uniquement à la personne concernée.')}
+      else setMessage('Le compte a été mis à jour.')
+      setMessageKind('success');await refresh()
+    }catch(cause){setMessage(cause instanceof Error?cause.message:'Modification impossible.');setMessageKind('error')}
+    finally{setPending(false)}
+  }
+
+  async function copySetupLink(){
+    try{await navigator.clipboard.writeText(setupUrl);setMessage('Lien copié.');setMessageKind('success')}
+    catch{setMessage('Copie automatique impossible. Sélectionnez le lien manuellement.');setMessageKind('error')}
+  }
+
+  const labels:Record<StaffAccount['status'],string>={invited:'Invité',active:'Actif',suspended:'Suspendu',expired:'Invitation expirée',revoked:'Invitation révoquée'}
+  const statusClass:Record<StaffAccount['status'],string>={invited:'pending',active:'available',suspended:'cancelled',expired:'refused',revoked:'cancelled'}
+
+  return <><AdminHeading eyebrow="ADMINISTRATION" title="Équipe" description="Invitez les réceptionnistes et contrôlez leurs accès." action={<button className="btn btn-red" type="button" onClick={()=>setShowForm(!showForm)} disabled={pending}>{showForm?'Annuler':'Ajouter un membre'}</button>}/>{error&&<AdminMessage>{error}</AdminMessage>}{message&&<AdminMessage kind={messageKind}>{message}</AdminMessage>}{setupUrl&&<div className="admin-card admin-team-link"><label>Lien personnel à usage unique<input readOnly value={setupUrl} onFocus={event=>event.currentTarget.select()}/></label><button className="btn btn-red" type="button" onClick={copySetupLink}>Copier le lien</button><p className="admin-hint">Ce lien donne accès au compte. Ne le publiez pas et ne l’envoyez qu’au membre concerné.</p></div>}{showForm&&<div className="admin-card"><div className="admin-card-head"><h2>Inviter un réceptionniste</h2></div><form className="admin-payment-form" onSubmit={invite}><label>Nom complet<input required minLength={2} maxLength={120} value={name} onChange={event=>setName(event.target.value)}/></label><label>Adresse email<input required type="email" autoComplete="off" value={email} onChange={event=>setEmail(event.target.value)}/></label><button className="btn btn-red" type="submit" disabled={pending}>{pending?'Création…':'Créer l’invitation'}</button></form><p className="admin-hint">Le compte reste bloqué jusqu’à ce que le membre choisisse son mot de passe avec le lien sécurisé.</p></div>}<div className="admin-card">{loading?<Loading/>:items.length===0?<Empty text="Aucun membre de l’équipe à afficher."/>:<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Nom</th><th>Connexion</th><th>Rôle</th><th>Compte</th><th>Actions</th></tr></thead><tbody>{items.map(item=><tr key={item.id}><td><strong>{item.name}</strong></td><td>{item.email}</td><td>{item.role==='owner'?'Propriétaire':'Réceptionniste'}</td><td><Status value={statusClass[item.status]} label={labels[item.status]}/>{item.invitationExpiresAt&&item.status==='invited'&&<small>Expire le {dateTime(item.invitationExpiresAt)}</small>}</td><td className="admin-team-actions">{item.status==='active'&&item.id!==user.id&&<button className="admin-row-button" type="button" disabled={pending} onClick={()=>void act(item,'suspend')}>Suspendre</button>}{item.status==='suspended'&&<button className="admin-row-button" type="button" disabled={pending} onClick={()=>void act(item,'reactivate')}>Réactiver</button>}{item.status==='invited'&&<button className="admin-row-button" type="button" disabled={pending} onClick={()=>void act(item,'revoke_invitation')}>Révoquer</button>}{(item.status==='expired'||item.status==='revoked')&&<button className="admin-row-button" type="button" disabled={pending} onClick={()=>void act(item,'renew_invitation')}>Nouveau lien</button>}{item.status==='active'&&<button className="admin-row-button" type="button" disabled={pending} onClick={()=>void act(item,'reset_access')}>Réinitialiser l’accès</button>}</td></tr>)}</tbody></table></div>}</div><div className="admin-note"><ShieldCheck size={19}/><p>Les comptes sont activés par un lien personnel, les suspensions sont appliquées côté serveur et toutes les modifications sont auditées. Aucun mot de passe n’est visible par l’agence.</p></div></>
+}

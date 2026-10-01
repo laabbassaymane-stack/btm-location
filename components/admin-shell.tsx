@@ -43,7 +43,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
     try { await adminClient.logout() } finally { setUser(null); router.replace('/gestion/connexion'); router.refresh() }
   }
 
-  const isLogin = pathname === '/gestion/connexion'
+  const isLogin = pathname === '/gestion/connexion' || pathname === '/gestion/activation'
   return <AdminContext.Provider value={{ user, loading, error, refresh }}>
     {isLogin ? children : loading ? <div className="admin-loading" role="status">Chargement de l’espace de gestion…</div> : !user ? <div className="admin-loading" role="status">Redirection vers la connexion…</div> :
     <div className="admin-app">

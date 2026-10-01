@@ -155,6 +155,19 @@ async function getAccountsFromSupabase() {
     )
   }
 
+  const { data: invitations, error: invitationsError } =
+    await staff.supabase
+      .from("staff_invitations")
+      .select("auth_user_id, accepted_at, expires_at, revoked_at")
+
+  if (invitationsError) {
+    console.error("Unable to load staff invitations:", invitationsError)
+    return Response.json(
+      { message: "Impossible de charger l’équipe." },
+      { status: 500 }
+    )
+  }
+
   try {
     const admin = createAdminClient()
     const { data: authData, error: usersError } =
@@ -168,7 +181,11 @@ async function getAccountsFromSupabase() {
       )
     }
 
-    const accounts = toStaffAccounts(profiles ?? [], authData.users)
+    const accounts = toStaffAccounts(
+      profiles ?? [],
+      authData.users,
+      invitations ?? []
+    )
 
     return Response.json(accounts, {
       headers: { "Cache-Control": "no-store" },
