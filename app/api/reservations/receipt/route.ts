@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { agency } from '@/lib/site-data'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { receiptTextRuns } from '@/lib/receipt-text'
+import { pdfFontBytes } from '@/lib/pdf-font'
 
 export const runtime = 'nodejs'
 
@@ -82,16 +84,18 @@ export async function GET(request: Request) {
   document.setAuthor(agency.name)
   document.setSubject('Justificatif de paiement de réservation')
   const page = document.addPage([595.28, 841.89])
-  const [regularBytes,boldBytes,arabicBytes] = await Promise.all([
+  const [regularBytes,boldBytes,arabicBytes,extendedBytes] = await Promise.all([
     readFile(path.join(process.cwd(),'node_modules/@fontsource/noto-sans/files/noto-sans-latin-400-normal.woff')),
     readFile(path.join(process.cwd(),'node_modules/@fontsource/noto-sans/files/noto-sans-latin-700-normal.woff')),
     readFile(path.join(process.cwd(),'node_modules/@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-700-normal.woff')),
+    readFile(path.join(process.cwd(),'node_modules/@fontsource/noto-sans/files/noto-sans-latin-ext-700-normal.woff')),
   ])
   // latin-ext excludes ordinary Latin letters. Subsetting also converts the
   // webfont container into an embeddable font program for PDF readers.
   const regular = await document.embedFont(regularBytes, { subset: true })
   const bold = await document.embedFont(boldBytes, { subset: true })
-  const arabic = await document.embedFont(arabicBytes, { subset: true })
+  const arabic = await document.embedFont(pdfFontBytes(arabicBytes))
+  const extended = await document.embedFont(extendedBytes, { subset: true })
   const red = rgb(0.86, 0.15, 0.15)
   const green = rgb(0.09, 0.45, 0.2)
   const black = rgb(0.06, 0.06, 0.07)
@@ -142,11 +146,15 @@ export async function GET(request: Request) {
     const value = rawValue
     page.drawText(label, { x, y, size: 8, font: regular, color: muted })
     const valueSize = value.length > 48 ? 8 : value.length > 34 ? 9 : 11
-    const valueFont = hasArabic(value) ? arabic : bold
-    const valueX = hasArabic(value)
-      ? Math.max(x, x + width - valueFont.widthOfTextAtSize(value, valueSize))
-      : x
-    page.drawText(value, { x: valueX, y: y - 19, size: valueSize, font: valueFont, color: black, maxWidth: width })
+    const runs = receiptTextRuns(value, [bold, extended, arabic])
+    const naturalWidth = runs.reduce((sum, run) => sum + run.font.widthOfTextAtSize(run.text, valueSize), 0)
+    const fittedSize = naturalWidth > width ? valueSize * width / naturalWidth : valueSize
+    const fittedWidth = Math.min(naturalWidth, width)
+    let cursor = hasArabic(value) ? x + width - fittedWidth : x
+    for (const run of runs) {
+      page.drawText(run.text, { x: cursor, y: y - 19, size: fittedSize, font: run.font, color: black })
+      cursor += run.font.widthOfTextAtSize(run.text, fittedSize)
+    }
     page.drawLine({ start: { x, y: y - 36 }, end: { x: x + width, y: y - 36 }, thickness: 0.7, color: line })
   })
 
