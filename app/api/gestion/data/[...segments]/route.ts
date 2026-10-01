@@ -70,6 +70,11 @@ type PaymentQueryRow = Pick<
 >
 
 async function getAuthenticatedStaff() {
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) {
+    return {
+      error: Response.json({ message: "Supabase n’est pas configuré." }, { status: 503 }),
+    }
+  }
   const supabase = await createClient()
   const { data: claimsData, error: claimsError } =
     await supabase.auth.getClaims()
@@ -86,7 +91,7 @@ async function getAuthenticatedStaff() {
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("is_active")
+    .select("is_active, role")
     .eq("id", userId)
     .single()
 
@@ -99,7 +104,51 @@ async function getAuthenticatedStaff() {
     }
   }
 
-  return { supabase, userId }
+  return { supabase, userId, role: profile.role }
+}
+
+async function getClientsFromSupabase() {
+  const staff = await getAuthenticatedStaff()
+  if (staff.error) return staff.error
+  const { data, error } = await staff.supabase
+    .from("customers")
+    .select("id, full_name, phone, email, reservations(count)")
+    .order("full_name")
+  if (error) {
+    console.error("Unable to load clients:", error)
+    return Response.json({ message: "Impossible de charger les clients." }, { status: 500 })
+  }
+  return Response.json((data ?? []).map((client) => ({
+    id: client.id,
+    name: client.full_name,
+    phone: client.phone,
+    email: client.email ?? "",
+    reservationCount: client.reservations[0]?.count ?? 0,
+  })), { headers: { "Cache-Control": "no-store" } })
+}
+
+async function getUsersFromSupabase() {
+  const staff = await getAuthenticatedStaff()
+  if (staff.error) return staff.error
+  if (staff.role !== "owner") {
+    return Response.json({ message: "Accès réservé au propriétaire." }, { status: 403 })
+  }
+  const { data, error } = await staff.supabase
+    .from("profiles")
+    .select("id, full_name, role, is_active")
+    .order("full_name")
+  if (error) {
+    console.error("Unable to load staff accounts:", error)
+    return Response.json({ message: "Impossible de charger les utilisateurs." }, { status: 500 })
+  }
+  // Auth emails are deliberately not exposed through the public profile table.
+  return Response.json((data ?? []).map((profile) => ({
+    id: profile.id,
+    name: profile.full_name,
+    email: "",
+    role: profile.role,
+    active: profile.is_active,
+  })), { headers: { "Cache-Control": "no-store" } })
 }
 
 async function getPaymentsFromSupabase() {
@@ -1298,6 +1347,13 @@ async function handle(
 ) {
   const { segments } = await params
   const [resource, id] = segments
+
+  if (request.method === "GET" && !id && resource === "clients") {
+    return getClientsFromSupabase()
+  }
+  if (request.method === "GET" && !id && resource === "users") {
+    return getUsersFromSupabase()
+  }
 
   if (
     !resources.includes(resource as Resource) ||

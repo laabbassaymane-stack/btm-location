@@ -40,6 +40,8 @@ La connexion appelle Supabase Auth, puis vérifie dans `profiles` que le compte 
 
 ## Sources de vérité
 
+Les listes clients et équipe utilisent également Supabase, sans dépendance à l’ancienne API `ADMIN_*`. Les clients incluent le nombre de réservations visibles via les politiques RLS. La liste équipe est réservée au propriétaire; les adresses de connexion ne sont pas exposées, car elles appartiennent à Supabase Auth et ne figurent pas dans `profiles`. La gestion des comptes reste à effectuer dans Supabase jusqu’à l’ajout d’un flux d’invitation sécurisé.
+
 Supabase est la source de vérité des véhicules opérationnels, tarifs journaliers, cautions, disponibilités, clients, réservations et paiements. Le contenu éditorial fournit les coordonnées de l’agence, les textes, lieux, options, réductions, avis et médias. Pour un véhicule portant le même `slug`, ses photos, descriptions et conditions éditoriales peuvent enrichir les données opérationnelles; son tarif et sa caution restent ceux de Supabase.
 
 Lors d’une demande, le serveur recharge ces deux sources, contrôle les dates et la disponibilité, puis recalcule le tarif, la réduction, les options, les frais et l’avance. Les montants envoyés par le navigateur ne sont jamais acceptés comme source de vérité.
