@@ -1,10 +1,10 @@
 'use client'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { ArrowRight, CalendarDays, CarFront, CreditCard, Search, ShieldCheck, Users } from 'lucide-react'
 import { adminClient } from '@/lib/admin-client'
-import { createClient as createBrowserSupabaseClient } from '@/lib/supabase/client'
+import { createActivationClient } from '@/lib/supabase/client'
 import { bookingStatusLabel, dateTime, moneyDh, paymentStatusLabel, vehicleStatusLabel, type BookingStatus, type StaffAccount, type StaffClient, type StaffPayment, type StaffReservation, type StaffVehicle, type VehicleFormInput } from '@/lib/admin-types'
 import { AdminHeading, AdminMessage, useAdmin } from './admin-shell'
 
@@ -44,6 +44,7 @@ export function AdminLogin() {
 }
 
 export function AdminActivation() {
+  const sessionSetup=useRef<Promise<void> | null>(null)
   const [password,setPassword]=useState('')
   const [confirmation,setConfirmation]=useState('')
   const [ready,setReady]=useState(false)
@@ -51,11 +52,34 @@ export function AdminActivation() {
   const [error,setError]=useState('')
 
   useEffect(() => {
-    const supabase=createBrowserSupabaseClient()
-    void supabase.auth.getSession().then(({data}) => {
-      if (!data.session) setError('Ce lien est invalide ou a expiré. Demandez un nouveau lien au propriétaire.')
-      else setReady(true)
+    let disposed=false
+    // Share initialization across React's development effect replay: never
+    // consume the callback twice or fall back to a different logged-in account.
+    sessionSetup.current ??= (async () => {
+      const callback=new URLSearchParams(window.location.hash.slice(1))
+      const supabase=createActivationClient()
+      try {
+        if(callback.has('error') || callback.has('error_code')) throw new Error('Invalid callback')
+        const accessToken=callback.get('access_token')
+        const refreshToken=callback.get('refresh_token')
+        if(accessToken || refreshToken){
+          if(!accessToken || !refreshToken) throw new Error('Incomplete callback')
+          const result=await supabase.auth.setSession({access_token:accessToken,refresh_token:refreshToken})
+          if(result.error || !result.data.session) throw new Error('Invalid session')
+        }
+        const result=await supabase.auth.getUser()
+        if(result.error || !result.data.user) throw new Error('Missing user')
+      } finally {
+        // Tokens must not remain in the address bar or browser history.
+        if(window.location.hash) window.history.replaceState(null,'',window.location.pathname+window.location.search)
+      }
+    })()
+    void sessionSetup.current.then(() => {
+      if(!disposed) setReady(true)
+    }).catch(() => {
+      if(!disposed) setError('Ce lien est invalide ou a expiré. Demandez un nouveau lien au propriétaire.')
     })
+    return () => { disposed=true }
   }, [])
 
   async function submit(event:FormEvent<HTMLFormElement>) {

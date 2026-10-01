@@ -1,5 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Keep the local integration test server separate from the normal preview.
+  ...(process.env.BTM_TEAM_TEST === '1' ? { distDir: '.next/team-tests' } : {}),
   turbopack: { root: process.cwd() },
   outputFileTracingRoot: process.cwd(),
   images: {

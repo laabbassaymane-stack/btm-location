@@ -37,6 +37,44 @@ export async function PATCH(request: Request, context: RouteContext) {
   const admin = createAdminClient()
 
   if (action === "reset_access" || action === "renew_invitation") {
+    const { data: targetProfile } = await owner.supabase
+      .from("profiles")
+      .select("is_active")
+      .eq("id", id)
+      .maybeSingle()
+    if (!targetProfile) {
+      return Response.json({ message: "Compte introuvable." }, { status: 404 })
+    }
+    if (action === "reset_access" && !targetProfile.is_active) {
+      return Response.json(
+        { message: "Réactivez le compte avant de réinitialiser son accès." },
+        { status: 409 }
+      )
+    }
+    if (action === "renew_invitation") {
+      const { data: invitation } = await owner.supabase
+        .from("staff_invitations")
+        .select("accepted_at")
+        .eq("auth_user_id", id)
+        .maybeSingle()
+      if (targetProfile.is_active || !invitation || invitation.accepted_at) {
+        return Response.json(
+          { message: "Ce compte n’a pas d’invitation à renouveler." },
+          { status: 409 }
+        )
+      }
+      // Revocation bans Auth as well as invalidating the database invitation.
+      // Keep the profile inactive while allowing the replacement link to verify.
+      const { error: unbanError } = await admin.auth.admin.updateUserById(id, {
+        ban_duration: "none",
+      })
+      if (unbanError) {
+        return Response.json(
+          { message: "Impossible de renouveler l’accès au compte." },
+          { status: 503 }
+        )
+      }
+    }
     const { data: userData, error: userError } =
       await admin.auth.admin.getUserById(id)
     const email = userData.user?.email
@@ -105,6 +143,10 @@ export async function PATCH(request: Request, context: RouteContext) {
 
   if (authError) {
     console.error("Unable to synchronize staff auth state:", authError)
+    return Response.json(
+      { message: "Le statut a été enregistré, mais la synchronisation de connexion a échoué. Contactez le propriétaire." },
+      { status: 503 }
+    )
   }
 
   return Response.json({ ok: true })

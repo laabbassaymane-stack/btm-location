@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(20);
+select plan(26);
 
 select has_table('public', 'staff_invitations', 'staff invitation registry exists');
 select is(has_table_privilege('authenticated', 'public.profiles', 'INSERT'), false, 'staff cannot create profiles directly');
@@ -53,6 +53,35 @@ select throws_ok(
 );
 
 set local request.jwt.claim.sub = '51000000-0000-0000-0000-000000000002';
+select throws_ok(
+  $$select public.manage_staff_account('51000000-0000-0000-0000-000000000001', 'suspend', 'unauthorized')$$,
+  '42501', 'owner_required', 'invited member cannot manage another account'
+);
+select throws_ok(
+  $$select public.renew_staff_invitation('51000000-0000-0000-0000-000000000002', now() + interval '1 hour')$$,
+  '42501', 'owner_required', 'invited member cannot renew their own invitation'
+);
+reset role;
+update public.staff_invitations set revoked_at = now()
+where auth_user_id = '51000000-0000-0000-0000-000000000002';
+set local role authenticated;
+select throws_ok(
+  $$select public.activate_staff_invitation()$$,
+  'P0001', 'invitation_revoked', 'revoked invitation cannot activate'
+);
+reset role;
+update public.staff_invitations
+set revoked_at = null, created_at = now() - interval '2 hours', expires_at = now() - interval '1 hour'
+where auth_user_id = '51000000-0000-0000-0000-000000000002';
+set local role authenticated;
+select throws_ok(
+  $$select public.activate_staff_invitation()$$,
+  'P0001', 'invitation_expired', 'expired invitation cannot activate'
+);
+reset role;
+update public.staff_invitations set expires_at = now() + interval '1 hour'
+where auth_user_id = '51000000-0000-0000-0000-000000000002';
+set local role authenticated;
 select lives_ok(
   $$select public.activate_staff_invitation()$$,
   'invited member can activate their own valid invitation'
@@ -92,6 +121,13 @@ select is(
   false,
   'suspension immediately disables the profile'
 );
+set local request.jwt.claim.sub = '51000000-0000-0000-0000-000000000002';
+select is(public.is_active_staff(), false, 'old suspended session loses staff permissions');
+select throws_ok(
+  $$select public.activate_staff_invitation()$$,
+  'P0001', 'invitation_already_accepted', 'suspended staff cannot reactivate themselves using setup RPC'
+);
+set local request.jwt.claim.sub = '51000000-0000-0000-0000-000000000001';
 select lives_ok(
   $$select public.manage_staff_account(
     '51000000-0000-0000-0000-000000000002', 'reactivate', null
