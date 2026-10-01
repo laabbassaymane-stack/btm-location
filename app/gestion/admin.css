@@ -92,6 +92,16 @@ body:has(.admin-root) #main-content{padding-top:0}
 .admin-edit-grid label,.admin-payment-form label{display:grid;gap:8px;font-size:12px;font-weight:750}
 .admin-edit-grid input,.admin-edit-grid select,.admin-edit-grid textarea,.admin-payment-form input,.admin-payment-form select{width:100%;min-height:44px;padding:10px 12px;background:white;border:1px solid #d5d5da;border-radius:8px;color:#18181b}
 .admin-edit-grid textarea{resize:vertical}
+.admin-vehicle-form fieldset{min-width:0;margin:24px 0;padding:20px 0 0;border:0;border-top:1px solid #e7e7eb}
+.admin-vehicle-form legend{padding:0 12px 0 0;font-size:14px;font-weight:800}
+.admin-vehicle-form .admin-edit-grid{margin-top:0}
+.admin-vehicle-form .admin-edit-grid label{min-width:0}
+.admin-vehicle-form .admin-vehicle-full{grid-column:1/-1}
+.admin-vehicle-form .admin-vehicle-checkbox{display:flex;align-items:center;gap:10px;align-self:end;min-height:44px}
+.admin-vehicle-form .admin-vehicle-checkbox input{width:18px;min-height:18px;height:18px;accent-color:#c02424}
+.admin-vehicle-form :is(input,select,textarea,button):focus-visible{outline:2px solid #c02424;outline-offset:3px}
+.admin-vehicle-form :disabled{cursor:wait;opacity:.65}
+.admin-vehicle-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .admin-hint{font-size:12px;color:#777780;margin:10px 0 18px}
 .admin-message{padding:13px 16px;margin:0 0 18px;border-radius:8px;background:#fff0f0;color:#a42828;font-size:13px;font-weight:650}
 .admin-message.info{background:#edf3ff;color:#345b98}

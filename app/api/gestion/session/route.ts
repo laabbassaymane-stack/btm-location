@@ -1,18 +1,55 @@
-import { backendConfigured, currentStaff, publicError } from '@/lib/admin-backend'
-import { cookies } from 'next/headers'
-import { staffCookie } from '@/lib/admin-backend'
-import { ownerFromToken } from '@/lib/cms-store'
+import { createClient } from "@/lib/supabase/server"
 
 export async function GET() {
-  try {
-    const token = (await cookies()).get(staffCookie)?.value
-    if (!token) return Response.json({ message:'Connexion requise.' }, { status:401 })
-    if (token?.startsWith('cms.')) {
-      const owner = await ownerFromToken(token)
-      return owner ? Response.json({ user:{ id:'cms-owner', ...owner, role:'owner', source:'cms' } }, { headers:{ 'Cache-Control':'no-store' } }) : Response.json({ message:'Session expirée.' }, { status:401 })
-    }
-    if (!backendConfigured()) return Response.json({ message:'Session expirée.' }, { status:401 })
-    const { user } = await currentStaff(); return Response.json({ user }, { headers:{ 'Cache-Control':'no-store' } })
+  const supabase = await createClient()
+
+  const { data: claimsData, error: claimsError } =
+    await supabase.auth.getClaims()
+
+  const userId = claimsData?.claims?.sub
+
+  if (claimsError || !userId) {
+    return Response.json(
+      { message: "Session non authentifiée." },
+      { status: 401 }
+    )
   }
-  catch (error) { return publicError(error) }
+
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("full_name, role, is_active")
+    .eq("id", userId)
+    .single()
+
+  if (
+    profileError ||
+    !profile?.is_active ||
+    !["owner", "receptionist"].includes(profile.role)
+  ) {
+    await supabase.auth.signOut()
+
+    return Response.json(
+      { message: "Accès non autorisé." },
+      { status: 403 }
+    )
+  }
+
+  const { data: userData } = await supabase.auth.getUser()
+
+  return Response.json(
+    {
+      user: {
+        id: userId,
+          name: profile.full_name,
+          email: userData.user?.email ?? "",
+          role: profile.role,
+          source: "backend",
+      },
+    },
+    {
+      headers: {
+        "Cache-Control": "no-store",
+      },
+    }
+  )
 }

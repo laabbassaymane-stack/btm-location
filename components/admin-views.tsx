@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { ArrowRight, CalendarDays, CarFront, CreditCard, Search, ShieldCheck, Users } from 'lucide-react'
 import { adminClient } from '@/lib/admin-client'
-import { bookingStatusLabel, dateTime, moneyDh, paymentStatusLabel, vehicleStatusLabel, type BookingStatus, type StaffAccount, type StaffClient, type StaffPayment, type StaffReservation, type StaffVehicle } from '@/lib/admin-types'
+import { bookingStatusLabel, dateTime, moneyDh, paymentStatusLabel, vehicleStatusLabel, type BookingStatus, type StaffAccount, type StaffClient, type StaffPayment, type StaffReservation, type StaffVehicle, type VehicleFormInput } from '@/lib/admin-types'
 import { AdminHeading, AdminMessage, useAdmin } from './admin-shell'
 
 function useAdminList<T>(load: () => Promise<T[]>, enabled = true) {
@@ -117,18 +117,169 @@ export function AdminReservations() {
   return <><AdminHeading eyebrow="EXPLOITATION" title="Réservations" description="Traitez les demandes, suivez les locations et vérifiez les soldes."/>{error&&<AdminMessage>{error}</AdminMessage>}<div className="admin-card"><div className="admin-toolbar"><label className="admin-search"><Search size={18}/><span className="sr-only">Rechercher une réservation</span><input value={query} onChange={event=>setQuery(event.target.value)} placeholder="Référence, client, véhicule…"/></label><label className="admin-filter">Statut<select value={filter} onChange={event=>setFilter(event.target.value)}><option value="all">Tous</option>{Object.entries(bookingStatusLabel).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label><span className="admin-count">{filtered.length} résultat(s)</span></div>{loading?<Loading/>:filtered.length===0?<Empty text="Aucune réservation ne correspond à votre recherche."/>:<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Référence</th><th>Client</th><th>Véhicule</th><th>Période</th><th>Statut</th><th>Paiement</th><th></th></tr></thead><tbody>{filtered.map(item=><tr key={item.id}><td><strong>{item.reference}</strong></td><td>{item.clientName}</td><td>{item.vehicleName}</td><td>{dateTime(item.startAt)}<small>→ {dateTime(item.endAt)}</small></td><td><Status value={item.status} label={bookingStatusLabel[item.status]}/></td><td><Status value={item.paymentStatus} label={paymentStatusLabel[item.paymentStatus]}/></td><td><button className="admin-row-button" type="button" onClick={()=>select(item)}>Ouvrir</button></td></tr>)}</tbody></table></div>}</div>{selected&&<div className="admin-card admin-detail" id="reservation-detail"><div className="admin-card-head"><div><span className="admin-eyebrow">DOSSIER {selected.reference}</span><h2>{selected.clientName}</h2></div><button className="admin-row-button" type="button" onClick={()=>setSelectedId(null)}>Fermer</button></div><div className="admin-detail-grid"><div><small>Téléphone</small><a href={`tel:${selected.clientPhone}`}>{selected.clientPhone}</a></div><div><small>Véhicule</small><strong>{selected.vehicleName}</strong></div><div><small>Départ</small><strong>{dateTime(selected.startAt)}</strong></div><div><small>Retour</small><strong>{dateTime(selected.endAt)}</strong></div><div><small>Prise en charge</small><strong>{selected.pickupLocation}</strong></div><div><small>Restitution</small><strong>{selected.returnLocation}</strong></div><div><small>Total</small><strong>{moneyDh(selected.totalDh)}</strong></div><div><small>Payé</small><strong>{moneyDh(selected.paidDh)}</strong></div><div><small>Solde restant</small><strong>{moneyDh(Math.max(0,selected.totalDh-selected.paidDh))}</strong></div><div><small>Paiement</small><Status value={selected.paymentStatus} label={paymentStatusLabel[selected.paymentStatus]}/></div></div><div className="admin-edit-grid"><label>Statut de la réservation<select value={status} onChange={event=>setStatus(event.target.value as BookingStatus)}>{Object.entries(bookingStatusLabel).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label><label>Note interne<textarea value={notes} onChange={event=>setNotes(event.target.value)} rows={3}/></label></div><p className="admin-hint">Le serveur doit vérifier la disponibilité et les règles de l’agence avant de confirmer une réservation.</p>{message&&<AdminMessage kind={message.startsWith('Réservation')?'success':'error'}>{message}</AdminMessage>}<button className="btn btn-red" type="button" onClick={save} disabled={saving}>{saving?'Enregistrement…':'Enregistrer les modifications'}</button></div>}</>
 }
 
-export function AdminVehicles(){
-  const {user}=useAdmin()
-  const {items,loading,error,refresh}=useAdminList(adminClient.vehicles)
-  const [selectedId,setSelectedId]=useState<string|null>(null)
-  const [price,setPrice]=useState('')
-  const [status,setStatus]=useState<StaffVehicle['status']>('available')
-  const [saving,setSaving]=useState(false)
-  const [message,setMessage]=useState('')
-  const selected=items.find(item=>item.id===selectedId)
-  function select(item:StaffVehicle){setSelectedId(item.id);setPrice(String(item.dailyPriceDh));setStatus(item.status);setMessage('')}
-  async function save(){if(!selected)return;const dailyPriceDh=Number(price);if(!Number.isFinite(dailyPriceDh)||dailyPriceDh<=0){setMessage('Indiquez un tarif positif.');return}setSaving(true);setMessage('');try{await adminClient.updateVehicle(selected.id,{dailyPriceDh,status});await refresh();setMessage('Véhicule mis à jour.')}catch(cause){setMessage(cause instanceof Error?cause.message:'Mise à jour impossible.')}finally{setSaving(false)}}
-  return <><AdminHeading eyebrow="FLOTTE" title="Véhicules" description={user?.role==='owner'?'Gérez les tarifs et l’état opérationnel des véhicules.':'Consultez les véhicules et leur état actuel.'}/>{error&&<AdminMessage>{error}</AdminMessage>}<div className="admin-card">{loading?<Loading/>:items.length===0?<Empty text="Aucun véhicule disponible dans l’API."/>:<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Véhicule</th><th>Immatriculation</th><th>Catégorie</th><th>Tarif / jour</th><th>État</th>{user?.role==='owner'&&<th></th>}</tr></thead><tbody>{items.map(item=><tr key={item.id}><td><strong>{item.brand} {item.model}</strong></td><td>{item.registration||'—'}</td><td>{item.category}</td><td>{moneyDh(item.dailyPriceDh)}</td><td><Status value={item.status} label={vehicleStatusLabel[item.status]}/></td>{user?.role==='owner'&&<td><button className="admin-row-button" type="button" onClick={()=>select(item)}>Modifier</button></td>}</tr>)}</tbody></table></div>}</div>{user?.role==='owner'&&selected&&<div className="admin-card admin-detail"><div className="admin-card-head"><h2>{selected.brand} {selected.model}</h2><button className="admin-row-button" type="button" onClick={()=>setSelectedId(null)}>Fermer</button></div><div className="admin-edit-grid"><label>Tarif journalier (DH)<input type="number" min="1" value={price} onChange={event=>setPrice(event.target.value)}/></label><label>État du véhicule<select value={status} onChange={event=>setStatus(event.target.value as StaffVehicle['status'])}>{Object.entries(vehicleStatusLabel).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label></div><p className="admin-hint">Le blocage de maintenance et les conflits de dates doivent être contrôlés par le backend.</p>{message&&<AdminMessage kind={message.startsWith('Véhicule')?'success':'error'}>{message}</AdminMessage>}<button className="btn btn-red" type="button" onClick={save} disabled={saving}>{saving?'Enregistrement…':'Enregistrer'}</button></div>}</>
+function VehicleForm({ vehicle, saving, error, onSave, onCancel }: {
+  vehicle?: StaffVehicle
+  saving: boolean
+  error: string
+  onSave: (input: VehicleFormInput) => Promise<void>
+  onCancel: () => void
+}) {
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (saving) return
+    const data = new FormData(event.currentTarget)
+    const text = (name: keyof VehicleFormInput) => String(data.get(name) ?? '').trim()
+    const number = (name: keyof VehicleFormInput) => Number(text(name))
+    // Explicitly pick writable fields: the displayed status belongs to the server.
+    const input: VehicleFormInput = {
+      brand: text('brand'),
+      model: text('model'),
+      registration: text('registration'),
+      category: text('category'),
+      dailyPriceDh: number('dailyPriceDh'),
+      securityDepositDh: number('securityDepositDh'),
+      includedKm: number('includedKm'),
+      extraKmPriceDh: number('extraKmPriceDh'),
+      transmission: text('transmission') as VehicleFormInput['transmission'],
+      fuel: text('fuel') as VehicleFormInput['fuel'],
+      seats: number('seats'),
+      doors: number('doors'),
+      luggage: number('luggage'),
+      airConditioning: data.has('airConditioning'),
+      productionYear: text('productionYear') === '' ? null : number('productionYear'),
+      color: text('color'),
+      imageUrl: text('imageUrl'),
+      descriptionFr: text('descriptionFr'),
+      descriptionEn: text('descriptionEn'),
+      conditionsFr: text('conditionsFr'),
+      conditionsEn: text('conditionsEn'),
+      operationalStatus: text('operationalStatus') as VehicleFormInput['operationalStatus'],
+    }
+    void onSave(input)
+  }
+
+  return <form className="admin-vehicle-form" onSubmit={submit} aria-busy={saving} aria-labelledby="vehicle-form-title">
+    <div className="admin-card-head">
+      <h2 id="vehicle-form-title">{vehicle ? `Modifier ${vehicle.brand} ${vehicle.model}` : 'Ajouter un véhicule'}</h2>
+      <button className="admin-row-button" type="button" onClick={onCancel} disabled={saving}>Annuler</button>
+    </div>
+    <p className="admin-hint">Les champs marqués d’un astérisque (*) sont obligatoires.</p>
+    <fieldset disabled={saving}>
+      <legend>Identification</legend>
+      <div className="admin-edit-grid">
+        <label>Marque *<input name="brand" required pattern=".*\S.*" title="Indiquez la marque du véhicule." defaultValue={vehicle?.brand ?? ''} autoFocus/></label>
+        <label>Modèle *<input name="model" required pattern=".*\S.*" title="Indiquez le modèle du véhicule." defaultValue={vehicle?.model ?? ''}/></label>
+        <label>Immatriculation *<input name="registration" required pattern=".*\S.*" title="Indiquez l’immatriculation du véhicule." defaultValue={vehicle?.registration ?? ''}/></label>
+        <label>Catégorie *<input name="category" required pattern=".*\S.*" title="Indiquez la catégorie du véhicule." placeholder="Citadine, Berline, SUV…" defaultValue={vehicle?.category ?? ''}/></label>
+        <label>Année de production<input name="productionYear" type="number" min="1950" max={new Date().getFullYear() + 1} step="1" defaultValue={vehicle?.productionYear ?? ''}/></label>
+        <label>Couleur<input name="color" defaultValue={vehicle?.color ?? ''}/></label>
+        <label>État opérationnel *<select name="operationalStatus" required defaultValue={vehicle?.operationalStatus ?? 'active'} aria-describedby="vehicle-status-hint">
+          <option value="active">Actif</option><option value="maintenance">Maintenance</option><option value="inactive">Inactif</option>
+        </select></label>
+      </div>
+      <p className="admin-hint" id="vehicle-status-hint">La disponibilité affichée (disponible, réservé ou loué) est calculée à partir des réservations.</p>
+    </fieldset>
+    <fieldset disabled={saving}>
+      <legend>Tarifs et kilométrage</legend>
+      <div className="admin-edit-grid">
+        <label>Tarif journalier (DH) *<input name="dailyPriceDh" type="number" required min="0.01" step="0.01" defaultValue={vehicle?.dailyPriceDh ?? ''}/></label>
+        <label>Caution (DH) *<input name="securityDepositDh" type="number" required min="0" step="0.01" defaultValue={vehicle?.securityDepositDh ?? 0}/></label>
+        <label>Kilométrage inclus (km) *<input name="includedKm" type="number" required min="0" step="1" defaultValue={vehicle?.includedKm ?? 0}/></label>
+        <label>Prix du km supplémentaire (DH) *<input name="extraKmPriceDh" type="number" required min="0" step="0.01" defaultValue={vehicle?.extraKmPriceDh ?? 0}/></label>
+      </div>
+    </fieldset>
+    <fieldset disabled={saving}>
+      <legend>Caractéristiques</legend>
+      <div className="admin-edit-grid">
+        <label>Transmission *<select name="transmission" required defaultValue={vehicle?.transmission ?? 'manual'}>
+          <option value="manual">Manuelle</option><option value="automatic">Automatique</option>
+        </select></label>
+        <label>Carburant *<select name="fuel" required defaultValue={vehicle?.fuel ?? 'gasoline'}>
+          <option value="gasoline">Essence</option><option value="diesel">Diesel</option><option value="hybrid">Hybride</option><option value="electric">Électrique</option>
+        </select></label>
+        <label>Nombre de places *<input name="seats" type="number" required min="1" max="9" step="1" defaultValue={vehicle?.seats ?? 5}/></label>
+        <label>Nombre de portes *<input name="doors" type="number" required min="2" max="6" step="1" defaultValue={vehicle?.doors ?? 5}/></label>
+        <label>Capacité des bagages *<input name="luggage" type="number" required min="0" max="10" step="1" defaultValue={vehicle?.luggage ?? 0}/></label>
+        <label className="admin-vehicle-checkbox"><input name="airConditioning" type="checkbox" defaultChecked={vehicle?.airConditioning ?? true}/>Climatisation</label>
+      </div>
+    </fieldset>
+    <fieldset disabled={saving}>
+      <legend>Photo et présentation</legend>
+      <div className="admin-edit-grid">
+        <label className="admin-vehicle-full">URL de l’image<input name="imageUrl" type="url" placeholder="https://…" defaultValue={vehicle?.imageUrl ?? ''} aria-describedby="vehicle-image-hint"/></label>
+      </div>
+      <p className="admin-hint" id="vehicle-image-hint">Renseignez l’URL d’une image déjà hébergée.</p>
+      <div className="admin-edit-grid">
+        <label>Description en français<textarea name="descriptionFr" rows={4} defaultValue={vehicle?.descriptionFr ?? ''}/></label>
+        <label>Description en anglais<textarea name="descriptionEn" lang="en" rows={4} defaultValue={vehicle?.descriptionEn ?? ''}/></label>
+        <label>Conditions en français<textarea name="conditionsFr" rows={4} defaultValue={vehicle?.conditionsFr ?? ''}/></label>
+        <label>Conditions en anglais<textarea name="conditionsEn" lang="en" rows={4} defaultValue={vehicle?.conditionsEn ?? ''}/></label>
+      </div>
+    </fieldset>
+    {error && <AdminMessage>{error}</AdminMessage>}
+    <div className="admin-vehicle-actions">
+      <button className="btn btn-red" type="submit" disabled={saving}>{saving ? 'Enregistrement…' : vehicle ? 'Enregistrer les modifications' : 'Ajouter le véhicule'}</button>
+      <button className="admin-row-button" type="button" onClick={onCancel} disabled={saving}>Annuler</button>
+    </div>
+  </form>
+}
+
+export function AdminVehicles() {
+  const { user } = useAdmin()
+  const { items, loading, error, refresh } = useAdminList(adminClient.vehicles)
+  const [editor, setEditor] = useState<{ vehicle?: StaffVehicle } | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
+  const [message, setMessage] = useState('')
+  const owner = user?.role === 'owner'
+
+  function openForm(vehicle?: StaffVehicle) {
+    if (!owner || saving || editor) return
+    setEditor({ vehicle })
+    setSaveError('')
+    setMessage('')
+  }
+
+  async function save(input: VehicleFormInput) {
+    if (!owner || !editor || saving) return
+    setSaving(true)
+    setSaveError('')
+    setMessage('')
+    try {
+      if (editor.vehicle) await adminClient.updateVehicle(editor.vehicle.id, input)
+      else await adminClient.createVehicle(input)
+      await refresh()
+      setEditor(null)
+      setMessage(editor.vehicle ? 'Véhicule mis à jour.' : 'Véhicule ajouté.')
+    } catch (cause) {
+      setSaveError(cause instanceof Error ? cause.message : 'Enregistrement impossible.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return <>
+    <AdminHeading eyebrow="FLOTTE" title="Véhicules"
+      description={owner ? 'Gérez les véhicules, leurs tarifs et leur état opérationnel.' : 'Consultez les véhicules et leur état actuel.'}
+      action={owner && <button className="btn btn-red" type="button" onClick={() => openForm()} disabled={saving || Boolean(editor)}>Ajouter un véhicule</button>}/>
+    {error && <AdminMessage>{error}</AdminMessage>}
+    {message && <AdminMessage kind="success">{message}</AdminMessage>}
+    {owner && editor && <div className="admin-card admin-detail">
+      <VehicleForm key={editor.vehicle?.id ?? 'new'} vehicle={editor.vehicle} saving={saving} error={saveError} onSave={save} onCancel={() => setEditor(null)}/>
+    </div>}
+    <div className="admin-card">
+      {loading ? <Loading/> : items.length === 0 ? <Empty text="Aucun véhicule enregistré."/> : <div className="admin-table-wrap">
+        <table className="admin-table">
+          <thead><tr><th>Véhicule</th><th>Immatriculation</th><th>Catégorie</th><th>Tarif / jour</th><th>État</th>{owner && <th>Actions</th>}</tr></thead>
+          <tbody>{items.map(item => <tr key={item.id}>
+            <td><strong>{item.brand} {item.model}</strong></td><td>{item.registration || '—'}</td><td>{item.category}</td><td>{moneyDh(item.dailyPriceDh)}</td>
+            <td><Status value={item.status} label={vehicleStatusLabel[item.status]}/></td>
+            {owner && <td><button className="admin-row-button" type="button" onClick={() => openForm(item)} disabled={saving || Boolean(editor)} aria-label={`Modifier ${item.brand} ${item.model} (${item.registration})`}>Modifier</button></td>}
+          </tr>)}</tbody>
+        </table>
+      </div>}
+    </div>
+  </>
 }
 
 export function AdminClients(){const {items,loading,error}=useAdminList(adminClient.clients);const [query,setQuery]=useState('');const filtered=items.filter(item=>`${item.name} ${item.phone} ${item.email??''}`.toLowerCase().includes(query.toLowerCase()));return <><AdminHeading eyebrow="RELATION CLIENT" title="Clients" description="Coordonnées et historique de location, selon vos autorisations."/>{error&&<AdminMessage>{error}</AdminMessage>}<div className="admin-card"><div className="admin-toolbar"><label className="admin-search"><Search size={18}/><span className="sr-only">Rechercher un client</span><input value={query} onChange={event=>setQuery(event.target.value)} placeholder="Nom, téléphone, email…"/></label><span className="admin-count">{filtered.length} client(s)</span></div>{loading?<Loading/>:filtered.length===0?<Empty text="Aucun client à afficher."/>:<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Nom</th><th>Téléphone</th><th>Email</th><th>Locations</th></tr></thead><tbody>{filtered.map(item=><tr key={item.id}><td><strong>{item.name}</strong></td><td><a href={`tel:${item.phone}`}>{item.phone}</a></td><td>{item.email||'—'}</td><td>{item.reservationCount}</td></tr>)}</tbody></table></div>}</div></>}

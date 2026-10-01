@@ -1,9 +1,23 @@
-// Remplacer cette implémentation par une session créée côté serveur chez le prestataire.
-// Le retour navigateur ne doit jamais confirmer seul un paiement ou une réservation.
 export type DemoOutcome = 'success' | 'refused' | 'cancelled' | 'pending'
-export type PaymentResult = { status: DemoOutcome; simulated: true; paidAmount: number }
+export type CheckoutMethod = 'online' | 'pay_later'
+export type ReservationCheckout = { reservationId:string; publicToken:string; reference:string; holdExpiresAt:string; paymentAttemptKey:string; checkoutMethod:CheckoutMethod; payment:{ mode:'deposit'|'full'; amountDh:number; currency:'MAD' } }
+export type ReservationRequest = { vehicleSlug:string; pickupAt:string; returnAt:string; pickupLocation:string; returnLocation:string; deliveryAddress:string; flightNumber:string; locale:'fr'|'en'|'ar'; optionIds:string[]; paymentMode:'deposit'|'full'; checkoutMethod:CheckoutMethod; termsAccepted:true; customer:{ name:string; phone:string; email:string; message:string } }
+export type PaymentResult = { status:DemoOutcome; simulated:true; paidAmount:number; reference:string; transactionReference?:string|null; paidAt?:string }
+export type AvailabilityResult = { pickupAt:string; returnAt:string; availability:Record<string,boolean> }
 
-export async function startDemoPayment(outcome: DemoOutcome, amount: number): Promise<PaymentResult> {
-  await new Promise(resolve => setTimeout(resolve, 950))
-  return { status: outcome, simulated: true, paidAmount: outcome === 'success' ? amount : 0 }
+async function post<T>(path:string,body:unknown):Promise<T>{
+  const response=await fetch(path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+  const payload=await response.json().catch(()=>({}))
+  if(!response.ok)throw new Error(payload.message||'La demande a échoué.')
+  return payload as T
+}
+
+export const createReservation=(input:ReservationRequest)=>post<ReservationCheckout>('/api/reservations',input)
+export const startDemoPayment=(checkout:ReservationCheckout)=>post<PaymentResult>('/api/payments/demo',{reservationId:checkout.reservationId,publicToken:checkout.publicToken,idempotencyKey:checkout.paymentAttemptKey})
+export async function checkAvailability(pickupAt:string,returnAt:string):Promise<AvailabilityResult>{
+  const query=new URLSearchParams({pickupAt,returnAt})
+  const response=await fetch(`/api/availability?${query}`,{cache:'no-store'})
+  const payload=await response.json().catch(()=>({}))
+  if(!response.ok)throw new Error(payload.message||'Impossible de vérifier la disponibilité.')
+  return payload as AvailabilityResult
 }

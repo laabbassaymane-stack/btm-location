@@ -1,42 +1,53 @@
-# Raccordement de l’espace de gestion
+# Backend et espace de gestion
 
-L’interface privée est disponible sous `/gestion/connexion`. Le module de contenu public et la connexion propriétaire fonctionnent avec la base configurée dans `DATABASE_URL` (SQLite en local). Le projet ne contient pas encore le backend **opérationnel** des réservations, clients et paiements, et n’a reçu ni URL ni contrat pour cette API. Les chemins `ADMIN_*` dans `.env.example` sont des conventions provisoires. Adapter `lib/admin-backend.ts` et, si nécessaire, `lib/admin-client.ts` aux réponses réelles avant de mettre ces opérations en production.
-
-Un serveur de test local se trouve dans `tmp/admin-mock.mjs`, avec deux comptes fictifs. Il sert seulement à vérifier l’interface et les autorisations du proxy ; il n’est pas un backend de production. Le contrôle automatisé `tmp/admin-smoke.mjs` vérifie la connexion, les lectures, les modifications autorisées, les refus d’accès et la validation des données. Pour l’exécuter, lancer le mock sur le port 4311, puis Next.js sur le port 3100 avec `ADMIN_API_BASE_URL=http://127.0.0.1:4311/api`, et enfin `node tmp/admin-smoke.mjs`. Retirer cette URL de `.env.local` après l’essai.
+L’interface privée est disponible sous `/gestion/connexion`. L’intégration principale utilise Supabase Auth, Postgres, les politiques RLS et les fonctions SQL versionnées dans `supabase/migrations/`. L’ancienne configuration `ADMIN_*` reste facultative pour l’adaptateur historique, mais elle ne remplace pas les variables Supabase.
 
 ## Configuration
 
-Créer `.env.local` à partir de `.env.example` et renseigner `ADMIN_API_BASE_URL` avec l’URL du backend accessible depuis le serveur Next.js. Redémarrer Next.js après modification. Cette variable ne doit jamais être préfixée par `NEXT_PUBLIC_`.
+Créer `.env.local` à partir de `.env.example` et renseigner :
 
-## Contrat actuellement attendu
+- `NEXT_PUBLIC_SUPABASE_URL` : URL du projet Supabase.
+- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` : clé publiable utilisée par les clients navigateur et serveur avec session utilisateur.
+- `SUPABASE_SECRET_KEY` : clé secrète utilisée uniquement par les Route Handlers serveur qui doivent exécuter des transactions publiques contrôlées. Ne jamais l’exposer au navigateur.
+- `DEMO_PAYMENT_OUTCOME` : résultat du paiement simulé (`success`, `refused`, `cancelled` ou `pending`).
+- `DATABASE_URL` et `BLOB_READ_WRITE_TOKEN` : stockage persistant facultatif du contenu éditorial et de ses médias.
 
-| Opération | Méthode | Chemin par défaut | Utilisateurs |
+Sans `DATABASE_URL`, le contenu éditorial utilise SQLite dans `data/` en local. Sur Vercel, une base persistante est obligatoire. Les mots de passe et sessions du personnel sont toujours gérés par Supabase.
+
+## Authentification et rôles
+
+La connexion appelle Supabase Auth, puis vérifie dans `profiles` que le compte est actif et possède le rôle `owner` ou `receptionist`. Le Proxy rafraîchit la session, mais chaque Route Handler sensible revérifie aussi l’identité et le rôle près de la donnée.
+
+- `owner` : accès à toutes les opérations de gestion, à l’équipe, aux véhicules et à l’éditeur de contenu.
+- `receptionist` : accès opérationnel limité par les politiques et fonctions Supabase; aucune modification propriétaire.
+
+## Routes de l’application
+
+| Opération | Méthode | Route | Accès |
 | --- | --- | --- | --- |
-| Connexion | POST | `/auth/login` | Propriétaire et réceptionniste |
-| Session courante | GET | `/auth/me` | Propriétaire et réceptionniste |
-| Déconnexion | POST | `/auth/logout` | Propriétaire et réceptionniste |
-| Réservations | GET | `/reservations` | Les deux rôles |
-| Changer statut/note | PATCH | `/reservations/:id` | Les deux rôles, règles vérifiées par le backend |
-| Véhicules | GET | `/vehicles` | Les deux rôles |
-| Changer tarif/état | PATCH | `/vehicles/:id` | Propriétaire seulement |
-| Clients | GET | `/clients` | Les deux rôles selon le périmètre autorisé par le backend |
-| Paiements | GET | `/payments` | Les deux rôles selon le périmètre autorisé par le backend |
-| Paiement manuel | POST | `/payments` | Les deux rôles, validation par le backend |
-| Équipe | GET | `/users` | Propriétaire seulement |
+| Connexion | POST | `/api/gestion/login` | Public, identifiants Supabase requis |
+| Session | GET | `/api/gestion/session` | Personnel authentifié |
+| Déconnexion | POST | `/api/gestion/logout` | Personnel authentifié |
+| Données de gestion | GET/PATCH/POST | `/api/gestion/data/[...segments]` | Selon rôle et ressource |
+| Catalogue public | GET | `/api/vehicles` | Public, véhicules actifs uniquement |
+| Disponibilité | GET | `/api/availability` | Public, dates validées |
+| Création de demande | POST | `/api/reservations` | Public, validation et recalcul serveur |
+| Paiement simulé | POST | `/api/payments/demo` | Jeton public de réservation requis |
+| Justificatif | GET | `/api/reservations/receipt` | Identifiant et jeton public requis |
+| Contenu éditorial | GET/PUT | `/api/gestion/content` | Propriétaire uniquement |
+| Historique éditorial | GET/POST | `/api/gestion/content/history` | Propriétaire uniquement |
+| Médias | POST/GET | `/api/gestion/media` | Écriture propriétaire, lecture publique ciblée |
 
-La connexion envoie `{ "email": "…", "password": "…" }`. Le backend doit répondre avec `accessToken`, `access_token` ou `token`. `GET /auth/me` doit renvoyer un utilisateur contenant au minimum `id`, `name` ou `fullName`, `email` et `role`. Les rôles reconnus provisoirement sont `owner`/`proprietaire`/`admin` et `receptionist`/`receptionniste`/`reception`. Le jeton reste dans un cookie `HttpOnly`, `SameSite=Lax` ; il n’est pas exposé au JavaScript du navigateur.
+## Sources de vérité
 
-Les listes peuvent être des tableaux directs ou des objets avec `items`, `results` ou `data`. **Les champs des éléments doivent encore être alignés sur la réponse réelle**. Les types attendus par les vues sont dans `lib/admin-types.ts` : `StaffReservation`, `StaffVehicle`, `StaffClient`, `StaffPayment`, `StaffAccount`. Un adaptateur dédié peut normaliser les noms de champs du backend sans changer les composants.
+Supabase est la source de vérité des véhicules opérationnels, tarifs journaliers, cautions, disponibilités, clients, réservations et paiements. Le contenu éditorial fournit les coordonnées de l’agence, les textes, lieux, options, réductions, avis et médias. Pour un véhicule portant le même `slug`, ses photos, descriptions et conditions éditoriales peuvent enrichir les données opérationnelles; son tarif et sa caution restent ceux de Supabase.
 
-## Règles à conserver côté backend
+Lors d’une demande, le serveur recharge ces deux sources, contrôle les dates et la disponibilité, puis recalcule le tarif, la réduction, les options, les frais et l’avance. Les montants envoyés par le navigateur ne sont jamais acceptés comme source de vérité.
 
-- Vérifier le rôle pour chaque endpoint : masquer un bouton dans le frontend ne protège pas les données.
-- Contrôler les conflits et la disponibilité avant toute confirmation ; une demande n’est pas une réservation confirmée.
-- Recalculer le tarif, l’avance, les paiements et le solde côté serveur.
-- Ne jamais accepter qu’un paiement en ligne soit marqué « validé » par une requête du navigateur. Seule la confirmation du prestataire côté serveur peut le faire.
-- Journaliser les changements sensibles et restreindre les données clients selon le rôle.
-- Protéger l’API et le site sous HTTPS en production ; limiter la durée des sessions et prévoir la révocation à la déconnexion.
+## Migrations
 
-## Informations nécessaires pour terminer l’intégration
+Les migrations existantes ont déjà été appliquées au projet Supabase d’origine. Ne pas les modifier, les réordonner ni les écraser. Toute évolution du schéma doit être ajoutée dans une nouvelle migration horodatée. Les types générés se trouvent dans `types/database.types.ts`.
 
-Fournir l’URL du backend, sa documentation Swagger/OpenAPI ou son code, un exemple de réponse pour chaque endpoint ci-dessus, les valeurs exactes des rôles et statuts, et la méthode de session (JWT Bearer, cookie, autre). Il faut aussi préciser les endpoints de création/modification des clients, de gestion des comptes et du planning si ces fonctions sont disponibles.
+## Limites avant production
+
+`/api/payments/demo` simule un prestataire et ne collecte aucune donnée bancaire. Avant publication commerciale, il faut intégrer un prestataire compatible avec le Maroc, valider ses notifications signées côté serveur, tester les remboursements et ajouter les documents et contrats prévus. Les pages légales et durées de conservation doivent également être validées par l’agence.

@@ -1,8 +1,8 @@
 export type Locale = 'fr' | 'en' | 'ar'
 export type Localized = Record<Locale, string>
 export type Vehicle = {
-  slug: string; brand: string; model: string; category: 'Citadine' | 'Berline' | 'SUV' | 'Premium' | 'Utilitaire'
-  transmission: 'Manuelle' | 'Automatique'; fuel: 'Essence' | 'Diesel' | 'Hybride'
+  slug: string; brand: string; model: string; category: string
+  transmission: 'Manuelle' | 'Automatique'; fuel: 'Essence' | 'Diesel' | 'Hybride' | 'Électrique'
   seats: number; doors: number; luggage: number; airConditioning: boolean
   price: number; deposit: number; includedKm: number; extraKm: number
   image: string; gallery: string[]; description: Localized; conditions: Localized
@@ -32,10 +32,14 @@ export const rentalOptions = [
 ]
 
 const desc = (fr: string, en: string, ar: string): Localized => ({ fr, en, ar })
-const standard = desc('Kilométrage, assurance et caution indicatifs. Conditions finales à confirmer par l’agence.', 'Mileage, insurance and deposit are indicative. Final terms must be confirmed by the agency.', 'عدد الكيلومترات والتأمين والوديعة إرشادية. تؤكد الوكالة الشروط النهائية.')
+const standard = desc(
+  'Kilométrage, assurance et caution indicatifs. Conditions finales à confirmer par l’agence.',
+  'Mileage, insurance and deposit are indicative. Final terms must be confirmed by the agency.',
+  'عدد الكيلومترات والتأمين والوديعة إرشادية. تؤكد الوكالة الشروط النهائية.',
+)
 const image = (name: string) => `/fleet/${name}`
 
-// Démonstration : ces modèles et tarifs ne constituent pas une flotte ni une disponibilité réelle.
+// Contenu éditorial initial et repli local. Le catalogue opérationnel vient de Supabase.
 export const vehicles: Vehicle[] = [
   { slug:'hyundai-accent', brand:'Hyundai', model:'Accent', category:'Berline', transmission:'Automatique', fuel:'Essence', seats:5, doors:4, luggage:2, airConditioning:true, price:390, deposit:3000, includedKm:200, extraKm:2, image:image('hyundai-accent.jpeg'), gallery:[image('hyundai-accent.jpeg')], description:desc('Une berline compacte et confortable pour Casablanca et les trajets professionnels.','A comfortable compact saloon for Casablanca and business travel.','سيارة سيدان مريحة للتنقل في الدار البيضاء ورحلات العمل.'), conditions:standard },
   { slug:'dacia-duster', brand:'Dacia', model:'Duster', category:'SUV', transmission:'Manuelle', fuel:'Diesel', seats:5, doors:5, luggage:3, airConditioning:true, price:520, deposit:4000, includedKm:200, extraKm:2.5, image:image('duster-white.png'), gallery:[image('duster-white.png')], description:desc('Un SUV polyvalent, idéal pour les escapades et les longs trajets.','A versatile SUV for getaways and longer trips.','سيارة رياضية متعددة الاستخدامات للرحلات الطويلة.'), conditions:standard },
@@ -52,7 +56,6 @@ export const vehicleSlugAliases: Record<string, string> = {
   'peugeot-2008': 'peugeot-208',
 }
 
-export const categories = ['Citadine','Berline','SUV','Premium','Utilitaire'] as const
 export const reviews: { name:string; quote:Localized }[] = [] // Renseigner uniquement des avis vérifiés.
 export const vehicleAlt = (vehicle: Vehicle, locale: Locale) => `${vehicle.brand} ${vehicle.model}, ${locale === 'fr' ? 'voiture blanche vue de profil' : locale === 'en' ? 'white car, side view' : 'سيارة بيضاء من الجانب'}`
 

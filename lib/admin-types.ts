@@ -28,6 +28,28 @@ export type StaffReservation = {
   notes: string
 }
 
+export type VehicleFuel =
+  | 'gasoline'
+  | 'diesel'
+  | 'hybrid'
+  | 'electric'
+
+export type VehicleTransmission =
+  | 'manual'
+  | 'automatic'
+
+export type VehicleOperationalStatus =
+  | 'active'
+  | 'maintenance'
+  | 'inactive'
+
+export type VehicleDisplayStatus =
+  | 'available'
+  | 'reserved'
+  | 'rented'
+  | 'maintenance'
+  | 'inactive'
+
 export type StaffVehicle = {
   id: string
   brand: string
@@ -35,9 +57,35 @@ export type StaffVehicle = {
   registration: string
   category: string
   dailyPriceDh: number
-  status: 'available' | 'reserved' | 'rented' | 'maintenance'
+  securityDepositDh: number
+  includedKm: number
+  extraKmPriceDh: number
+  transmission: VehicleTransmission
+  fuel: VehicleFuel
+  seats: number
+  doors: number
+  luggage: number
+  airConditioning: boolean
+  productionYear: number | null
+  color: string
+  imageUrl: string
+  descriptionFr: string
+  descriptionEn: string
+  conditionsFr: string
+  conditionsEn: string
+  operationalStatus: VehicleOperationalStatus
+  status: VehicleDisplayStatus
+  isDemo: boolean
 }
+export type VehicleFormInput = Omit<
+  StaffVehicle,
+  'id' | 'status' | 'isDemo'
+>
 
+export type VehicleUpdateInput =
+  Partial<VehicleFormInput> & {
+    status?: VehicleDisplayStatus
+  }
 export type StaffClient = {
   id: string
   name: string
@@ -45,7 +93,6 @@ export type StaffClient = {
   email?: string
   reservationCount: number
 }
-
 export type StaffPayment = {
   id: string
   reservationReference: string
@@ -73,11 +120,15 @@ export const paymentStatusLabel: Record<PaymentStatus, string> = {
 }
 
 export const vehicleStatusLabel: Record<StaffVehicle['status'], string> = {
-  available: 'Disponible', reserved: 'Réservé', rented: 'Loué', maintenance: 'Maintenance',
+  available: 'Disponible',
+  reserved: 'Réservé',
+  rented: 'Loué',
+  maintenance: 'Maintenance',
+  inactive: 'Inactif',
 }
 
 export const moneyDh = (amount: number) => Number.isFinite(amount) ? `${new Intl.NumberFormat('fr-MA').format(amount)} DH` : '—'
 export const dateTime = (value: string) => {
   const date = new Date(value)
-  return value && Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat('fr-MA', { dateStyle:'medium', timeStyle:'short' }).format(date) : '—'
+  return value && Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat('fr-MA', { dateStyle: 'medium', timeStyle: 'short' }).format(date) : '—'
 }

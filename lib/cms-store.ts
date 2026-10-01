@@ -1,5 +1,4 @@
 import 'server-only'
-import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
@@ -7,7 +6,6 @@ import { neon } from '@neondatabase/serverless'
 import { defaultSiteContent, type SiteContent } from './site-content'
 
 type Row = Record<string, unknown>
-type Owner = { email: string; name: string }
 let localDb: DatabaseSync | undefined
 let initialized: Promise<void> | undefined
 
@@ -36,8 +34,6 @@ async function query(statement: string, parameters: (string | number | null)[] =
 async function schema() {
   if (!initialized) initialized = (async () => {
     await query('CREATE TABLE IF NOT EXISTS cms_content (id INTEGER PRIMARY KEY, data TEXT NOT NULL, revision INTEGER NOT NULL, updated_at TEXT NOT NULL)')
-    await query('CREATE TABLE IF NOT EXISTS cms_owner (email TEXT PRIMARY KEY, name TEXT NOT NULL, password_hash TEXT NOT NULL, salt TEXT NOT NULL)')
-    await query('CREATE TABLE IF NOT EXISTS cms_sessions (token_hash TEXT PRIMARY KEY, email TEXT NOT NULL, expires_at BIGINT NOT NULL)')
     await query('CREATE TABLE IF NOT EXISTS cms_history (revision INTEGER PRIMARY KEY, data TEXT NOT NULL, actor TEXT NOT NULL, changed_at TEXT NOT NULL)')
   })().catch(error => { initialized = undefined; throw error })
   await initialized
@@ -85,54 +81,4 @@ export async function restoreContent(revision: number, actor: string) {
   if (!rows.length) throw new CmsStoreError('Version introuvable.', 404)
   const current = await contentRecord()
   return saveContent(JSON.parse(String(rows[0].data)) as SiteContent, current.revision, actor)
-}
-
-const hashPassword = (password: string, salt: string) => scryptSync(password, salt, 64).toString('hex')
-const hashToken = (token: string) => createHash('sha256').update(token).digest('hex')
-
-async function bootstrapOwner() {
-  await schema()
-  const count = await query('SELECT email FROM cms_owner LIMIT 1')
-  if (count.length) return
-  const email = process.env.CMS_OWNER_EMAIL?.trim().toLowerCase()
-  const password = process.env.CMS_OWNER_PASSWORD
-  if (!email || !password || password.length < 12) throw new CmsStoreError('Configurez CMS_OWNER_EMAIL et CMS_OWNER_PASSWORD (12 caractères minimum).')
-  const salt = randomBytes(16).toString('hex')
-  await query('INSERT INTO cms_owner (email, name, password_hash, salt) VALUES ($1, $2, $3, $4) ON CONFLICT (email) DO NOTHING', [email, 'Propriétaire', hashPassword(password, salt), salt])
-}
-
-export async function ownerLogin(email: string, password: string): Promise<{ owner: Owner; token: string } | null> {
-  await bootstrapOwner()
-  const rows = await query('SELECT email, name, password_hash, salt FROM cms_owner WHERE email = $1', [email.trim().toLowerCase()])
-  if (!rows.length) return null
-  const row = rows[0]
-  const actual = Buffer.from(hashPassword(password, String(row.salt)), 'hex')
-  const expected = Buffer.from(String(row.password_hash), 'hex')
-  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return null
-  const token = `cms.${randomBytes(32).toString('hex')}`
-  await query('INSERT INTO cms_sessions (token_hash, email, expires_at) VALUES ($1, $2, $3)', [hashToken(token), String(row.email), Date.now() + 8 * 60 * 60 * 1000])
-  return { owner: { email: String(row.email), name: String(row.name) }, token }
-}
-
-export async function ownerFromToken(token: string): Promise<Owner | null> {
-  if (!token.startsWith('cms.')) return null
-  await schema()
-  const rows = await query('SELECT o.email, o.name FROM cms_sessions s JOIN cms_owner o ON o.email = s.email WHERE s.token_hash = $1 AND s.expires_at > $2', [hashToken(token), Date.now()])
-  return rows.length ? { email: String(rows[0].email), name: String(rows[0].name) } : null
-}
-
-export async function endOwnerSession(token: string) {
-  if (token.startsWith('cms.')) await query('DELETE FROM cms_sessions WHERE token_hash = $1', [hashToken(token)])
-}
-
-export async function changeOwnerPassword(email: string, current: string, replacement: string) {
-  if (replacement.length < 12) throw new CmsStoreError('Le nouveau mot de passe doit contenir au moins 12 caractères.', 400)
-  const rows = await query('SELECT password_hash, salt FROM cms_owner WHERE email = $1', [email])
-  if (!rows.length) throw new CmsStoreError('Compte propriétaire introuvable.', 404)
-  const actual = Buffer.from(hashPassword(current, String(rows[0].salt)), 'hex')
-  const expected = Buffer.from(String(rows[0].password_hash), 'hex')
-  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) throw new CmsStoreError('Mot de passe actuel incorrect.', 400)
-  const salt = randomBytes(16).toString('hex')
-  await query('UPDATE cms_owner SET password_hash = $1, salt = $2 WHERE email = $3', [hashPassword(replacement, salt), salt, email])
-  await query('DELETE FROM cms_sessions WHERE email = $1', [email])
 }

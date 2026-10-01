@@ -1,18 +1,28 @@
-import { NextResponse } from 'next/server'
 import { cmsOwner } from '@/lib/cms-auth'
-import { staffCookie, validOrigin } from '@/lib/admin-backend'
-import { changeOwnerPassword } from '@/lib/cms-store'
+import { BackendError, validOrigin } from '@/lib/admin-backend'
+import { createClient } from '@/lib/supabase/server'
 import { cmsError } from '../route'
 
 export async function POST(request: Request) {
   if (!validOrigin(request)) return Response.json({ message:'Origine non autorisée.' }, { status:403 })
   try {
     const owner = await cmsOwner()
-    if (!owner.local) return Response.json({ message:'Ce compte est géré par le backend externe.' }, { status:400 })
     const body = await request.json()
-    await changeOwnerPassword(owner.email, String(body.current ?? ''), String(body.replacement ?? ''))
-    const response = NextResponse.json({ ok:true })
-    response.cookies.delete(staffCookie)
-    return response
+    const current = String(body.current ?? '')
+    const replacement = String(body.replacement ?? '')
+    if (replacement.length < 12) throw new BackendError('Le nouveau mot de passe doit contenir au moins 12 caractères.', 400)
+
+    const supabase = await createClient()
+    const { error: signInError } = await supabase.auth.signInWithPassword({
+      email: owner.email,
+      password: current,
+    })
+    if (signInError) throw new BackendError('Mot de passe actuel incorrect.', 400)
+
+    const { error: updateError } = await supabase.auth.updateUser({ password: replacement })
+    if (updateError) throw new BackendError('Le mot de passe n’a pas pu être modifié.', 400)
+
+    await supabase.auth.signOut()
+    return Response.json({ ok:true })
   } catch (error) { return cmsError(error) }
 }
