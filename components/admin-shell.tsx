@@ -6,6 +6,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { CalendarDays, CalendarRange, CarFront, CreditCard, LayoutDashboard, LogOut, Menu, Settings2, Users, UserRound, X } from 'lucide-react'
 import { adminClient, AdminRequestError } from '@/lib/admin-client'
 import type { StaffUser } from '@/lib/admin-types'
+import { useContentReveal } from '@/lib/use-content-reveal'
 
 type AdminContextValue = { user: StaffUser | null; loading: boolean; error: string; refresh: () => Promise<void> }
 const AdminContext = createContext<AdminContextValue | null>(null)
@@ -30,6 +31,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const [loading,setLoading] = useState(true)
   const [error,setError] = useState('')
   const [menuOpen,setMenuOpen] = useState(false)
+  const pageTarget = useContentReveal()
+  useEffect(() => { if (!loading && user) pageTarget.reveal() }, [pathname,loading,user,pageTarget.reveal])
   async function refresh() {
     setLoading(true)
     try { const session = await adminClient.session(); setUser(session.user); setError('') }
@@ -63,7 +66,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
       {menuOpen && <button className="admin-sidebar-backdrop" type="button" onClick={()=>setMenuOpen(false)} aria-label="Fermer le menu"/>}
       <div className="admin-content">
         <header className="admin-topbar"><button className="admin-menu-button" type="button" onClick={()=>setMenuOpen(!menuOpen)} aria-label={menuOpen?'Fermer le menu':'Ouvrir le menu'} aria-expanded={menuOpen}>{menuOpen?<X/>:<Menu/>}</button><span className="admin-topbar-title">BTM DRIVE <em>/ Gestion</em></span><div className="admin-profile"><span>{user.name}<small>{user.role==='owner'?'Propriétaire':'Réceptionniste'}</small></span><b>{user.name.charAt(0).toUpperCase()}</b></div></header>
-        <div className="admin-page">{children}</div>
+        <div className="admin-page" ref={pageTarget.ref} tabIndex={-1} role="region" aria-label="Page de gestion">{children}</div>
       </div>
     </div>}
   </AdminContext.Provider>
