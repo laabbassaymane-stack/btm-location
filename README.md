@@ -72,7 +72,19 @@ Avant une mise en production commerciale, remplacer `/api/payments/demo` par un 
 
 Le dépôt n’inclut pas encore la gestion des documents CIN/permis, le contrat généré ni un paiement réel. La création de comptes et les opérations Supabase d’administration doivent rester réservées au propriétaire.
 
-## Avant publication
+## Signatures et contrats
+
+Le propriétaire dispose de `/gestion/signature` : dessin au doigt/stylet/souris, import PNG, annulation de trait, remplacement, suspension, nom et fonction du signataire, autorisation explicite et historique des versions. Les signatures sont stockées dans des tables privées séparées du contenu public. Les réceptionnistes ne peuvent pas accéder aux réglages ni aux archives.
+
+Pour activer les contrats, saisir les conditions complètes de location, confirmer leur validation et activer l’apposition pour les contrats. Dans une réservation confirmée, « Afficher le lien de signature » permet au propriétaire de copier le lien personnel à transmettre au locataire. Le lien est également disponible dans le résultat de réservation et le reçu. Le client lit le contrat, dessine sa signature, confirme son nom et son consentement, puis télécharge le PDF comportant les deux signatures.
+
+Chaque contrat conserve les coordonnées, véhicule, dates, tarif, caution, kilométrage, conditions et signature de l’agence utilisés lors de son émission. Les brouillons expirent après sept jours ; une réservation modifiée doit être relue et signée sur un nouveau brouillon. Un seul contrat signé est accepté par réservation. Les exemplaires signés sont immuables dans l’application et archivés dans la gestion ; une correction après signature nécessite un futur parcours d’avenant, jamais l’écrasement du document. La suspension de la signature des contrats bloque les validations en cours mais laisse les PDF signés accessibles.
+
+Il s’agit de **signatures graphiques avec consentement, date serveur et empreinte SHA-256 du contenu**, sans certificat de signature PDF, sans authentification OTP et sans preuve indépendante d’identité ou d’horodatage. Le lien personnel donne accès au contrat : l’agence doit vérifier l’identité et le communiquer uniquement au locataire. Ne pas présenter ce parcours comme une signature certifiée. Le contrôle CIN/permis et l’état des lieux restent à effectuer par l’agence ; ils ne sont pas automatisés par ce module.
+
+Les tables `agency_signature_versions`, `receipt_signature_snapshots` et `rental_contracts` sont créées dans le stockage CMS (SQLite local ou PostgreSQL via `DATABASE_URL`). Les signatures ne sont jamais envoyées dans le contenu public du site ni stockées dans Vercel Blob public. Configurer PostgreSQL persistant, l’accès privé, les sauvegardes et une politique de conservation avant un déploiement. Le PDF reçu reste un justificatif distinct du contrat.
+
+## Checklist de publication
 
 - Valider la flotte, les tarifs, les photos, le kilométrage, l’assurance, les cautions et les frais avec l’agence.
 - Compléter les horaires, l’adresse postale et les pages légales/conditions/confidentialité.

@@ -6,6 +6,8 @@ import { agency } from '@/lib/site-data'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { receiptTextRuns } from '@/lib/receipt-text'
 import { pdfFontBytes } from '@/lib/pdf-font'
+import { receiptSignature } from '@/lib/signature-store'
+import { signatureDigest } from '@/lib/agency-signature'
 
 export const runtime = 'nodejs'
 
@@ -158,15 +160,28 @@ export async function GET(request: Request) {
     page.drawLine({ start: { x, y: y - 36 }, end: { x: x + width, y: y - 36 }, thickness: 0.7, color: line })
   })
 
-  page.drawLine({ start: { x: left, y: 230 }, end: { x: right, y: 230 }, thickness: 1, color: line })
+  const signature = await receiptSignature(signatureDigest(JSON.stringify({booking,payments})))
+  if (signature) {
+    const image = await document.embedPng(Buffer.from(signature.image.split(',')[1], 'base64'))
+    const fit = image.scaleToFit(170, 55)
+    page.drawText('Pour l’agence', { x:left, y:255, size:9, font:regular, color:muted })
+    page.drawImage(image, { x:left, y:190, width:fit.width, height:fit.height })
+    let cursor=left
+    const runs=receiptTextRuns(`${signature.name} · ${signature.role}`, [bold,extended,arabic])
+    const naturalWidth=runs.reduce((sum,run)=>sum+run.font.widthOfTextAtSize(run.text,8),0)
+    const size=naturalWidth>495?8*495/naturalWidth:8
+    for(const run of runs){page.drawText(run.text,{x:cursor,y:175,size,font:run.font,color:muted});cursor+=run.font.widthOfTextAtSize(run.text,size)}
+    page.drawText(`Signature graphique · version ${signature.revision}`, { x:left, y:159, size:8, font:regular, color:muted })
+  }
+  page.drawLine({ start: { x: left, y: 145 }, end: { x: right, y: 145 }, thickness: 1, color: line })
   page.drawText(`${agency.name} - Casablanca - ${agency.phoneDisplay}`, {
-    x: left, y: 204, size: 9, font: regular, color: muted,
+    x: left, y: 124, size: 9, font: regular, color: muted,
   })
   page.drawText(`Généré le ${dateTime(new Date().toISOString())}`, {
-    x: 375, y: 204, size: 9, font: regular, color: muted,
+    x: left, y: 107, size: 9, font: regular, color: muted,
   })
   page.drawText('Ce justificatif ne constitue pas un contrat de location.', {
-    x: left, y: 170, size: 9, font: regular, color: muted,
+    x: left, y: 83, size: 9, font: regular, color: muted,
   })
 
   const bytes = await document.save()

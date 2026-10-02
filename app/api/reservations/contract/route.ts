@@ -1,0 +1,28 @@
+import { getContract, signContract } from '@/lib/contract-store'
+import { signatureDigest } from '@/lib/agency-signature'
+import { contractPdf } from '@/lib/contract-pdf'
+import { validOrigin, BackendError } from '@/lib/admin-backend'
+import { cmsError } from '@/app/api/gestion/content/route'
+
+export const runtime='nodejs'
+export async function GET(request:Request){
+  try{
+    const url=new URL(request.url),reservation=url.searchParams.get('reservation')??'',token=url.searchParams.get('token')??''
+    const contract=await getContract(reservation,token,url.searchParams.get('pdf')!=='1')
+    if(url.searchParams.get('pdf')==='1'){
+      if(!contract.clientSignature&&url.searchParams.get('draft')!=='1')throw new BackendError('Signez le contrat avant de télécharger le PDF final.',409)
+      const bytes=await contractPdf(contract)
+      return new Response(new Uint8Array(bytes),{headers:{'Content-Type':'application/pdf','Content-Disposition':`attachment; filename="BTM-${contract.clientSignature?'contrat':'projet'}-${contract.reference}.pdf"`,'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'}})
+    }
+    return Response.json({contract,hash:signatureDigest(JSON.stringify(contract))},{headers:{'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'}})
+  }catch(error){return cmsError(error)}
+}
+export async function POST(request:Request){
+  if(!validOrigin(request))return Response.json({message:'Origine non autorisée.'},{status:403})
+  try{
+    const raw=await request.text();if(raw.length>400_000)return Response.json({message:'Signature trop volumineuse.'},{status:413})
+    const body=JSON.parse(raw),url=new URL(request.url)
+    const contract=await signContract(url.searchParams.get('reservation')??'',url.searchParams.get('token')??'',body)
+    return Response.json({contract},{headers:{'Cache-Control':'private, no-store'}})
+  }catch(error){return cmsError(error)}
+}

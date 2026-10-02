@@ -21,7 +21,7 @@ async function sqlite() {
   return localDb
 }
 
-async function query(statement: string, parameters: (string | number | null)[] = []): Promise<Row[]> {
+export async function query(statement: string, parameters: (string | number | null)[] = []): Promise<Row[]> {
   if (process.env.DATABASE_URL) {
     const sql = neon(process.env.DATABASE_URL)
     return await sql.query(statement, parameters) as Row[]

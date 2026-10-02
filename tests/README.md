@@ -1,5 +1,13 @@
 # Backend contract tests
 
+Run signature storage, immutability, concurrency, consent, changed-booking checks and PDF generation with:
+
+```powershell
+npm run test:signatures
+```
+
+This suite mocks Supabase reads and uses a new isolated SQLite directory under `tmp/`. No remote users, signatures or reservations are changed. It generates a fictitious PDF under `tmp/pdfs/` for visual checks. The fast `.test.ts` suite also rejects blank/invalid signature PNGs, missing authorization and unapproved contract conditions.
+
 Run the fast application contracts with:
 
 ```powershell

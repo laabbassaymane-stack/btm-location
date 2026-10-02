@@ -1,0 +1,43 @@
+import { build } from 'esbuild'
+import { createRequire } from 'node:module'
+import { resolve } from 'node:path'
+import { mkdtempSync, mkdirSync } from 'node:fs'
+import assert from 'node:assert/strict'
+const require=createRequire(import.meta.url)
+mkdirSync(resolve('tmp'),{recursive:true})
+process.env.CMS_DATA_DIR=mkdtempSync(resolve('tmp/signature-qa-'))
+delete process.env.DATABASE_URL
+delete process.env.VERCEL
+const book={id:'11111111-1111-4111-8111-111111111111',booking_reference:'BTM-SIGNATURE-QA',status:'confirmed',pickup_at:'2026-11-01T10:00:00Z',return_at:'2026-11-05T10:00:00Z',pickup_location:'Agence Casablanca',return_location:'Agence Casablanca',daily_rate_locked:300,total_amount:1200,updated_at:'2026-10-02T10:00:00Z',customer:{full_name:'عمر Omar Łukasz',phone:'0600000000',email:'test@example.test'},vehicle:{brand:'Dacia',model:'Logan',registration_number:'TEST-001',security_deposit:2000,included_km:200,extra_km_rate:1}}
+globalThis.signatureQaBooking=book
+await build({stdin:{contents:`export * from './lib/contract-store';export * from './lib/signature-store';export * from './lib/agency-signature';export * from './lib/contract-pdf';`,resolveDir:process.cwd()},bundle:true,platform:'node',format:'cjs',packages:'external',outfile:'tmp/signature-qa.cjs',plugins:[{name:'qa',setup(b){b.onResolve({filter:/^server-only$/},()=>({path:'empty',namespace:'qa'}));b.onResolve({filter:/supabase\/admin$/},()=>({path:'supabase',namespace:'qa'}));b.onResolve({filter:/admin-backend$/},()=>({path:'errors',namespace:'qa'}));b.onLoad({filter:/.*/,namespace:'qa'},args=>({contents:args.path==='empty'?'':args.path==='errors'?`export class BackendError extends Error{constructor(message,status=500){super(message);this.status=status}}`:`export function createAdminClient(){return {from(){let authorized=true;return {select(){return this},eq(key,value){if(key==='public_token'&&value!=='signature-test-token')authorized=false;return this},async maybeSingle(){return {data:authorized?structuredClone(globalThis.signatureQaBooking):null,error:null}}}}}}`}))}}]})
+const api=require(resolve('tmp/signature-qa.cjs'))
+const UPNG=require('@pdf-lib/upng').default
+const pixels=new Uint8Array(400*120*4)
+for(let x=20;x<380;x++){const y=Math.floor(60+25*Math.sin(x/17));for(let t=0;t<3;t++){let i=((y+t)*400+x)*4;pixels[i]=20;pixels[i+1]=30;pixels[i+2]=45;pixels[i+3]=255}}
+const image='data:image/png;base64,'+Buffer.from(UPNG.encode([pixels.buffer],400,120,0)).toString('base64')
+const terms='Le véhicule est remis après contrôle des documents et un état des lieux contradictoire. La caution, les limites de kilométrage, les modalités de restitution et les garanties figurent dans ce contrat. Toute anomalie doit être signalée à l’agence avant la signature.\n'+Array(25).fill('Conditions de test : carburant, assurance, retards, accidents et restitution à vérifier avec le locataire.').join('\n')
+const input=await api.validateSignature({name:'Gérant Test',role:'Gérant',image,reason:'Test',revision:0,enabled:true,authorized:true,contractEnabled:true,contractTerms:terms,termsApproved:true})
+await api.saveSignature(input,'test-owner')
+await assert.rejects(api.saveSignature(input,'other-owner'),/modifiée/)
+const receipt=await api.receiptSignature('test-document')
+await api.saveSignature({...input,name:'Nouveau Gérant',revision:1},'test-owner')
+assert.equal((await api.receiptSignature('test-document')).name,receipt.name)
+await assert.rejects(api.getContract(book.id,'wrong-token-value',true),/introuvable/)
+book.status='pending';await assert.rejects(api.getContract(book.id,'signature-test-token',true),/confirmation/);book.status='confirmed'
+const draft=await api.getContract(book.id,'signature-test-token',true)
+const body={id:draft.id,hash:api.signatureDigest(JSON.stringify(draft)),name:book.customer.full_name,image,consent:true}
+await assert.rejects(api.signContract(book.id,'signature-test-token',{...body,consent:false}),/consentement/)
+await assert.rejects(api.signContract(book.id,'signature-test-token',{...body,name:'Autre personne'}),/nom complet/)
+book.total_amount=1300;await assert.rejects(api.signContract(book.id,'signature-test-token',body));book.total_amount=1200
+const results=await Promise.allSettled([api.signContract(book.id,'signature-test-token',body),api.signContract(book.id,'signature-test-token',body)])
+assert.equal(results.filter(r=>r.status==='fulfilled').length,1)
+const signed=await api.getContract(book.id,'signature-test-token')
+await assert.rejects(api.signContract(book.id,'signature-test-token',body),/déjà signé/)
+assert.equal((await api.contractArchive()).length,1)
+await api.saveSignature({...input,revision:2,contractEnabled:false},'test-owner')
+assert.deepEqual(await api.getContract(book.id,'signature-test-token'),signed)
+const fs=require('node:fs');fs.mkdirSync('tmp/pdfs',{recursive:true});fs.writeFileSync('tmp/pdfs/contract-signature-qa.pdf',await api.contractPdf(signed))
+await assert.rejects(api.contractPdf({...signed,total:signed.total+1}),/integrity/)
+fs.writeFileSync('tmp/signature-qa-fixture.json',JSON.stringify({contract:signed,hash:api.signatureDigest(JSON.stringify(signed)),signature:await api.signatureRecord(),history:await api.signatureHistory()}))
+console.log('PASS: private versions, conflicts, frozen snapshots, invalid tokens, confirmation, consent, name, changed booking, concurrent signature, immutable signed archive; PDF generated.')

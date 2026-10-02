@@ -109,6 +109,7 @@ export default async function ReceiptPage({
         >
           Télécharger le PDF
         </a>
+        <a className="btn btn-dark" href={`/reservation/contrat?reservation=${encodeURIComponent(reservationId)}&token=${encodeURIComponent(token)}`}>Consulter et signer le contrat de location</a>
       </article>
     </main>
   )

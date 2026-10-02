@@ -1,0 +1,54 @@
+import 'server-only'
+import { randomUUID } from 'node:crypto'
+import { createAdminClient } from './supabase/admin'
+import { query, contentRecord } from './cms-store'
+import { signatureRecord } from './signature-store'
+import { BackendError } from './admin-backend'
+import { signatureDigest, validateSignature } from './agency-signature'
+import { contractConsent, type Contract } from './contract-types'
+
+async function schema(){await query('CREATE TABLE IF NOT EXISTS rental_contracts (id TEXT PRIMARY KEY, reservation_id TEXT NOT NULL, data TEXT NOT NULL, signed_at TEXT)');await query('CREATE UNIQUE INDEX IF NOT EXISTS rental_contracts_one_signed ON rental_contracts(reservation_id) WHERE signed_at IS NOT NULL')}
+async function bookingFor(reservation:string,token:string){
+  if(!/^[0-9a-f-]{36}$/i.test(reservation)||token.length<16||token.length>200)throw new BackendError('Contrat introuvable.',404)
+  const {data,error}=await createAdminClient().from('reservations').select('id,booking_reference,status,pickup_at,return_at,pickup_location,return_location,daily_rate_locked,total_amount,updated_at,customer:customers!reservations_customer_id_fkey(full_name,phone,email),vehicle:vehicles!reservations_vehicle_id_fkey(brand,model,registration_number,security_deposit,included_km,extra_km_rate)').eq('id',reservation).eq('public_token',token).maybeSingle()
+  if(error||!data)throw new BackendError('Contrat introuvable.',404)
+  return data
+}
+export async function getContract(reservation:string,token:string,create=false){
+  const booking=await bookingFor(reservation,token)
+  await schema()
+  const rows=await query('SELECT data FROM rental_contracts WHERE reservation_id=$1 ORDER BY id',[reservation])
+  const existing=rows.map(row=>JSON.parse(String(row.data)) as Contract)
+  const signed=existing.find(item=>item.clientSignature)
+  if(signed)return signed
+  if(!['confirmed','active','completed'].includes(booking.status))throw new BackendError('Le contrat sera disponible après confirmation de la réservation par l’agence.',409)
+  const hash=signatureDigest(JSON.stringify(booking))
+  const draft=existing.find(item=>item.bookingHash===hash&&new Date(item.expiresAt).getTime()>Date.now())
+  if(draft)return draft
+  if(!create)throw new BackendError('Ouvrez le contrat pour préparer votre signature.',409)
+  const setting=await signatureRecord()
+  if(!setting?.contractEnabled||!setting.image||!setting.contractTerms)throw new BackendError('L’agence doit activer la signature des contrats et valider ses conditions.',409)
+  const {content}=await contentRecord()
+  const c=booking.customer,v=booking.vehicle
+  if(!c||!v)throw new BackendError('Dossier de location incomplet.',409)
+  const contract:Contract={id:randomUUID(),reservationId:reservation,reference:booking.booking_reference,createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+7*86400000).toISOString(),bookingHash:hash,agency:{name:content.agency.name,address:content.agency.address,phone:content.agency.phoneDisplay,email:content.agency.email},customer:{name:c.full_name,phone:c.phone,email:c.email??''},vehicle:{name:`${v.brand} ${v.model}`,registration:v.registration_number,deposit:v.security_deposit,includedKm:v.included_km,extraKm:v.extra_km_rate},pickupAt:booking.pickup_at,returnAt:booking.return_at,pickupLocation:booking.pickup_location,returnLocation:booking.return_location,dailyRate:booking.daily_rate_locked,total:booking.total_amount,terms:setting.contractTerms,agencySignature:{name:setting.name,role:setting.role,image:setting.image,revision:setting.revision},clientSignature:null}
+  await query('INSERT INTO rental_contracts (id,reservation_id,data) VALUES ($1,$2,$3)',[contract.id,reservation,JSON.stringify(contract)])
+  return contract
+}
+export async function signContract(reservation:string,token:string,body:Record<string,unknown>){
+  const current=await getContract(reservation,token)
+  if(current.clientSignature)throw new BackendError('Ce contrat est déjà signé. Téléchargez votre exemplaire.',409)
+  if(!(await signatureRecord())?.contractEnabled)throw new BackendError('L’agence a suspendu la signature des contrats. Contactez-la.',409)
+  if(body.id!==current.id||body.hash!==signatureDigest(JSON.stringify(current))||body.consent!==true)throw new BackendError('Le contrat a changé ou le consentement est manquant. Rechargez-le.',409)
+  // Re-check the live dossier immediately before accepting a signature.
+  const booking=await bookingFor(reservation,token)
+  if(!['confirmed','active','completed'].includes(booking.status)||signatureDigest(JSON.stringify(booking))!==current.bookingHash)throw new BackendError('La réservation a changé. Rechargez le contrat.',409)
+  const input=await validateSignature({name:body.name,role:'Locataire',reason:'Signature du contrat',image:body.image,revision:0,enabled:true,authorized:true,contractEnabled:false,contractTerms:''})
+  if(input.name.normalize('NFKC').toLocaleLowerCase()!==current.customer.name.trim().normalize('NFKC').toLocaleLowerCase())throw new BackendError('Utilisez le nom complet indiqué sur la réservation.',400)
+  const signed:Contract={...current,clientSignature:{name:input.name,image:input.image,signedAt:new Date().toISOString(),consent:contractConsent,documentHash:signatureDigest(JSON.stringify(current))}}
+  const rows=await query('UPDATE rental_contracts SET data=$1,signed_at=$2 WHERE id=$3 AND signed_at IS NULL AND NOT EXISTS (SELECT 1 FROM rental_contracts WHERE reservation_id=$4 AND signed_at IS NOT NULL) RETURNING id',[JSON.stringify(signed),signed.clientSignature!.signedAt,current.id,reservation])
+  if(!rows.length)throw new BackendError('Un exemplaire a déjà été signé. Rechargez la page.',409)
+  return signed
+}
+export async function contractArchive(){await schema();return(await query('SELECT data FROM rental_contracts WHERE signed_at IS NOT NULL ORDER BY signed_at DESC')).map(row=>{const c=JSON.parse(String(row.data)) as Contract;return{id:c.id,reservationId:c.reservationId,reference:c.reference,client:c.customer.name,signedAt:c.clientSignature!.signedAt,hash:c.clientSignature!.documentHash}})}
+export async function archivedContract(id:string){await schema();const rows=await query('SELECT data FROM rental_contracts WHERE id=$1 AND signed_at IS NOT NULL',[id]);if(!rows.length)throw new BackendError('Contrat introuvable.',404);return JSON.parse(String(rows[0].data)) as Contract}

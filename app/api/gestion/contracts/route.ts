@@ -1,0 +1,7 @@
+import { cmsOwner } from '@/lib/cms-auth'
+import { archivedContract, contractArchive } from '@/lib/contract-store'
+import { contractPdf } from '@/lib/contract-pdf'
+import { cmsError } from '../content/route'
+import { createAdminClient } from '@/lib/supabase/admin'
+export const runtime='nodejs'
+export async function GET(request:Request){try{await cmsOwner();const url=new URL(request.url),id=url.searchParams.get('id'),reservation=url.searchParams.get('reservation');if(reservation){const{data,error}=await createAdminClient().from('reservations').select('id,public_token,status').eq('id',reservation).maybeSingle();if(error||!data)return Response.json({message:'Réservation introuvable.'},{status:404});if(!['confirmed','active','completed'].includes(data.status))return Response.json({message:'Confirmez la réservation avant de proposer le contrat.'},{status:409});return Response.json({url:`${url.origin}/reservation/contrat?reservation=${encodeURIComponent(data.id)}&token=${encodeURIComponent(data.public_token)}`},{headers:{'Cache-Control':'private, no-store'}})}if(id){const c=await archivedContract(id);return new Response(new Uint8Array(await contractPdf(c)),{headers:{'Content-Type':'application/pdf','Content-Disposition':`attachment; filename="BTM-contrat-${c.reference}.pdf"`,'Cache-Control':'private, no-store'}})}return Response.json({items:await contractArchive()},{headers:{'Cache-Control':'private, no-store'}})}catch(error){return cmsError(error)}}

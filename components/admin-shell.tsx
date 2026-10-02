@@ -14,6 +14,7 @@ export function useAdmin() { const value = useContext(AdminContext); if (!value)
 const links = [
   { href:'/gestion', label:'Tableau de bord', icon:LayoutDashboard },
   { href:'/gestion/contenu', label:'Contenu du site', icon:Settings2, ownerOnly:true },
+  { href:'/gestion/signature', label:'Signature de l’agence', icon:Settings2, ownerOnly:true },
   { href:'/gestion/planning', label:'Planning', icon:CalendarRange },
   { href:'/gestion/reservations', label:'Réservations', icon:CalendarDays },
   { href:'/gestion/clients', label:'Clients', icon:UserRound },
