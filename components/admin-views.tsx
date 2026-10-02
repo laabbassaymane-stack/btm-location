@@ -8,6 +8,7 @@ import { createActivationClient } from '@/lib/supabase/client'
 import { bookingStatusLabel, dateTime, moneyDh, paymentStatusLabel, vehicleStatusLabel, type BookingStatus, type StaffAccount, type StaffClient, type StaffPayment, type StaffReservation, type StaffVehicle, type VehicleFormInput } from '@/lib/admin-types'
 import { AdminHeading, AdminMessage, useAdmin } from './admin-shell'
 import { ContractLink } from './contract-link'
+import { AdminReservationCreate } from './admin-reservation-create'
 
 function useAdminList<T>(load: () => Promise<T[]>, enabled = true) {
   const [items,setItems]=useState<T[]>([])
@@ -155,15 +156,27 @@ export function AdminPlanning() {
 }
 
 export function AdminReservations() {
+  const [creating,setCreating]=useState(false)
+  const [creationMessage,setCreationMessage]=useState('')
+  const [createdId,setCreatedId]=useState<string|null>(null)
+  return <>
+    {creationMessage&&<AdminMessage kind="success">{creationMessage}</AdminMessage>}
+    {!creating&&<div className="admin-card-head"><span/><button className="btn btn-red" type="button" onClick={()=>{setCreationMessage('');setCreating(true)}}>Créer une réservation</button></div>}
+    {creating?<AdminReservationCreate onCancel={()=>setCreating(false)} onCreated={async(id,reference)=>{setCreatedId(id);setCreationMessage(`Réservation ${reference} créée. Aucun paiement enregistré.`);setCreating(false)}}/>:<ReservationList key={createdId??'initial'} createdId={createdId}/>}
+  </>
+}
+
+function ReservationList({createdId}:{createdId:string|null}) {
   const {items,loading,error,refresh}=useAdminList(adminClient.reservations)
   const [query,setQuery]=useState('')
   const [filter,setFilter]=useState('all')
-  const [selectedId,setSelectedId]=useState<string|null>(null)
+  const [selectedId,setSelectedId]=useState<string|null>(createdId)
   const [status,setStatus]=useState<BookingStatus>('requested')
   const [notes,setNotes]=useState('')
   const [saving,setSaving]=useState(false)
   const [message,setMessage]=useState('')
   const selected=items.find(item=>item.id===selectedId)
+  useEffect(()=>{if(selected){setStatus(selected.status);setNotes(selected.notes||'')}},[selected])
   const filtered=useMemo(()=>items.filter(item=>(filter==='all'||item.status===filter)&&`${item.reference} ${item.clientName} ${item.vehicleName}`.toLocaleLowerCase().includes(query.toLocaleLowerCase())),[items,query,filter])
   function select(item:StaffReservation){setSelectedId(item.id);setStatus(item.status);setNotes(item.notes||'');setMessage('')}
   async function save(){if(!selected)return;setSaving(true);setMessage('');try{await adminClient.updateReservation(selected.id,{status,notes});await refresh();setMessage('Réservation mise à jour.')}catch(cause){setMessage(cause instanceof Error?cause.message:'Mise à jour impossible.')}finally{setSaving(false)}}

@@ -40,6 +40,14 @@ La connexion appelle Supabase Auth, puis vérifie dans `profiles` que le compte 
 
 ## Sources de vérité
 
+### Création d’une réservation par le personnel
+
+`GET /api/gestion/reservations` charge les véhicules actifs, clients non bloqués et réglages du formulaire (personnel actif uniquement).
+`POST /api/gestion/reservations` avec `preview: true` valide les coordonnées et dates et recalcule le prix côté serveur. Sans `preview`, un récapitulatif inchangé est exigé avant création.
+Le formulaire `/gestion/reservations` gère les réservations téléphone/agence, nouveau client ou client existant, options et lieux, dates en heure de Casablanca (3 à 90 jours), demande ou confirmation avec paiement ultérieur. Il ne déclare aucun paiement reçu.
+La migration `20261002170000_create_staff_reservation.sql` doit être appliquée avant l’enregistrement. Le RPC réservé au serveur vérifie de nouveau le compte actif, le tarif et la disponibilité dans une transaction. Une clé persistante évite les doublons lors des retries; une demande ne conserve pas de blocage véhicule, une confirmation bloque les dates. La création écrit un événement `STAFF_CREATE` avec acteur et état du dossier, sans jetons d’accès au reçu/paiement.
+Limites de cette première étape : paiement en ligne non collecté depuis ce formulaire; modification/prolongation, remise/retour, annulation enrichie et écran d’historique seront traités séparément. Les clients existants proposés sont limités aux 1000 premiers; la recherche paginée sera intégrée au travail sur Clients.
+
 Les listes clients et équipe utilisent également Supabase, sans dépendance à l’ancienne API `ADMIN_*`. Les clients incluent le nombre de réservations visibles via les politiques RLS. La liste équipe est réservée au propriétaire; ses adresses de connexion sont récupérées côté serveur dans Supabase Auth après vérification du rôle. Le propriétaire peut inviter un réceptionniste, suspendre ou réactiver un compte et créer un lien de récupération sécurisé. Les migrations additionnelles du cycle de vie du personnel doivent déjà être appliquées avant d’utiliser ces fonctions.
 
 Supabase est la source de vérité des véhicules opérationnels, tarifs journaliers, cautions, disponibilités, clients, réservations et paiements. Le contenu éditorial fournit les coordonnées de l’agence, les textes, lieux, options, réductions, avis et médias. Pour un véhicule portant le même `slug`, ses photos, descriptions et conditions éditoriales peuvent enrichir les données opérationnelles; son tarif et sa caution restent ceux de Supabase.

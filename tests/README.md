@@ -39,3 +39,10 @@ session suspension, reactivation, recovery, renewal, expiry, and audit attributi
 The browser follows the actual invitation and recovery verification URLs without
 pre-installed session cookies. It also checks that callback tokens are removed
 from the address bar and provider errors cannot reuse an existing login.
+
+After adding migrations, run `npx supabase migration up --local` before the local
+database/team suites. The team suite also creates labelled local phone/walk-in
+bookings and verifies concurrent retries, availability conflicts/checkout holds,
+server prices, existing-customer reuse, creation auditing, zero implicit payments,
+and the browser form's quote invalidation. These bookings never touch the remote
+project.

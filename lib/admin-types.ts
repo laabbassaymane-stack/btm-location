@@ -132,5 +132,5 @@ export const vehicleStatusLabel: Record<StaffVehicle['status'], string> = {
 export const moneyDh = (amount: number) => Number.isFinite(amount) ? `${new Intl.NumberFormat('fr-MA').format(amount)} DH` : '—'
 export const dateTime = (value: string) => {
   const date = new Date(value)
-  return value && Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat('fr-MA', { dateStyle: 'medium', timeStyle: 'short' }).format(date) : '—'
+  return value && Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat('fr-MA', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Casablanca' }).format(date) : '—'
 }

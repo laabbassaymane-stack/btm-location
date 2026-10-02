@@ -2,6 +2,42 @@
 
 Ce document suit les principales modifications techniques, les décisions prises et les validations effectuées.
 
+## 2 octobre 2026 — Durée invalide distincte de l’indisponibilité
+
+- Retour manuel : confirmation rend le véhicule indisponible pour les dates chevauchantes, annulation le rend de nouveau sélectionnable.
+- Formulaire personnel : message explicite pour moins de 3 jours complets, ordre de dates incorrect, départ passé et durée dépassant 90 jours; aucun appel de disponibilité pour une période invalide.
+- Les véhicules restent sélectionnables sans mention « Indisponible » tant que la disponibilité n’est pas vérifiée; seul un résultat de disponibilité valide désactive un véhicule. Récapitulatif/création bloqués tant que la période et la disponibilité ne sont pas valides.
+- Validation : 17 tests applicatifs, TypeScript et 10 tests locaux Auth/API/navigateur réussis; le test navigateur vérifie le message minimum, l’absence de faux statut indisponible et le déblocage après correction des dates. Aucune modification de la base distante.
+- Validation manuelle par Omar : création impayée, confirmation bloquant les dates chevauchantes, annulation libérant le véhicule, correction des heures et message minimum de 3 jours confirmés. Cette validation couvre le parcours de base, pas l’ensemble des fonctionnalités futures de réservation.
+
+## 2 octobre 2026 — Affichage des heures de gestion en heure de Casablanca
+
+- Test manuel par Omar : création de `BTM-872699D109` comme demande impayée, total 1 920 DH, payé 0 DH, solde 1 920 DH.
+- Anomalie reproduite : le formatteur de gestion utilisait le fuseau de l’appareil (Paris : 18:08) au lieu de Casablanca (17:08 saisi).
+- Correction du formatteur partagé `dateTime` avec `Africa/Casablanca` pour réservations, tableau de bord, planning, paiements et invitations. Aucun changement de date stockée ni migration nécessaire.
+- Test de régression couvrant Paris, New York et UTC, y compris le changement de jour autour de minuit; contrôle visuel par Omar encore attendu après actualisation.
+
+## 2 octobre 2026 — Intégration du travail du collègue sans perte des réservations
+
+- Mise à jour vers `fdeecd4` (signatures et contrats), en conservant le formulaire et l’API de création de réservation du personnel.
+- Sauvegarde récupérable avant intégration : stash « Preserve staff reservations before fdeecd4 integration » et branche locale `backup/staff-reservations-20261002`; inclut les nouveaux fichiers non suivis.
+- Conflit limité aux imports de `components/admin-views.tsx` : conservation de `ContractLink` et `AdminReservationCreate`.
+- Réinstallation des dépendances réussie après l’échec de `npm ci`; 15 tests applicatifs et suite signatures réussis sur la version combinée.
+- Le propriétaire a appliqué `20261002170000_create_staff_reservation.sql` à distance; aucune migration appliquée par l’assistant durant cette intégration.
+- Test manuel de création par Omar encore à effectuer. Travail de réservation non commité/non poussé; aucune fusion vers develop.
+
+## 2 octobre 2026 — Création de réservation téléphone/agence (étape isolée)
+
+- Décision : le réceptionniste travaille sans approbation systématique du propriétaire; les contrôles sont serveur et les actions sensibles sont enregistrées.
+- Ajout d’un formulaire dans Réservations : nouveau client ou client existant, origine téléphone/agence, dates et lieux, véhicule disponible, options, acompte/totalité et note interne.
+- Récapitulatif calculé côté serveur et invalidé à chaque modification; tarifs Supabase et options/frais/réductions éditoriaux.
+- Dates explicitement converties en heure de Casablanca, minimum 3 jours complets et maximum 90 jours; heures ambiguës/inexistantes rejetées.
+- Création comme demande (sans blocage) ou confirmation impayée (dates bloquées); aucun paiement créé implicitement.
+- Nouvelle migration additive `20261002170000_create_staff_reservation.sql` : transaction atomique, contrôle du personnel actif et du tarif courant, verrouillage disponibilité, clé de retry et événement d’audit `STAFF_CREATE`.
+- L’authentification/publicité du site et les migrations déjà appliquées ne sont pas modifiées. Les améliorations PDF du collègue jusqu’à `1bfdae1` sont conservées.
+- Aucune migration distante appliquée automatiquement. Modification/prolongation, remise/retour, annulation enrichie, paiement en ligne depuis la gestion et écran d’historique sont hors de cette étape.
+- Validation locale : build de production et TypeScript réussis; 13 contrats applicatifs, 48 contrôles SQL et 10 tests Auth/API/navigateur réussis. Les tests de création couvrent la double soumission concurrente, le tarif falsifié, le conflit de disponibilité et de hold, le client existant, l’audit unique, l’absence de paiement implicite et l’invalidation du récapitulatif après modification.
+
 ## 27 septembre 2026 — Fondation Supabase
 
 ### Réalisé
