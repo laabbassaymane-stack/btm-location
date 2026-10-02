@@ -148,11 +148,83 @@ test('team lifecycle through real Auth and HTTP endpoints on local Supabase',
         action: 'suspend', reason: 'TEST suspension',
       })).status, 200)
       assert.equal((await request(receptionist, '/api/gestion/data/vehicles')).status, 403)
+      assert.ok([401,403].includes((await request(receptionist, '/api/gestion/reservations')).status))
       assert.equal((await request(owner, accountPath, 'PATCH', { action: 'reset_access' })).status, 409)
       assert.equal((await request(owner, accountPath, 'PATCH', { action: 'reactivate' })).status, 200)
       assert.equal((await request(browserSession(), '/api/gestion/login', 'POST', {
         email, password,
       })).status, 200)
+    })
+
+    await t.test('staff creation is atomic, audited, idempotent and never marks a payment received', async () => {
+      const vehicleId = randomUUID()
+      assert.equal((await admin.from('vehicles').insert({id:vehicleId,slug:`staff-${vehicleId}`,brand:'TEST',model:'Staff booking',
+        registration_number:`STAFF-${vehicleId}`,category:'SUV',transmission:'manual',fuel:'diesel',seats:5,daily_rate:100,security_deposit:1000,status:'active'})).error,null)
+      const session=browserSession()
+      assert.equal((await request(session,'/api/gestion/login','POST',{email,password})).status,200)
+      const start=Date.now()+20*86400000
+      const input={requestKey:randomUUID(),vehicleId,channel:'phone',initialStatus:'confirmed',customerId:'',
+        customer:{name:'TEST Booking Client',phone:'0600000000',email:''},pickupAt:new Date(start).toISOString(),returnAt:new Date(start+3*86400000).toISOString(),
+        pickupLocation:'agency',returnLocation:'agency',deliveryAddress:'',flightNumber:'',paymentMode:'deposit',notes:'TEST staff creation',optionIds:[]}
+      assert.equal((await request(browserSession(),'/api/gestion/reservations','POST',input)).status,401)
+      assert.equal((await request(session,'/api/gestion/reservations')).status,200)
+      const preview=await request(session,'/api/gestion/reservations','POST',{...input,preview:true})
+      assert.equal(preview.status,200)
+      assert.equal(preview.body.quote.totalAmountDh,300)
+      assert.equal((await request(session,'/api/gestion/reservations','POST',{...input,quote:{...preview.body.quote,totalAmountDh:1}})).status,409)
+      const saved=await Promise.all([request(session,'/api/gestion/reservations','POST',{...input,quote:preview.body.quote}),request(session,'/api/gestion/reservations','POST',{...input,quote:preview.body.quote})])
+      for(const result of saved)assert.ok([200,201].includes(result.status),JSON.stringify(result.body))
+      assert.equal(saved[0].body.id,saved[1].body.id)
+      const id=saved[0].body.id
+      const booking=await admin.from('reservations').select('*').eq('id',id).single()
+      assert.equal(booking.data.status,'confirmed');assert.equal(booking.data.channel,'phone');assert.equal(booking.data.created_by,target)
+      assert.equal((await admin.from('payments').select('id').eq('reservation_id',id)).data.length,0)
+      const audits=await admin.from('audit_logs').select('changed_by,new_data').eq('record_id',id).eq('action','STAFF_CREATE')
+      assert.equal(audits.data.length,1);assert.equal(audits.data[0].changed_by,target);assert.equal(audits.data[0].new_data.public_token,undefined)
+      assert.equal((await request(session,'/api/gestion/reservations','POST',{...input,requestKey:randomUUID(),quote:preview.body.quote})).status,409)
+      const draft={...input,requestKey:randomUUID(),initialStatus:'requested',pickupAt:new Date(start+10*86400000).toISOString(),returnAt:new Date(start+13*86400000).toISOString(),customerId:booking.data.customer_id}
+      const draftQuote=await request(session,'/api/gestion/reservations','POST',{...draft,preview:true})
+      const draftSaved=await request(session,'/api/gestion/reservations','POST',{...draft,quote:draftQuote.body.quote})
+      assert.equal(draftSaved.status,201,JSON.stringify(draftSaved.body))
+      const draftBooking=await admin.from('reservations').select('customer_id,status').eq('id',draftSaved.body.id).single()
+      assert.equal(draftBooking.data.customer_id,booking.data.customer_id);assert.equal(draftBooking.data.status,'pending')
+      const holds=await admin.from('reservation_holds').select('released_at').eq('reservation_id',draftSaved.body.id)
+      assert.ok(holds.data[0].released_at)
+      // Simulate another customer checking out after staff preview.
+      const held={...draft,requestKey:randomUUID(),pickupAt:new Date(start+30*86400000).toISOString(),returnAt:new Date(start+33*86400000).toISOString()}
+      const heldQuote=await request(session,'/api/gestion/reservations','POST',{...held,preview:true})
+      assert.equal((await admin.from('reservation_holds').insert({reservation_id:draftSaved.body.id,vehicle_id:vehicleId,starts_at:held.pickupAt,ends_at:held.returnAt,expires_at:new Date(Date.now()+15*60000).toISOString()}).select()).error?.code,'23505')
+      const holdUpdate=await admin.from('reservation_holds').update({released_at:null,starts_at:held.pickupAt,ends_at:held.returnAt,expires_at:new Date(Date.now()+15*60000).toISOString()}).eq('reservation_id',draftSaved.body.id)
+      assert.equal(holdUpdate.error,null)
+      assert.equal((await request(session,'/api/gestion/reservations','POST',{...held,quote:heldQuote.body.quote})).status,409)
+      assert.equal((await request(session,'/api/gestion/reservations','POST',{...input,notes:'Changed payload',quote:preview.body.quote})).status,409)
+      const browser=await chromium.launch({channel:'chrome',headless:true})
+      try {
+        const context=await browser.newContext()
+        await context.addCookies([...session.cookies].map(([name,value])=>({name,value,domain:'localhost',path:'/',sameSite:'Lax'})))
+        const page=await context.newPage()
+        await page.goto(`${base}/gestion/reservations`)
+        await page.getByRole('button',{name:'Créer une réservation',exact:true}).click()
+        await page.getByLabel('Nom complet',{exact:true}).fill('TEST Browser booking')
+        await page.getByLabel('Téléphone',{exact:true}).fill('0600000001')
+        await page.getByLabel('Départ',{exact:true}).fill(new Date(start+40*86400000).toISOString().slice(0,16))
+        await page.getByLabel('Retour',{exact:true}).fill(new Date(start+42*86400000).toISOString().slice(0,16))
+        await page.getByText('La durée minimum de location est de 3 jours complets.',{exact:true}).waitFor()
+        assert.equal(await page.getByRole('button',{name:'Vérifier le récapitulatif'}).isDisabled(),true)
+        const invalidOption=page.locator(`select option[value="${vehicleId}"]`)
+        assert.equal(await invalidOption.isDisabled(),false,'invalid dates must not label vehicles unavailable')
+        assert.doesNotMatch(await invalidOption.textContent(),/Indisponible/)
+        await page.getByLabel('Retour',{exact:true}).fill(new Date(start+43*86400000).toISOString().slice(0,16))
+        await page.waitForFunction(id=>Boolean(document.querySelector(`select option[value="${id}"]`)&&!document.querySelector(`select option[value="${id}"]`).disabled),vehicleId)
+        await page.getByRole('combobox',{name:/^Véhicule/}).selectOption(vehicleId)
+        await page.getByRole('button',{name:'Vérifier le récapitulatif'}).click()
+        await page.getByRole('button',{name:'Créer la demande',exact:true}).waitFor()
+        await page.getByLabel('Note interne (facultative)').fill('TEST quote invalidation')
+        assert.equal(await page.getByRole('button',{name:'Créer la demande',exact:true}).count(),0)
+        await page.getByRole('button',{name:'Vérifier le récapitulatif'}).click()
+        await page.getByRole('button',{name:'Créer la demande',exact:true}).click()
+        await page.getByText(/Réservation BTM-.*créée. Aucun paiement enregistré./).waitFor()
+      } finally {await browser.close()}
     })
 
     await t.test('active account recovery changes the password and preserves staff permissions', async () => {

@@ -415,6 +415,8 @@ export type Database = {
       }
       reservations: {
         Row: {
+          staff_creation_key: string | null
+          staff_creation_request: Json | null
           booking_reference: string
           cancelled_at: string | null
           channel: Database["public"]["Enums"]["booking_channel"]
@@ -449,6 +451,8 @@ export type Database = {
           vehicle_id: string
         }
         Insert: {
+          staff_creation_key?: string | null
+          staff_creation_request?: Json | null
           booking_reference?: string
           cancelled_at?: string | null
           channel?: Database["public"]["Enums"]["booking_channel"]
@@ -483,6 +487,8 @@ export type Database = {
           vehicle_id: string
         }
         Update: {
+          staff_creation_key?: string | null
+          staff_creation_request?: Json | null
           booking_reference?: string
           cancelled_at?: string | null
           channel?: Database["public"]["Enums"]["booking_channel"]
@@ -726,6 +732,10 @@ export type Database = {
       }
     }
     Functions: {
+      create_staff_reservation: {
+        Args: { p_actor: string; p_request: Json; p_quote: Json }
+        Returns: { id: string; reference: string; status: Database['public']['Enums']['reservation_status'] }[]
+      }
       activate_staff_invitation: { Args: never; Returns: string }
       create_public_reservation: {
         Args: {

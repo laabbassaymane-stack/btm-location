@@ -8,6 +8,7 @@ import type {
   VehicleFormInput,
   VehicleUpdateInput,
 } from './admin-types'
+import type { StaffBookingConfig, StaffBookingInput, StaffBookingQuote } from './staff-booking'
 
 export class AdminRequestError extends Error {
   constructor(
@@ -45,6 +46,9 @@ async function request<T>(
 }
 
 export const adminClient = {
+  reservationConfig: () => request<StaffBookingConfig>('reservations'),
+  quoteReservation: (input: StaffBookingInput) => request<{quote:StaffBookingQuote}>('reservations', { method:'POST',body:JSON.stringify({...input,preview:true}) }),
+  createReservation: (input: StaffBookingInput, quote: StaffBookingQuote) => request<{id:string;reference:string;status:string}>('reservations', { method:'POST',body:JSON.stringify({...input,quote}) }),
   session: () =>
     request<{ user: StaffUser }>('session'),
 
