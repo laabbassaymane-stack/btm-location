@@ -1,0 +1,34 @@
+export const contractFields = {
+  vehicleName:'Marque / modèle du véhicule remis', registration:'Immatriculation du véhicule remis',
+  insuranceExcess:'Franchise assurance (DH)', partnerAgency:'Agence partenaire (si véhicule extérieur)',
+  partnerContact:'Contact de l’agence partenaire', partnerAuthorization:'Référence de l’autorisation de mise à disposition',
+  driverAddress:'Adresse du 1er conducteur', driverNationality:'Nationalité', driverBirthPlace:'Lieu de naissance', driverBirthDate:'Date de naissance',
+  driverIdentity:'CIN N°', driverIdentityPlace:'CIN délivrée à', driverIdentityExpiry:'Expiration CIN',
+  driverPassport:'Passeport N°', driverPassportDate:'Délivrance passeport', driverPassportExpiry:'Expiration passeport',
+  driverLicense:'Permis N°', driverLicenseDate:'Délivrance permis', driverLicenseExpiry:'Expiration permis',
+  secondName:'Nom et prénom du 2ème conducteur', secondAddress:'Adresse du 2ème conducteur', secondPhone:'Téléphone du 2ème conducteur',
+  secondNationality:'Nationalité du 2ème conducteur', secondBirthPlace:'Lieu de naissance du 2ème conducteur', secondBirthDate:'Date de naissance du 2ème conducteur',
+  secondIdentity:'CIN N° du 2ème conducteur', secondIdentityPlace:'CIN délivrée à (2ème conducteur)', secondIdentityExpiry:'Expiration CIN (2ème conducteur)',
+  secondPassport:'Passeport N° du 2ème conducteur', secondPassportDate:'Délivrance passeport (2ème conducteur)', secondPassportExpiry:'Expiration passeport (2ème conducteur)',
+  secondLicense:'Permis N° du 2ème conducteur', secondLicenseDate:'Délivrance permis (2ème conducteur)', secondLicenseExpiry:'Expiration permis (2ème conducteur)',
+  extension1:'Prolongation 1 : date et heure', extension2:'Prolongation 2 : date et heure',
+  departureKm:'Km départ', returnKm:'Km retour', fuel:'Carburant (0, 1/4, 1/2, 3/4, 4/4)',
+  vehicleCondition:'État du véhicule / dommages constatés', accessories:'Accessoires remis',
+  advance1:'Avance 1 (DH)', balance1:'Reste 1 (DH)', paymentDate1:'Date règlement 1',
+  advance2:'Avance 2 (DH)', balance2:'Reste 2 (DH)', paymentDate2:'Date règlement 2',
+  advance3:'Avance 3 (DH)', balance3:'Reste 3 (DH)', paymentDate3:'Date règlement 3',
+} as const
+export const contractPaperFields = {authorization:'Autorisation',insurance:'Assurance',registrationCard:'Carte grise',technicalInspection:'Visite technique',roadTax:'Vignette',accessoriesChecked:'Accessoires'} as const
+export type ContractDetails = Partial<Record<keyof typeof contractFields,string>> & Partial<Record<keyof typeof contractPaperFields,boolean>>
+export const partnerClause = 'VÉHICULE D’UNE AGENCE PARTENAIRE : Lorsque le véhicule demandé est indisponible ou ne fait pas partie du parc de BTM DRIVE, BTM DRIVE peut proposer au client un véhicule mis à disposition par une agence partenaire. Le véhicule effectivement remis et son immatriculation sont indiqués au présent contrat. La location du client est établie sous le contrat de BTM DRIVE, qui reste son interlocuteur pour la location, et non sous le contrat de l’agence partenaire. L’agence doit vérifier l’autorisation de mise à disposition et la couverture d’assurance avant la remise du véhicule.'
+export function validateContractDetails(value:unknown):ContractDetails {
+  if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('Données du contrat invalides.')
+  const input=value as Record<string,unknown>,output:ContractDetails={}
+  for(const key of Object.keys(input))if(!Object.hasOwn(contractFields,key)&&!Object.hasOwn(contractPaperFields,key))throw new Error('Champ du contrat inconnu.')
+  for(const key of Object.keys(contractFields) as (keyof typeof contractFields)[]){const v=input[key];if(v===undefined)continue;if(typeof v!=='string'||v.length>500)throw new Error('Champ du contrat invalide.');output[key]=v.trim()}
+  for(const key of Object.keys(contractPaperFields) as (keyof typeof contractPaperFields)[]){const v=input[key];if(v===undefined)continue;if(typeof v!=='boolean')throw new Error('Document remis invalide.');output[key]=v}
+  for(const key of ['insuranceExcess','departureKm','returnKm','advance1','balance1','advance2','balance2','advance3','balance3'] as const){const v=output[key];if(v&&(!/^\d+(\.\d{1,2})?$/.test(v)||!Number.isFinite(Number(v))))throw new Error('Les montants et kilométrages doivent être positifs.')}
+  if(output.fuel&&!['0','1/4','1/2','3/4','4/4'].includes(output.fuel))throw new Error('Niveau de carburant invalide.')
+  if(output.partnerAgency&&(!output.vehicleName||!output.registration||!output.partnerAuthorization))throw new Error('Précisez le véhicule partenaire, son immatriculation et son autorisation.')
+  return output
+}

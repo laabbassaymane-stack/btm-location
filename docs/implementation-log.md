@@ -175,3 +175,13 @@ La connexion fonctionne, mais la table `vehicles` ne contient encore aucun véhi
 
 - Aucune migration Supabase existante n’a été modifiée.
 - La branche `develop` n’a pas été modifiée.
+
+## 2026-10-02 — Modèle de contrat BTM DRIVE
+
+- Recto vierge et conditions au verso conservés depuis les images fournies, avec remplissage PDF des données de réservation et du formulaire propriétaire.
+- Dans une fiche de réservation : « Contrat et signature du client » → « Préparer le contrat BTM DRIVE ». Conducteurs, pièces remises, règlements, kilométrage, carburant, observations et franchise assurance peuvent être renseignés avant signature.
+- La franchise assurance est un montant distinct, saisi explicitement ; l’ancienne caution n’est pas réutilisée automatiquement.
+- Un véhicule extérieur est identifié par marque/modèle, immatriculation, agence partenaire et référence d’autorisation. Le contrat client reste celui de BTM DRIVE ; la réservation de base conserve son véhicule opérationnel. Les données du véhicule réellement remis sont conservées dans le contrat.
+- Les informations complémentaires et la clause partenaire figurent dans une annexe. Les anciens exemplaires signés conservent leur modèle historique.
+- Les modifications invalident les brouillons ; les contrats signés refusent toute modification. Contrôle d’origine et accès propriétaire appliqués à l’enregistrement.
+- Vérification : TypeScript sans erreur, 17 tests unitaires et tests d’intégration des signatures/contrats partenaires réussis ; recto, verso et annexe rendus et contrôlés visuellement.

@@ -12,7 +12,7 @@ export async function GET(request:Request){
     if(url.searchParams.get('pdf')==='1'){
       if(!contract.clientSignature&&url.searchParams.get('draft')!=='1')throw new BackendError('Signez le contrat avant de télécharger le PDF final.',409)
       const bytes=await contractPdf(contract)
-      return new Response(new Uint8Array(bytes),{headers:{'Content-Type':'application/pdf','Content-Disposition':`attachment; filename="BTM-${contract.clientSignature?'contrat':'projet'}-${contract.reference}.pdf"`,'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'}})
+      return new Response(new Uint8Array(bytes),{headers:{'Content-Type':'application/pdf','Content-Disposition':`${url.searchParams.get('preview')==='1'?'inline':'attachment'}; filename="BTM-${contract.clientSignature?'contrat':'projet'}-${contract.reference}.pdf"`,'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'}})
     }
     return Response.json({contract,hash:signatureDigest(JSON.stringify(contract))},{headers:{'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'}})
   }catch(error){return cmsError(error)}

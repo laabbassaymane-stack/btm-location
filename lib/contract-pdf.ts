@@ -1,3 +1,4 @@
+import { originalContractPdf } from './contract-original-pdf'
 import { PDFDocument, rgb } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
 import { readFile } from 'node:fs/promises'
@@ -9,6 +10,7 @@ import type { Contract } from './contract-types'
 
 export async function contractPdf(contract:Contract){
   if(contract.clientSignature&&contract.clientSignature.documentHash!==signatureDigest(JSON.stringify({...contract,clientSignature:null})))throw new Error('Contract content integrity check failed')
+  if(contract.templateVersion===2)return originalContractPdf(contract)
   const pdf=await PDFDocument.create();pdf.registerFontkit(fontkit)
   pdf.setTitle(`Contrat ${contract.reference}`);pdf.setAuthor(contract.agency.name)
   const files=['@fontsource/noto-sans/files/noto-sans-latin-400-normal.woff','@fontsource/noto-sans/files/noto-sans-latin-ext-700-normal.woff','@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-700-normal.woff']
