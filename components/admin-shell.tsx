@@ -3,7 +3,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { CalendarDays, CalendarRange, CarFront, CreditCard, LayoutDashboard, LogOut, Menu, Settings2, Users, UserRound, X } from 'lucide-react'
+import { Bell, CalendarDays, CalendarRange, CarFront, CreditCard, LayoutDashboard, LogOut, Menu, Settings2, Users, UserRound, X } from 'lucide-react'
 import { adminClient, AdminRequestError } from '@/lib/admin-client'
 import type { StaffUser } from '@/lib/admin-types'
 import { useContentReveal } from '@/lib/use-content-reveal'
@@ -20,6 +20,7 @@ const links = [
   { href:'/gestion/reservations', label:'Réservations', icon:CalendarDays },
   { href:'/gestion/clients', label:'Clients', icon:UserRound },
   { href:'/gestion/paiements', label:'Paiements', icon:CreditCard },
+  { href:'/gestion/notifications-financieres', label:'Alertes financières', icon:Bell },
   { href:'/gestion/vehicules', label:'Véhicules', icon:CarFront },
   { href:'/gestion/alertes', label:'Alertes', icon:CalendarDays },
   { href:'/gestion/operations/inspection', label:'Départs et retours', icon:CarFront },

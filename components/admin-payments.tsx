@@ -35,6 +35,7 @@ export function PaymentsView(){
     finally{setLoading(false)}
   }
   useEffect(()=>{if(!user)return;void refresh();try{const pending=sessionStorage.getItem(storageKey);if(pending){const restored=JSON.parse(pending);parseManualPayment({...restored,amountDh:Number(restored.amount)});setDraft(restored);setUncertain(true);setMessage('Une tentative précédente doit être vérifiée. Réessayez avec les mêmes informations : aucun doublon ne sera créé.')}else setDraft(fresh())}catch{setDraft(fresh())}},[user?.id])
+  useEffect(()=>{const reservation=new URLSearchParams(window.location.search).get('reservation');if(reservation)setGuaranteeBooking(reservation)},[])
   function edit(key:keyof Draft,value:string){if(draft&&!busy&&!uncertain){setDraft({...draft,[key]:value,requestKey:crypto.randomUUID()});setConfirmed(false);setMessage('')}}
   const pendingFor=(id:string)=>items.filter(p=>p.reservationId===id&&p.status==='pending').reduce((sum,p)=>sum+p.amountDh,0)
   const booking=bookings.find(b=>b.id===draft?.reservationId)
@@ -72,7 +73,7 @@ export function PaymentsView(){
       <button className="btn btn-red" disabled={busy||loading||Boolean(error)||!draft.reservationId||(!uncertain&&Number(draft.amount)>collectible)}>{busy?'Enregistrement…':uncertain?'Réessayer la même tentative':draft.method==='transfer'?'Enregistrer le virement à vérifier':'Enregistrer le paiement reçu'}</button>
       </form>}
     </div>
-    <div className="admin-card"><div className="admin-card-head"><h2>Historique des paiements</h2></div><label>Rechercher<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Dossier, référence, réceptionniste…"/></label>
+    <div className="admin-card" id="payment-history"><div className="admin-card-head"><h2>Historique des paiements</h2></div><label>Rechercher<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Dossier, référence, réceptionniste…"/></label>
       {loading?<p role="status">Chargement…</p>:<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Dossier</th><th>Date · Casablanca</th><th>Montant</th><th>Mode</th><th>Statut</th><th>Enregistré par</th><th>Actions</th></tr></thead><tbody>{visible.map(p=><tr key={p.id}><td><strong>{p.reservationReference}</strong><small>{p.reference}</small></td><td>{p.dateLabel??dateTime(p.date)}</td><td>{moneyDh(p.amountDh)}</td><td>{paymentMethods[p.method as keyof typeof paymentMethods]??p.method}{p.isDemo&&<small>DÉMONSTRATION — aucun débit réel</small>}</td><td>{p.status==='validated'?'Encaissé':p.status==='pending'?'À vérifier':p.status==='refunded'?'Remboursé':'Refusé / annulé'}</td><td>{p.recordedBy}</td><td><button className="admin-row-button" onClick={()=>void open(p)}>Détails</button>{p.hasReceipt&&<a className="admin-row-button" href={`/api/reservations/receipt?reservation=${p.reservationId}&payment=${p.id}`}>Télécharger le reçu</a>}</td></tr>)}</tbody></table>{!visible.length&&<p>Aucun paiement à afficher.</p>}</div>}
     </div>
     {selected&&<div className="admin-card" ref={detail.ref} tabIndex={-1} role="region" aria-label="Détails du paiement"><div className="admin-card-head"><h2>Paiement · {selected.reservationReference}</h2><button className="admin-row-button" onClick={()=>{auditId.current=null;setSelected(null)}}>Fermer</button></div><p>{moneyDh(selected.amountDh)} · {paymentMethods[selected.method as keyof typeof paymentMethods]??selected.method} · {selected.reference||'Sans référence'}</p><p>Enregistré par {selected.recordedBy} le {selected.dateLabel??dateTime(selected.date)}{selected.verifiedAt?` · Encaissé le ${selected.verifiedLabel??dateTime(selected.verifiedAt)}`:''}</p>{selected.notes&&<p>Note : {selected.notes}</p>}
@@ -80,8 +81,8 @@ export function PaymentsView(){
       {user?.role==='owner'&&<><h3>Historique sécurisé</h3>{audit.map(a=><div key={a.id}><strong>{auditLabels[a.action]??a.action} · {a.actor} · {a.atLabel}</strong><p>Avant : {auditSummary(a.before)}</p><p>Après : {auditSummary(a.after)}</p></div>)}</>}
       <p className="admin-hint">Aucun paiement ne peut être supprimé ou réécrit depuis cette page. Utilisez le circuit séparé ci-dessous pour une correction ou un remboursement.</p>
     </div>}
-    {user&&<PaymentAdjustmentsPanel payments={items} role={user.role} onChanged={refresh}/>}
-    <div className="admin-card"><h2>Franchise assurance — circuit séparé</h2><label>Dossier franchise assurance<select value={guaranteeBooking} onChange={e=>setGuaranteeBooking(e.target.value)}><option value="">Choisir un dossier</option>{bookings.map(b=><option key={b.id} value={b.id}>{b.reference} · {b.clientName}</option>)}</select></label></div>
+    {user&&<div id="payment-adjustments"><PaymentAdjustmentsPanel payments={items} role={user.role} onChanged={refresh}/></div>}
+    <div className="admin-card" id="franchise-assurance"><h2>Franchise assurance — circuit séparé</h2><label>Dossier franchise assurance<select value={guaranteeBooking} onChange={e=>setGuaranteeBooking(e.target.value)}><option value="">Choisir un dossier</option>{bookings.map(b=><option key={b.id} value={b.id}>{b.reference} · {b.clientName}</option>)}</select></label></div>
     {guaranteeBooking&&<FranchiseAssurancePanel key={guaranteeBooking} reservationId={guaranteeBooking}/>}
     <div className="admin-note"><p>Les résultats de paiement en ligne sont vérifiés côté serveur. Les corrections et remboursements de location sont des écritures séparées soumises à la décision du propriétaire.</p></div>
   </>
