@@ -5,7 +5,7 @@ import { query, contentRecord } from './cms-store'
 import { signatureRecord } from './signature-store'
 import { BackendError } from './admin-backend'
 import { signatureDigest, validateSignature } from './agency-signature'
-import { validateContractDetails, partnerClause, type ContractDetails } from './contract-details'
+import { validateContractDetails, missingContractDetails, partnerClause, type ContractDetails } from './contract-details'
 import { contractConsent, type Contract } from './contract-types'
 
 async function schema(){await query('CREATE TABLE IF NOT EXISTS rental_contracts (id TEXT PRIMARY KEY, reservation_id TEXT NOT NULL, data TEXT NOT NULL, signed_at TEXT)');await query('CREATE UNIQUE INDEX IF NOT EXISTS rental_contracts_one_signed ON rental_contracts(reservation_id) WHERE signed_at IS NOT NULL')}
@@ -23,7 +23,7 @@ export async function getContract(reservation:string,token:string,create=false){
   const existing=rows.map(row=>JSON.parse(String(row.data)) as Contract)
   const signed=existing.find(item=>item.clientSignature)
   if(signed)return signed
-  if(!['confirmed','active','completed'].includes(booking.status))throw new BackendError('Le contrat sera disponible après confirmation de la réservation par l’agence.',409)
+  if(!['confirmed','active','in_progress','completed'].includes(booking.status))throw new BackendError('Le contrat sera disponible après confirmation de la réservation par l’agence.',409)
   const hash=signatureDigest(JSON.stringify(booking))
   const draft=existing.find(item=>item.bookingHash===hash&&new Date(item.expiresAt).getTime()>Date.now())
   if(draft)return draft
@@ -42,6 +42,7 @@ export async function signContract(reservation:string,token:string,body:Record<s
   if(current.clientSignature)throw new BackendError('Ce contrat est déjà signé. Téléchargez votre exemplaire.',409)
   if(!(await signatureRecord())?.contractEnabled)throw new BackendError('L’agence a suspendu la signature des contrats. Contactez-la.',409)
   if(body.id!==current.id||body.hash!==signatureDigest(JSON.stringify(current))||body.consent!==true)throw new BackendError('Le contrat a changé ou le consentement est manquant. Rechargez-le.',409)
+  if(current.templateVersion===2){const missing=missingContractDetails(current.details);if(missing.length)throw new BackendError('Complétez le contrat avant signature : '+missing.join(', ')+'.',400)}
   // Re-check the live dossier immediately before accepting a signature.
   const booking=await bookingFor(reservation,token)
   if(!['confirmed','active','completed'].includes(booking.status)||signatureDigest(JSON.stringify(booking))!==current.bookingHash)throw new BackendError('La réservation a changé. Rechargez le contrat.',409)

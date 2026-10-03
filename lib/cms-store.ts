@@ -82,3 +82,10 @@ export async function restoreContent(revision: number, actor: string) {
   const current = await contentRecord()
   return saveContent(JSON.parse(String(rows[0].data)) as SiteContent, current.revision, actor)
 }
+
+// All statements commit together. Used for operation ledgers, immutable documents and private files.
+export async function queryTransaction(statements:{sql:string;parameters:(string|number|null)[]}[]):Promise<Row[][]>{
+ if(process.env.DATABASE_URL){const sql=neon(process.env.DATABASE_URL);return await sql.transaction(statements.map(s=>sql.query(s.sql,s.parameters))) as Row[][]}
+ if(process.env.VERCEL)throw new CmsStoreError('Connectez une base PostgreSQL persistante.')
+ const db=await sqlite();db.exec('BEGIN IMMEDIATE');try{const results=statements.map(s=>{const prepared=db.prepare(s.sql.replace(/\$\d+/g,'?'));return /\bRETURNING\b|^\s*SELECT\b/i.test(s.sql)?prepared.all(...s.parameters) as Row[]:(prepared.run(...s.parameters),[])});db.exec('COMMIT');return results}catch(error){db.exec('ROLLBACK');throw error}
+}

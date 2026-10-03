@@ -68,9 +68,9 @@ Sur l’écran de paiement, le propriétaire peut afficher l’acompte, le paiem
 
 Le serveur recalcule la durée, les options, les frais, les réductions, l’avance et le total; il contrôle les conflits dans une transaction Supabase. Les statuts de paiement et de réservation sont séparés, les opérations sensibles sont restreintes par rôle et les tentatives de paiement sont idempotentes.
 
-Avant une mise en production commerciale, remplacer `/api/payments/demo` par un prestataire compatible avec l’activité et le Maroc, vérifier ses notifications signées côté serveur et ajouter la génération du contrat et la gestion sécurisée des documents. Un retour navigateur sur une page « succès » ne doit jamais suffire à confirmer un paiement réel.
+Avant une mise en production commerciale, remplacer `/api/payments/demo` par un prestataire compatible avec l’activité et le Maroc, vérifier ses notifications signées côté serveur et valider les conditions, la conservation des documents et les sauvegardes. Un retour navigateur sur une page « succès » ne doit jamais suffire à confirmer un paiement réel.
 
-Le dépôt n’inclut pas encore la gestion des documents CIN/permis, le contrat généré ni un paiement réel. La création de comptes et les opérations Supabase d’administration doivent rester réservées au propriétaire.
+Le dépôt inclut les contrats générés et les dossiers privés CIN/permis ; le paiement bancaire en ligne reste simulé. La création de comptes et les opérations Supabase d’administration doivent rester réservées au propriétaire.
 
 ## Signatures et contrats
 
@@ -91,3 +91,7 @@ Les tables `agency_signature_versions`, `receipt_signature_snapshots` et `rental
 - Relire les traductions anglaise et arabe avec l’agence.
 - Configurer et tester le backend, le prestataire de paiement, les états de retour et les notifications serveur.
 - Retirer `robots: { index: false }` de `app/layout.tsx` uniquement quand les contenus et intégrations de production sont validés.
+
+## Exploitation quotidienne
+
+Les modules départ/retour, entretien, dépenses, agences partenaires, accidents/amendes, documents privés, alertes, factures et rentabilité sont accessibles depuis le menu de gestion. Voir [le guide des opérations](docs/operations.md) pour les parcours, permissions, stockage, exports et la migration de sécurité du planning à appliquer sur Supabase.

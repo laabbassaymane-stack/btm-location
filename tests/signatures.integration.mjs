@@ -28,7 +28,7 @@ book.status='pending';await assert.rejects(api.getContract(book.id,'signature-te
 await assert.rejects(api.saveContractDetails(book.id,{insuranceExcess:'-1'}),/positifs/)
 await assert.rejects(api.saveContractDetails(book.id,{partnerAgency:'Partenaire'}),/Précisez/)
 const obsolete=await api.getContract(book.id,'signature-test-token',true)
-await api.saveContractDetails(book.id,{vehicleName:'Renault Clio partenaire',registration:'PARTNER-123',insuranceExcess:'5000',partnerAgency:'Agence partenaire test',partnerAuthorization:'AUT-123',driverLicense:'PERMIS-TEST',fuel:'3/4',insurance:true,departureKm:'12000'})
+await api.saveContractDetails(book.id,{vehicleName:'Renault Clio partenaire',registration:'PARTNER-123',insuranceExcess:'5000',partnerAgency:'Agence partenaire test',partnerAuthorization:'AUT-123',driverIdentity:'CIN-TEST',driverLicense:'PERMIS-TEST',driverLicenseExpiry:'2030-10-02',fuel:'3/4',insurance:true,departureKm:'12000'})
 await assert.rejects(api.signContract(book.id,'signature-test-token',{id:obsolete.id,hash:api.signatureDigest(JSON.stringify(obsolete)),name:book.customer.full_name,image,consent:true}),/préparer|changé/)
 const draft=await api.getContract(book.id,'signature-test-token',true)
 assert.equal(draft.vehicle.registration,'PARTNER-123')

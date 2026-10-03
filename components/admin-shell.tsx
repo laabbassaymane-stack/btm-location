@@ -21,6 +21,16 @@ const links = [
   { href:'/gestion/clients', label:'Clients', icon:UserRound },
   { href:'/gestion/paiements', label:'Paiements', icon:CreditCard },
   { href:'/gestion/vehicules', label:'Véhicules', icon:CarFront },
+  { href:'/gestion/alertes', label:'Alertes', icon:CalendarDays },
+  { href:'/gestion/operations/inspection', label:'Départs et retours', icon:CarFront },
+  { href:'/gestion/operations/maintenance', label:'Entretien / échéances', icon:Settings2 },
+  { href:'/gestion/operations/incident', label:'Accidents / amendes', icon:CarFront },
+  { href:'/gestion/operations/document', label:'Documents clients', icon:UserRound, ownerOnly:true },
+  { href:'/gestion/operations/partner', label:'Agences partenaires', icon:Users, ownerOnly:true },
+  { href:'/gestion/operations/expense', label:'Dépenses', icon:CreditCard, ownerOnly:true },
+  { href:'/gestion/rentabilite', label:'Rentabilité / exports', icon:LayoutDashboard, ownerOnly:true },
+  { href:'/gestion/operations/invoice', label:'Factures', icon:CreditCard, ownerOnly:true },
+  { href:'/gestion/operations/extraPayment', label:'Frais de retour : règlements', icon:CreditCard, ownerOnly:true },
   { href:'/gestion/equipe', label:'Équipe', icon:Users, ownerOnly:true },
 ]
 

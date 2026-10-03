@@ -1,3 +1,4 @@
+import { operationRecords } from '@/lib/operations-store'
 import { createClient } from "@/lib/supabase/server"
 import { createAdminClient } from "@/lib/supabase/admin"
 import type {
@@ -397,9 +398,11 @@ async function getReservationsFromSupabase() {
     cancelled: "cancelled",
   }
 
+  const partners = await operationRecords('partner')
   const reservations = (data ?? []) as ReservationQueryRow[]
 
   const result: StaffReservation[] = reservations.map((reservation) => {
+    const partner = partners.find(p => p.data.reservationId === reservation.id && p.data.status !== 'Annulé')
     const completedPayments = reservation.payments.filter(
       (payment) => payment.status === "completed"
     )

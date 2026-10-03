@@ -32,3 +32,14 @@ export function validateContractDetails(value:unknown):ContractDetails {
   if(output.partnerAgency&&(!output.vehicleName||!output.registration||!output.partnerAuthorization))throw new Error('Précisez le véhicule partenaire, son immatriculation et son autorisation.')
   return output
 }
+
+export function missingContractDetails(d:ContractDetails={},now=new Date()):string[]{
+ const missing:string[]=[],today=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Casablanca',year:'numeric',month:'2-digit',day:'2-digit'}).format(now)
+ function expiry(value:string|undefined,label:string){if(!value){missing.push(label);return}const m=value.match(/^(\d{2})[/.](\d{2})[/.](\d{4})$/),iso=m?m[3]+'-'+m[2]+'-'+m[1]:value;if(!/^\d{4}-\d{2}-\d{2}$/.test(iso)||!Number.isFinite(Date.parse(iso))||new Date(iso).toISOString().slice(0,10)!==iso)missing.push(label+' (date invalide)');else if(iso<today)missing.push(label+' (document expiré)')}
+ if(!d.driverIdentity&&!d.driverPassport)missing.push('CIN ou passeport du conducteur')
+ if(!d.driverLicense)missing.push('Numéro du permis du conducteur')
+ expiry(d.driverLicenseExpiry,'Expiration du permis du conducteur')
+ if(d.insuranceExcess===undefined||d.insuranceExcess==='')missing.push('Montant de la franchise assurance')
+ if(d.secondName){if(!d.secondIdentity&&!d.secondPassport)missing.push('CIN ou passeport du 2ème conducteur');if(!d.secondLicense)missing.push('Permis du 2ème conducteur');expiry(d.secondLicenseExpiry,'Expiration du permis du 2ème conducteur')}
+ return missing
+}

@@ -185,3 +185,16 @@ La connexion fonctionne, mais la table `vehicles` ne contient encore aucun véhi
 - Les informations complémentaires et la clause partenaire figurent dans une annexe. Les anciens exemplaires signés conservent leur modèle historique.
 - Les modifications invalident les brouillons ; les contrats signés refusent toute modification. Contrôle d’origine et accès propriétaire appliqués à l’enregistrement.
 - Vérification : TypeScript sans erreur, 17 tests unitaires et tests d’intégration des signatures/contrats partenaires réussis ; recto, verso et annexe rendus et contrôlés visuellement.
+
+## 2026-10-02 — Modules d’exploitation de l’agence
+
+- Ajout des états des lieux départ/retour avec photos privées, signature, frais et gel des documents validés.
+- Ajout des entretiens/échéances et intégration des immobilisations au calendrier Supabase existant.
+- Ajout des dépenses, suivi partenaires, accidents/amendes, documents clients privés et règlements des frais de retour.
+- Ajout des alertes quotidiennes, rapports de rentabilité, factures numérotées avec mentions configurables et exports CSV.
+- Les calculs de recettes excluent les paiements simulés ; les écritures de frais complémentaires concurrentes et les affectations partenaires sont contrôlées dans des transactions.
+- La signature du contrat exige identité, numéro de permis, validité du permis et montant de franchise assurance. Les contrats déjà signés sont conservés.
+- Détails, accès, stockage, limites et migration : `docs/operations.md`.
+- Migration Supabase de protection des immobilisations préparée ; application distante non exécutée (projet non lié au CLI).
+
+Validation effectuée pour cette version : compilation de production Next.js réussie, TypeScript sans erreur, 17 tests unitaires réussis, suites d’intégration signatures/opérations réussies et contrôle Chrome des huit modules sur ordinateur/mobile. Le rendu imprimable de la facture a été contrôlé visuellement après correction des styles d’impression hérités.
