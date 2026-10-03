@@ -1,2 +1,3 @@
 import {AgencyFinance} from '@/components/agency-dashboard'
-export default function Page(){return <AgencyFinance/>}
+import {AdminArchiveShortcut} from '@/components/admin-archive-export'
+export default function Page(){return <><AgencyFinance/><AdminArchiveShortcut/></>}
