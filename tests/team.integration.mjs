@@ -138,7 +138,23 @@ test('team lifecycle through real Auth and HTTP endpoints on local Supabase',
       assert.equal((await request(receptionist, '/api/gestion/data/vehicles')).status, 200)
       assert.equal((await request(receptionist, '/api/gestion/data/users')).status, 403)
       assert.equal((await request(receptionist, '/api/gestion/content')).status, 403)
+      assert.equal((await request(receptionist, '/api/gestion/archive-administrative')).status, 403)
       assert.equal((await request(receptionist, accountPath, 'PATCH', { action: 'suspend', reason: 'TEST' })).status, 403)
+    })
+
+    await t.test('administrative archive is private, owner-only and secret-free', async () => {
+      assert.equal((await request(browserSession(), '/api/gestion/archive-administrative')).status, 401)
+      const cookie=[...owner.cookies].map(([name,value])=>`${name}=${value}`).join('; ')
+      const response=await fetch(`${base}/api/gestion/archive-administrative`,{headers:{cookie}})
+      assert.equal(response.status,200)
+      assert.equal(response.headers.get('content-type'),'application/json; charset=utf-8')
+      assert.match(response.headers.get('content-disposition')??'',/^attachment; filename="BTM-archive-administrative-/)
+      assert.equal(response.headers.get('cache-control'),'private, no-store')
+      const archive=await response.json()
+      assert.equal(archive.schema,'btm-drive-administrative-archive')
+      assert.deepEqual(Object.keys(archive.data).sort(),['audit_logs','customers','guarantee_deductions','guarantee_entries','payment_adjustments','payments','reservations','vehicles'])
+      for(const [section,rows] of Object.entries(archive.data))assert.equal(archive.counts[section],rows.length)
+      assert.doesNotMatch(JSON.stringify(archive),/"(public_token|checkout_payment_key|idempotency_key|request_key|receipt_snapshot|national_id_number|driving_license_number|password|secret[^"]*)"\s*:/i)
     })
 
     await t.test('suspension blocks an existing session and reactivation restores login', async () => {
