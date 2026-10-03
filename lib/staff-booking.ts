@@ -66,7 +66,7 @@ export function parseStaffBooking(raw: unknown, now = Date.now()): StaffBookingI
   return result
 }
 
-export function staffBookingQuote(input: StaffBookingInput, vehicle: { daily_rate: number; security_deposit: number }, content: SiteContent): StaffBookingQuote {
+export function staffBookingQuote(input: Pick<StaffBookingInput,'pickupAt'|'returnAt'|'paymentMode'|'optionIds'|'pickupLocation'|'returnLocation'|'deliveryAddress'>, vehicle: { daily_rate: number; security_deposit: number }, content: SiteContent): StaffBookingQuote {
   if (!content.agency.payment.allowedModes.includes(input.paymentMode)) throw new Error('Ce mode de paiement n’est pas autorisé.')
   if (![input.pickupLocation, input.returnLocation].every(id => content.pickupLocations.some(place => place.id === id))) throw new Error('Lieu invalide.')
   if ([input.pickupLocation, input.returnLocation].includes('delivery') && !input.deliveryAddress) throw new Error('L’adresse de livraison est obligatoire.')

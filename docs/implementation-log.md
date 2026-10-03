@@ -2,6 +2,39 @@
 
 Ce document suit les principales modifications techniques, les décisions prises et les validations effectuées.
 
+## 2 octobre 2026 — Encaissements de location, première étape
+
+- Permission convenue : réceptionniste autonome pour les encaissements réels et vérifications bancaires; paiement en ligne validé uniquement côté serveur; aucune suppression/réécriture. Cautions séparées et demandes de correction/remboursement avec approbation propriétaire restent à implémenter, pas à saisir comme des locations.
+- Nouvelle page Paiements : dossier/solde/en attente, espèces, terminal accepté, virement à vérifier, référence obligatoire hors espèces, note et confirmation explicite. Tentative conservée dans la session du navigateur avant envoi; reprise après interruption avec la même clé.
+- Nouvelle API `/api/gestion/payments` et migration additive `20261002210000_staff_payment_collections.sql` : RPC authentifiés, contrôle du profil actif verrouillé, idempotence persistée, verrou du dossier, limite du solde moins les encaissements en attente, référence bancaire/terminal unique sur les nouvelles transactions actives. Ancien RPC retiré aux utilisateurs authentifiés; ancienne route POST redirigée vers la validation sécurisée.
+- Virement annoncé : montant non ajouté au payé; confirmation/refus par réceptionniste après vérification bancaire, motif obligatoire conservé dans l’audit. Paiements en ligne et espèces ne peuvent pas être transformés via cette action.
+- Détails : acteur, date Casablanca, référence, note, date d’encaissement. Propriétaire : historique sécurisé lisible avec valeurs avant/après et motif; réceptionniste refusé à cet endpoint. Audit existant en base conservé.
+- Contrôle visuel a révélé un décalage d’une heure entre les données de fuseau Chrome et Node pour Casablanca; dates d’encaissement/audit désormais formatées par le serveur et affichées telles quelles dans Paiements. PDF utilise aussi le serveur. Les autres écrans utilisant le fuseau du navigateur doivent être revus séparément.
+- Reçu PDF authentifié pour une transaction précise, sans exposer le token public du dossier. Nouveaux encaissements : snapshot au moment de la réception, montants figés et intitulés datés; anciens encaissements sans snapshot affichent les montants actuels. Simulation explicitement signalée dans le PDF. Générateur/fonts existants réutilisés; limites Unicode/bidi antérieures non résolues par cette étape.
+- `20261002200000` appliquée à la base partagée par le propriétaire, sortie confirmée dans le chat; véhicule en lecture seule validé manuellement. Préavis de remplacement traité manuellement, remplacement distinct futur.
+- Tests uniquement locaux : aucune réservation partagée modifiée, aucun push de migration à distance, aucun commit/push Git. Migration d’encaissements à vérifier en dry-run avant application par le propriétaire.
+- Validation : 22 tests applicatifs, 78 contrôles SQL et 10 tests Auth/API/navigateur réussis; reçus et écrans réceptionniste/propriétaire inspectés visuellement. Build/TypeScript réussis. Paiements simultanés, références dupliquées, reprise, permissions d’audit et téléchargement PDF authentifié testés.
+- À compléter : cautions, approbations de remboursement/correction, pagination avancée de l’historique (actuellement 1 000 lignes maximum), stockage/archives de documents communs aux installations. Ne pas déclarer l’ensemble Paiements terminé.
+
+## 2 octobre 2026 — Édition ordinaire sans remplacement de véhicule
+
+- Décision corrigée avec le propriétaire : un remplacement n’est pas une modification ordinaire; il nécessite un workflow séparé avec accord du client, motif, disponibilité, impact financier et documents, puis inspections si la location a commencé. Ce workflow n’est pas encore implémenté.
+- Véhicule désormais en lecture seule dans l’éditeur; dates, lieux, adresse/vol et options restent modifiables avant départ. Tarif journalier réservé conservé; aucune substitution automatique en cas d’indisponibilité.
+- API refuse le changement de véhicule au récapitulatif comme à la sauvegarde. Migration additive `20261002200000_lock_vehicle_on_reservation_edits.sql` bloque aussi la substitution côté base; `20261002190000` déjà appliquée par le propriétaire reste inchangée.
+- Tests manuels précédents : prolongation du dossier `BTM-C9ECC7F54F` de 5 à 6 jours (1 600 → 1 920 DH), ajout/persistance du siège enfant (2 160 DH), statut Demande et payé 0 DH conservés.
+- L’historique global en lecture seule est disponible dans `/gestion/historique` avec acteur, date, motif et valeurs avant/après.
+- Nouvelle migration non appliquée à distance par l’assistant. Aucun commit/push dans cette étape.
+- Validation : build de production, TypeScript, 20 tests applicatifs, 58 contrôles SQL et 10 tests Auth/API/navigateur réussis; API falsifiée refusée et véhicule en lecture seule vérifié dans le navigateur.
+
+## 2 octobre 2026 — Modification des réservations avant départ
+
+- Accord : demandes/confirmations avant départ, dates/véhicule/lieux/options, motif obligatoire, récapitulatif avant/après et disponibilité recontrôlée; personnel autonome et actions tracées.
+- Ajout de « Modifier la réservation » dans Ouvrir, formulaire séparé en heure de Casablanca, contrôle de durée et disponibilité excluant uniquement le dossier authentifié.
+- Prix recalculé par le serveur : tarif verrouillé du même véhicule conservé, nouveau véhicule au tarif courant; encaissements, client, statut et mode de paiement conservés. Réduction sous le montant payé explicitement bloquée : remboursement séparé nécessaire.
+- Nouvelle migration additive `20261002190000_amend_staff_reservations.sql` : snapshots et audit, RPC sécurisé/idempotent, protection contre éditions simultanées, nouveaux paiements et holds concurrents. Appliquée d’abord à la base locale de test puis à la base partagée par le propriétaire (sortie confirmée dans le chat).
+- Contrats : préparation verrouillée côté Postgres; contrat préparé/signé bloque l’édition ordinaire. Avenants non implémentés. Les archives CMS historiques de toutes les installations doivent être synchronisées avant déploiement commun; stockage local distinct sur deux machines reste une limite existante.
+- Validation locale : build de production et TypeScript réussis; 19 tests applicatifs, 55 contrôles SQL, suite signatures et 10 tests Auth/API/navigateur incluant l’éditeur réussis. Validation manuelle et application distante de la nouvelle migration encore à effectuer. Rien commité/poussé dans cette étape.
+
 ## 2 octobre 2026 — Durée invalide distincte de l’indisponibilité
 
 - Retour manuel : confirmation rend le véhicule indisponible pour les dates chevauchantes, annulation le rend de nouveau sélectionnable.
@@ -206,3 +239,58 @@ Validation effectuée pour cette version : compilation de production Next.js ré
 - Les anciens brouillons sont renouvelés ; les archives signées restent immuables. La signature vérifie toujours la version complète des données internes pour empêcher une modification concurrente.
 - Validation : TypeScript et suite d’intégration signatures réussis, incluant confidentialité des champs partenaires et conservation de la préparation interne.
 - Compilation de production réussie avec Webpack/WebAssembly (module natif bloqué par Windows) ; serveur local redémarré et page de connexion vérifiée.
+
+## 2 octobre 2026 — Franchise assurance, circuit indépendant
+
+- Montant positif défini par le propriétaire dans Véhicules, sans règle de durée; réutilisation de `security_deposit`, libellé « Franchise assurance ».
+- Montant convenu figé dans chaque réservation. Les nouvelles préparations de contrat utilisent ce montant, pas une nouvelle valeur du véhicule.
+- Panneau dédié dans le dossier réservation et la page Paiements; aucun mélange avec les encaissements/solde de location.
+- Réception espèces/terminal ou virement annoncé puis vérifié/refusé par le personnel actif; retries persistants et verrouillage transactionnel.
+- Blocage en base de la remise (`in_progress`) sans réception intégrale vérifiée. Création et confirmation restent possibles auparavant.
+- Restitution du reste détenu après clôture/annulation; retenue documentée demandée par le personnel et approuvée/refusée uniquement par le propriétaire; audit acteur/motif.
+- Justificatifs PDF dédiés, authentifiés, avec montants figés et heure Casablanca. Mise à jour des libellés français.
+- Validation : 24 tests applicatifs, 109 vérifications SQL locales, 11 tests Auth/HTTP/navigateur, TypeScript et build production réussis. Capture du panneau et rendu PDF vérifiés visuellement (fixtures TEST locales).
+- Nouvelle migration `20261002220000_franchise_assurance_workflow.sql` appliquée uniquement à la base locale de test. Aucune application distante, aucun commit/push ni changement de réservation réelle dans cette étape. Les migrations déjà appliquées restent inchangées.
+- À tester après application distante par le propriétaire : montant par voiture, réception partielle/virement, remise bloquée puis permise, restitution et décision propriétaire. Les anciens dossiers à montant zéro nécessitent une régularisation explicite; aucune fausse réception n’a été créée au backfill.
+- Restent distincts : stockage de pièces jointes (les références textuelles sont conservées), remplacement de véhicule et avenants de contrat.
+
+## 3 octobre 2026 — Paiement intégral avant remise du véhicule
+
+- Décision de l’agence : confirmation possible avant règlement intégral, mais remise interdite tant que location et franchise assurance ne sont pas intégralement reçues et vérifiées.
+- Nouvelle migration `20261003090000_require_full_rental_payment_before_handover.sql` : garde transactionnelle en base, paiements terminés nets des remboursements, exclusion des virements en attente/échecs et des fonds de franchise assurance.
+- Nouvelle migration distincte `20261003090500_audit_vehicle_handover.sql` : événement `HANDOVER` avec acteur, statuts et montants vérifiés; aucun jeton public. Une tentative bloquée ne change pas le statut et ne crée pas de faux événement.
+- Message de refus clair dans l’API et rappel de la règle dans le dossier réservation.
+- Tests : 24 tests applicatifs, 122 vérifications SQL et 11 tests Auth/HTTP/navigateur locaux réussis; contrôle TypeScript et build production réussis. Cas couverts : confirmation sans paiement, location partiellement payée, virement non vérifié, remboursement réduisant le net, refus inchangé, remise autonome après paiement des deux montants, audit sans jeton.
+- Ports Windows habituels réservés : ports alternatifs utilisés uniquement pendant les tests; `supabase/config.toml` restauré à l’identique, base locale de test arrêtée en conservant ses données.
+- Aucune migration appliquée à distance, aucun changement de réservation réelle, aucun commit/push dans cette étape. Les migrations déjà appliquées (dont `20261002220000_franchise_assurance_workflow.sql`) restent inchangées. Les deux nouvelles migrations doivent être vérifiées en dry-run avant application distante par l’utilisateur.
+
+## 3 octobre 2026 — Historique sécurisé du propriétaire
+
+- Nouvel écran `/gestion/historique`, visible uniquement par le propriétaire : filtres dossier/type/auteur/période, pagination stable par curseur, motif, auteur, heure Casablanca et détail avant/après.
+- Réservations et remises, paiements de location, mouvements de franchise assurance et demandes de retenue sont réunis sans réécrire ni supprimer l’audit existant. Les événements automatiques restent visibles et identifiables.
+- Défense en profondeur : contrôle propriétaire dans l’API, RLS existante, lecture avec session utilisateur, projection explicite des seuls champs métier. Aucun snapshot brut, jeton public, clé de checkout, requête interne, reçu archivé ou document signé n’est exposé.
+- Aucune migration : l’écran utilise `audit_logs` et sa politique propriétaire déjà déployées.
+- Validation locale : 28 tests applicatifs et 11 tests Auth/API/navigateur réussis, incluant accès propriétaire, refus réceptionniste, menu masqué, filtres/détails et absence de secrets dans la réponse. TypeScript et build production réussis.
+
+## 3 octobre 2026 — Corrections et remboursements de location
+
+- Migration additive `20261003170000_payment_adjustment_workflow.sql` : demandes immuables et idempotentes, lecture équipe active, aucune écriture directe, décision propriétaire obligatoire.
+- Deux traitements explicites : correction comptable sans sortie d’argent, ou remboursement réellement exécuté avec mode et référence. Les remboursements en ligne sont refusés tant qu’un prestataire réel n’est pas intégré.
+- Une approbation ajoute une écriture `refund` terminée et reliée à la demande; le paiement source reste inchangé. Verrou dossier puis paiement, montant disponible réservé par les demandes en attente, net payé jamais négatif et retry sans doublon.
+- Interface Paiements : formulaire documenté, file des demandes, décision propriétaire avec confirmation, acteurs/motifs/heures Casablanca et résultat visible dans l’historique sécurisé. Libellé de restitution de franchise corrigé en « Effectuée » dans l’audit.
+- Validation locale : 30 tests applicatifs, 150 assertions transactionnelles SQL et 11 tests Auth/API/navigateur réussis. Test réel du navigateur : demande réceptionniste, refus API de sa décision, approbation propriétaire, paiement original intact et une seule écriture corrective.
+- La migration a été appliquée uniquement à la base locale de test. Aucun push distant, aucun commit et aucune modification d’une migration déjà appliquée.
+
+## 3 octobre 2026 — Affichage des heures Casablanca
+
+- API réservations : libellés et jours de départ/retour calculés côté serveur avec Africa/Casablanca. Tableau de bord, liste, dossier et mouvements du planning affichent ces valeurs sans recalcul du fuseau dans le navigateur.
+- Prévisualisation du contrat : libellés transmis séparément du document signé; aucun changement de snapshot, hash, signature, PDF archivé ou date enregistrée.
+- Vérifications : 26 tests applicatifs, test navigateur isolé simulant les anciennes règles Maroc (UTC au lieu de UTC+1), TypeScript et build production réussis. Aucun test connecté à la base distante; aucune migration nécessaire.
+- Portée : affichage des dates enregistrées. Conversion des nouvelles saisies datetime-local et choix initial du jour du planning restent des mécanismes distincts, non modifiés dans cette étape.
+
+## 2026-10-03 — Fusion avec le travail partagé
+
+- Fusion du commit partagé dd2c7d8 avec les contrats BTM DRIVE sans divulgation des informations partenaires.
+- Résolution du conflit du contrat : conservation du verrou Supabase des réservations, de la franchise figée et de la projection privée/publique des données partenaires.
+- Conservation des deux historiques de modifications.
+- Vérification : 30 tests unitaires, intégrations signatures/opérations et TypeScript réussis. Tests Supabase locaux non exécutés : Docker indisponible ; migrations distantes non appliquées pendant la fusion.

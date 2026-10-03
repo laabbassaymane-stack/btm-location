@@ -30,7 +30,7 @@ export async function contractPdf(contract:Contract){
   text(`Véhicule : ${contract.vehicle.name} · Immatriculation : ${contract.vehicle.registration}`)
   text(`Départ : ${date(contract.pickupAt)} · ${contract.pickupLocation}`);text(`Retour : ${date(contract.returnAt)} · ${contract.returnLocation}`)
   text(`Tarif journalier : ${contract.dailyRate} DH · Total de location : ${contract.total} DH`)
-  text(`Caution : ${contract.vehicle.deposit} DH · Kilométrage inclus : ${contract.vehicle.includedKm} km/jour`)
+  text(`Franchise assurance : ${contract.vehicle.deposit} DH · Kilométrage inclus : ${contract.vehicle.includedKm} km/jour`)
   text(`Kilomètre supplémentaire : ${contract.vehicle.extraKm} DH`)
   y-=15;text('CONDITIONS DE LOCATION',13)
   for(const paragraph of contract.terms.split('\n')){if(paragraph.trim())text(paragraph);else y-=8}

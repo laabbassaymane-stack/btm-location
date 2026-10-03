@@ -49,7 +49,7 @@ Les alertes sont actualisées toutes les minutes tant que la page est ouverte. A
 
 Les immobilisations utilisent `vehicle_blocks`, donc le contrôle de disponibilité et les réservations existants les prennent en compte. Une réservation confirmée incompatible est refusée avant création du blocage. Si le calendrier refuse l’écriture, l’API signale explicitement que le dossier a été sauvegardé mais que l’immobilisation doit être corrigée et réessayée.
 
-Appliquer `supabase/migrations/20261002190000_guard_maintenance_booking_conflicts.sql` au projet Supabase avant le déploiement. Son trigger utilise le même verrou de véhicule que les transactions de réservation et vérifie aussi les réservations temporaires (`reservation_holds`) ; il protège contre une réservation et un blocage créés simultanément. Cette migration n’a pas été appliquée depuis ce dépôt : le CLI a signalé `ProjectRefNotLinkedError`.
+Appliquer `supabase/migrations/20261003180000_guard_maintenance_booking_conflicts.sql` au projet Supabase avant le déploiement. Son trigger utilise le même verrou de véhicule que les transactions de réservation et vérifie aussi les réservations temporaires (`reservation_holds`) ; il protège contre une réservation et un blocage créés simultanément. Cette migration n’a pas encore été appliquée à la base distante.
 
 ## Vérification
 

@@ -9,6 +9,7 @@ import type {
   VehicleUpdateInput,
 } from './admin-types'
 import type { StaffBookingConfig, StaffBookingInput, StaffBookingQuote } from './staff-booking'
+import type { AmendmentInput, AmendmentCurrent, AmendmentReview } from './reservation-amendment'
 
 export class AdminRequestError extends Error {
   constructor(
@@ -46,6 +47,14 @@ async function request<T>(
 }
 
 export const adminClient = {
+  paymentAdjustments: () => request<import('./payment-adjustment').PaymentAdjustment[]>('payment-adjustments'),
+  managePaymentAdjustment: (input:import('./payment-adjustment').AdjustmentRequest|import('./payment-adjustment').AdjustmentDecision) => request<{id:string}>('payment-adjustments',{method:'POST',body:JSON.stringify(input)}),
+  franchiseAssurance: (id:string) => request<import('./franchise-assurance').GuaranteeData>(`franchise-assurance?reservation=${encodeURIComponent(id)}`),
+  manageFranchiseAssurance: (input:import('./franchise-assurance').GuaranteeInput) => request<{id:string}>('franchise-assurance',{method:'POST',body:JSON.stringify(input)}),
+  amendment: (id:string) => request<{current:AmendmentCurrent}>(`reservations?id=${encodeURIComponent(id)}`),
+  amendmentAvailability: (id:string,start:string,end:string,signal:AbortSignal) => request<{availability:Record<string,boolean>}>(`reservations?${new URLSearchParams({id,pickupAt:start,returnAt:end})}`,{signal}),
+  previewAmendment: (input:AmendmentInput) => request<AmendmentReview>('reservations',{method:'PATCH',body:JSON.stringify({...input,preview:true})}),
+  saveAmendment: (input:AmendmentInput,review:AmendmentReview) => request<{id:string}>('reservations',{method:'PATCH',body:JSON.stringify({...input,review})}),
   reservationConfig: () => request<StaffBookingConfig>('reservations'),
   quoteReservation: (input: StaffBookingInput) => request<{quote:StaffBookingQuote}>('reservations', { method:'POST',body:JSON.stringify({...input,preview:true}) }),
   createReservation: (input: StaffBookingInput, quote: StaffBookingQuote) => request<{id:string;reference:string;status:string}>('reservations', { method:'POST',body:JSON.stringify({...input,quote}) }),
@@ -103,21 +112,11 @@ export const adminClient = {
     request<StaffClient[]>('data/clients'),
 
   payments: () =>
-    request<StaffPayment[]>('data/payments'),
+    request<StaffPayment[]>('payments'),
 
-  manualPayment: (
-    reservationId: string,
-    amountDh: number,
-    method: string
-  ) =>
-    request<StaffPayment>('data/payments', {
-      method: 'POST',
-      body: JSON.stringify({
-        reservationId,
-        amountDh,
-        method,
-      }),
-    }),
+  paymentAudit: (id:string) => request<import('./manual-payment').PaymentAudit[]>(`payments?audit=${encodeURIComponent(id)}`),
+  collectPayment: (input:ReturnType<typeof import('./manual-payment').parseManualPayment>) => request<{id:string;status:string}>('payments',{method:'POST',body:JSON.stringify(input)}),
+  verifyTransfer: (id:string,accept:boolean,reason:string) => request<{id:string}>('payments',{method:'PATCH',body:JSON.stringify({id,accept,reason})}),
 
   accounts: () =>
     request<StaffAccount[]>('data/users'),

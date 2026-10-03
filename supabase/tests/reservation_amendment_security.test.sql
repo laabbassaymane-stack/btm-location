@@ -1,0 +1,12 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+select plan(7);
+select has_column('public','reservations','contract_prepared_at','prepared contracts protected');
+select has_table('public','reservation_amendments','immutable amendment snapshots exist');
+select is(has_function_privilege('authenticated','public.amend_staff_reservation(uuid,jsonb,jsonb,numeric)','EXECUTE'),false,'staff cannot forge amendment pricing');
+select is(has_function_privilege('anon','public.amend_staff_reservation(uuid,jsonb,jsonb,numeric)','EXECUTE'),false,'anonymous amendments denied');
+select is(has_table_privilege('authenticated','public.reservation_amendments','UPDATE'),false,'staff cannot rewrite history');
+select is(has_function_privilege('authenticated','public.freeze_reservation_contract(uuid,uuid)','EXECUTE'),false,'contract protection is server-only');
+select is(has_function_privilege('service_role','public.amend_staff_reservation(uuid,jsonb,jsonb,numeric)','EXECUTE'),true,'secured server can amend');
+select * from finish();
+rollback;

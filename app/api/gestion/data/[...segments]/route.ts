@@ -1,5 +1,7 @@
 import { operationRecords } from '@/lib/operations-store'
 import { createClient } from "@/lib/supabase/server"
+import { reservationTimeDisplay } from '@/lib/reservation-time-display'
+import { POST as collectPayment } from '@/app/api/gestion/payments/route'
 import { createAdminClient } from "@/lib/supabase/admin"
 import type {
   StaffReservation,
@@ -278,70 +280,6 @@ async function getPaymentsFromSupabase() {
   })
 }
 
-async function createManualPaymentInSupabase(request: Request) {
-  const input = await request.json().catch(() => null)
-  const amount = Number(input?.amountDh)
-  const methodMap = {
-    cash: "cash",
-    transfer: "bank_transfer",
-    terminal: "card_terminal",
-  } as const
-  const method = methodMap[input?.method as keyof typeof methodMap]
-
-  if (
-    !input?.reservationId ||
-    !Number.isFinite(amount) ||
-    amount <= 0 ||
-    !method
-  ) {
-    return Response.json(
-      { message: "Paiement manuel invalide." },
-      { status: 400 }
-    )
-  }
-
-  const staff = await getAuthenticatedStaff()
-  if (staff.error) return staff.error
-
-  const { data, error: paymentError } = await staff.supabase.rpc(
-    "record_manual_payment",
-    {
-      p_reservation_id: String(input.reservationId),
-      p_amount: amount,
-      p_method: method,
-    }
-  )
-  const payment = data?.[0]
-
-  if (paymentError || !payment) {
-    if (paymentError?.code === "P0002") {
-      return Response.json({ message: "Réservation introuvable." }, { status: 404 })
-    }
-    if (paymentError?.code === "P0001") {
-      return Response.json(
-        { message: paymentError.message === "reservation_cancelled"
-          ? "Cette réservation est annulée."
-          : "Le montant dépasse le solde restant." },
-        { status: 409 }
-      )
-    }
-    console.error("Unable to create manual payment:", paymentError)
-    return Response.json(
-      { message: "Impossible d’enregistrer le paiement." },
-      { status: 500 }
-    )
-  }
-
-  return Response.json({
-    id: payment.payment_id,
-    reservationReference: payment.booking_reference,
-    amountDh: payment.amount,
-    date: payment.received_at,
-    method: payment.method,
-    status: "validated",
-    source: "manual",
-  })
-}
 
 async function getReservationsFromSupabase() {
   const supabase = await createClient()
@@ -449,6 +387,7 @@ async function getReservationsFromSupabase() {
         : "Véhicule inconnu",
       startAt: reservation.pickup_at,
       endAt: reservation.return_at,
+      ...reservationTimeDisplay(reservation.pickup_at, reservation.return_at),
       pickupLocation:
         locationLabels[reservation.pickup_location] ??
         reservation.pickup_location,
@@ -588,6 +527,9 @@ async function updateReservationInSupabase(
         invalid_status_transition: "Cette transition de statut n’est pas autorisée.",
         vehicle_unavailable: "Le véhicule est indisponible pour cette période.",
         advance_required: "L’avance requise doit être encaissée avant la confirmation.",
+        franchise_assurance_required: "La franchise assurance doit être intégralement reçue et vérifiée avant la remise du véhicule.",
+        rental_balance_required: "Le solde de location doit être intégralement payé et vérifié avant la remise du véhicule. Un virement en attente ne compte pas comme payé.",
+        franchise_assurance_not_configured: "Le montant de franchise assurance n’est pas configuré pour ce dossier. Contactez le propriétaire.",
       }
       return Response.json(
         { message: messages[updateError.message] ?? "Impossible de modifier la réservation." },
@@ -830,7 +772,7 @@ async function createVehicleInSupabase(request: Request) {
 
   const numericFields = [
     ["dailyPriceDh", 0.01, null, false, "Le tarif journalier"],
-    ["securityDepositDh", 0, null, false, "La caution"],
+    ["securityDepositDh", 0.01, null, false, "La franchise assurance"],
     ["includedKm", 0, null, true, "Le kilométrage inclus"],
     ["extraKmPriceDh", 0, null, false, "Le tarif kilométrique"],
     ["seats", 1, 9, true, "Le nombre de places"],
@@ -1151,7 +1093,7 @@ async function updateVehicleInSupabase(
 
   const numericFields = [
     ["dailyPriceDh", "daily_rate", 0.01, null, false, "Le tarif journalier"],
-    ["securityDepositDh", "security_deposit", 0, null, false, "La caution"],
+    ["securityDepositDh", "security_deposit", 0.01, null, false, "La franchise assurance"],
     ["includedKm", "included_km", 0, null, true, "Le kilométrage inclus"],
     [
       "extraKmPriceDh",
@@ -1491,7 +1433,7 @@ async function handle(
     resource === "payments" &&
     !id
   ) {
-    return createManualPaymentInSupabase(request)
+    return collectPayment(request)
   }
 
   try {
@@ -1577,8 +1519,11 @@ async function handle(
 
     const payload = await backendJson(response)
 
+    const output = method === "GET" ? unwrapList(payload) : payload ?? {}
     return Response.json(
-      method === "GET" ? unwrapList(payload) : payload ?? {},
+      resource === 'reservations' && method === 'GET'
+        ? (output as StaffReservation[]).map(item => ({...item, ...reservationTimeDisplay(item.startAt, item.endAt)}))
+        : output,
       {
         headers: {
           "Cache-Control": "no-store",

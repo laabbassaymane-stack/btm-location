@@ -82,12 +82,12 @@ select is(
   'confirmed', 'confirmation is committed by the RPC'
 );
 select lives_ok(
-  $$select * from public.record_manual_payment('40000000-0000-0000-0000-000000000003', 60, 'cash')$$,
+  $$select public.collect_staff_payment('{"reservationId":"40000000-0000-0000-0000-000000000003","requestKey":"71000000-0000-4000-8000-000000000001","amountDh":60,"method":"cash"}')$$,
   'manual payment within the remaining balance succeeds'
 );
 select throws_ok(
-  $$select * from public.record_manual_payment('40000000-0000-0000-0000-000000000003', 50, 'cash')$$,
-  'P0001', 'payment_exceeds_balance', 'concurrent-safe balance validation rejects overpayment'
+  $$select public.collect_staff_payment('{"reservationId":"40000000-0000-0000-0000-000000000003","requestKey":"71000000-0000-4000-8000-000000000002","amountDh":50,"method":"cash"}')$$,
+  'P0001', 'payment_exceeds_collectible_balance', 'concurrent-safe balance validation rejects overpayment'
 );
 select is(
   (select sum(amount)::numeric from public.payments
