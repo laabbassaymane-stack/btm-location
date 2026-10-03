@@ -198,3 +198,11 @@ La connexion fonctionne, mais la table `vehicles` ne contient encore aucun véhi
 - Migration Supabase de protection des immobilisations préparée ; application distante non exécutée (projet non lié au CLI).
 
 Validation effectuée pour cette version : compilation de production Next.js réussie, TypeScript sans erreur, 17 tests unitaires réussis, suites d’intégration signatures/opérations réussies et contrôle Chrome des huit modules sur ordinateur/mobile. Le rendu imprimable de la facture a été contrôlé visuellement après correction des styles d’impression hérités.
+
+## 2026-10-03 — Contrat BTM DRIVE et partenaire interne
+
+- Les nouveaux contrats affichent le véhicule réellement remis sous BTM DRIVE sans ajouter de clause partenaire.
+- Nom, contact et autorisation partenaire restent dans la préparation propriétaire et sont exclus du snapshot client et des champs PDF.
+- Les anciens brouillons sont renouvelés ; les archives signées restent immuables. La signature vérifie toujours la version complète des données internes pour empêcher une modification concurrente.
+- Validation : TypeScript et suite d’intégration signatures réussis, incluant confidentialité des champs partenaires et conservation de la préparation interne.
+- Compilation de production réussie avec Webpack/WebAssembly (module natif bloqué par Windows) ; serveur local redémarré et page de connexion vérifiée.

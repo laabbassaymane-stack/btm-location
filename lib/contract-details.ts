@@ -20,7 +20,11 @@ export const contractFields = {
 } as const
 export const contractPaperFields = {authorization:'Autorisation',insurance:'Assurance',registrationCard:'Carte grise',technicalInspection:'Visite technique',roadTax:'Vignette',accessoriesChecked:'Accessoires'} as const
 export type ContractDetails = Partial<Record<keyof typeof contractFields,string>> & Partial<Record<keyof typeof contractPaperFields,boolean>>
-export const partnerClause = 'VÉHICULE D’UNE AGENCE PARTENAIRE : Lorsque le véhicule demandé est indisponible ou ne fait pas partie du parc de BTM DRIVE, BTM DRIVE peut proposer au client un véhicule mis à disposition par une agence partenaire. Le véhicule effectivement remis et son immatriculation sont indiqués au présent contrat. La location du client est établie sous le contrat de BTM DRIVE, qui reste son interlocuteur pour la location, et non sous le contrat de l’agence partenaire. L’agence doit vérifier l’autorisation de mise à disposition et la couverture d’assurance avant la remise du véhicule.'
+export const internalContractFields = new Set<string>(['partnerAgency','partnerContact','partnerAuthorization'])
+export const clientContractFields = Object.fromEntries(Object.entries(contractFields).filter(([key])=>!internalContractFields.has(key))) as Partial<typeof contractFields>
+export function clientContractDetails(details:ContractDetails):ContractDetails {
+  return Object.fromEntries(Object.entries(details).filter(([key])=>!internalContractFields.has(key)))
+}
 export function validateContractDetails(value:unknown):ContractDetails {
   if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('Données du contrat invalides.')
   const input=value as Record<string,unknown>,output:ContractDetails={}

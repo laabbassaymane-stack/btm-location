@@ -3,7 +3,7 @@ import fontkit from '@pdf-lib/fontkit'
 import {readFile} from 'node:fs/promises'
 import path from 'node:path'
 import type {Contract} from './contract-types'
-import {contractFields,contractPaperFields} from './contract-details'
+import {contractFields,clientContractFields,internalContractFields,contractPaperFields} from './contract-details'
 import {receiptTextRuns} from './receipt-text'
 import {pdfFontBytes} from './pdf-font'
 import {signatureDigest} from './agency-signature'
@@ -58,7 +58,9 @@ export async function originalContractPdf(c:Contract){
  function line(value:string,size=10,bold=false){const font=bold?fonts[3]:fonts[0];let text='';const flush=()=>{if(ay<55){annex=pdf.addPage([W,H]);ay=790}let x=35;for(const run of receiptTextRuns(text,fonts)){annex.drawText(run.text,{x,y:ay,size,font:bold&&run.font===fonts[0]?font:run.font});x+=run.font.widthOfTextAtSize(run.text,size)}ay-=size+5;text=''};for(const word of value.split(/\s+/)){const candidate=text?text+' '+word:word;const width=receiptTextRuns(candidate,fonts).reduce((n,r)=>n+r.font.widthOfTextAtSize(r.text,size),0);if(width>520&&text)flush();if(receiptTextRuns(word,fonts).reduce((n,r)=>n+r.font.widthOfTextAtSize(r.text,size),0)>520){for(const ch of word){if(receiptTextRuns(text+ch,fonts).reduce((n,r)=>n+r.font.widthOfTextAtSize(r.text,size),0)>520)flush();text+=ch}}else text=text?text+' '+word:word}if(text)flush()}
  line('BTM DRIVE S.A.R.L — ANNEXE AU CONTRAT',15,true);line(`Référence : ${c.reference} · Document : ${c.id}`,9);line(`${c.agency.address} · ${c.agency.phone} · ${c.agency.email}`,9)
  line('Données complémentaires du contrat',12,true)
- for(const [key,label] of Object.entries(contractFields)){const value=d[key as keyof typeof contractFields];if(value)line(`${label} : ${value}`)}
+ // Preserve the content of historical signed copies; new snapshots exclude internal fields.
+ const visibleFields=c.clientSignature&&Object.keys(d).some(key=>internalContractFields.has(key))?contractFields:clientContractFields
+ for(const [key,label] of Object.entries(visibleFields)){const value=d[key as keyof typeof clientContractFields];if(value)line(`${label} : ${value}`)}
  line(`Kilométrage inclus : ${c.vehicle.includedKm} km/jour · Kilomètre supplémentaire : ${c.vehicle.extraKm} DH`)
  line('Conditions complémentaires validées par l’agence',12,true)
  for(const paragraph of c.terms.split('\n'))if(paragraph.trim())line(paragraph)
