@@ -1,4 +1,4 @@
-import { operationRecords } from '@/lib/operations-store'
+import {partnerPublicVehicle} from '@/lib/partner-vehicle'
 import { createClient } from "@/lib/supabase/server"
 import { reservationTimeDisplay } from '@/lib/reservation-time-display'
 import { POST as collectPayment } from '@/app/api/gestion/payments/route'
@@ -49,6 +49,7 @@ type ReservationQueryRow = Pick<
   | "status"
   | "total_amount"
   | "internal_notes"
+  | "actual_vehicle"
 > & {
     customer: Pick<
       Database["public"]["Tables"]["customers"]["Row"],
@@ -312,7 +313,7 @@ async function getReservationsFromSupabase() {
   const { data, error } = await supabase
     .from("reservations")
     .select(
-      "id, booking_reference, pickup_at, return_at, pickup_location, return_location, status, total_amount, internal_notes, customer:customers!reservations_customer_id_fkey(full_name, phone), vehicle:vehicles!reservations_vehicle_id_fkey(brand, model), payments(amount, direction, status)"
+      "id, booking_reference, pickup_at, return_at, pickup_location, return_location, status, total_amount, internal_notes, actual_vehicle, customer:customers!reservations_customer_id_fkey(full_name, phone), vehicle:vehicles!reservations_vehicle_id_fkey(brand, model), payments(amount, direction, status)"
     )
     .order("created_at", { ascending: false })
 
@@ -336,11 +337,11 @@ async function getReservationsFromSupabase() {
     cancelled: "cancelled",
   }
 
-  const partners = await operationRecords('partner')
+
   const reservations = (data ?? []) as ReservationQueryRow[]
 
   const result: StaffReservation[] = reservations.map((reservation) => {
-    const partner = partners.find(p => p.data.reservationId === reservation.id && p.data.status !== 'Annulé')
+    const partner=partnerPublicVehicle(reservation.actual_vehicle)
     const completedPayments = reservation.payments.filter(
       (payment) => payment.status === "completed"
     )
@@ -382,9 +383,9 @@ async function getReservationsFromSupabase() {
       reference: reservation.booking_reference,
       clientName: reservation.customer?.full_name ?? "Client inconnu",
       clientPhone: reservation.customer?.phone ?? "",
-      vehicleName: reservation.vehicle
+      vehicleName: partner?.vehicleName || (reservation.vehicle
         ? `${reservation.vehicle.brand} ${reservation.vehicle.model}`
-        : "Véhicule inconnu",
+        : "Véhicule inconnu"),
       startAt: reservation.pickup_at,
       endAt: reservation.return_at,
       ...reservationTimeDisplay(reservation.pickup_at, reservation.return_at),
@@ -1259,13 +1260,13 @@ async function updateVehicleInSupabase(
         supabase
           .from("reservations")
           .select("id")
-          .eq("vehicle_id", vehicleId)
+          .eq("fleet_vehicle_id", vehicleId)
           .eq("status", "in_progress")
           .limit(1),
         supabase
           .from("reservations")
           .select("id")
-          .eq("vehicle_id", vehicleId)
+          .eq("fleet_vehicle_id", vehicleId)
           .eq("status", "confirmed")
           .gt("return_at", now)
           .limit(1),

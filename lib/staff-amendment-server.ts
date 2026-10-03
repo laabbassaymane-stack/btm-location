@@ -21,6 +21,7 @@ export async function loadAmendment(request:Request) {
     await freezeContractBooking(id,booking.public_token)
     return response('Un contrat a déjà été préparé. Un avenant est nécessaire; la modification directe est bloquée.')
   }
+  if(booking.partner_operation_id)return response('Un véhicule partenaire est affecté. Revenez au véhicule initial avant une modification de dates.')
   const blocked=amendmentBlocked(booking)
   if(blocked)return response(blocked)
   const start=url.searchParams.get('pickupAt'),end=url.searchParams.get('returnAt')
@@ -29,12 +30,12 @@ export async function loadAmendment(request:Request) {
     if(!Number.isFinite(from)||!Number.isFinite(to)||to-from<MIN_RENTAL_MS||to-from>90*86400000||from<Date.now()-60000)return response('Période invalide : minimum 3 jours complets.',400)
     const [vehicles,reservations,holds,blocks]=await Promise.all([
       db.from('vehicles').select('id,status').eq('id',booking.vehicle_id),
-      db.from('reservations').select('vehicle_id').eq('vehicle_id',booking.vehicle_id).neq('id',id).in('status',['confirmed','in_progress']).lt('pickup_at',end!).gt('return_at',start!),
+      db.from('reservations').select('fleet_vehicle_id').eq('fleet_vehicle_id',booking.vehicle_id).neq('id',id).in('status',['confirmed','in_progress']).lt('pickup_at',end!).gt('return_at',start!),
       db.from('reservation_holds').select('vehicle_id').eq('vehicle_id',booking.vehicle_id).neq('reservation_id',id).is('released_at',null).gt('expires_at',new Date().toISOString()).lt('starts_at',end!).gt('ends_at',start!),
       db.from('vehicle_blocks').select('vehicle_id').eq('vehicle_id',booking.vehicle_id).lt('starts_at',end!).gt('ends_at',start!),
     ])
     if(vehicles.error||reservations.error||holds.error||blocks.error)return response('Disponibilité indisponible.',503)
-    const unavailable=new Set([...reservations.data,...holds.data,...blocks.data].map(item=>item.vehicle_id))
+    const unavailable=new Set([...reservations.data.map(x=>({vehicle_id:x.fleet_vehicle_id})),...holds.data,...blocks.data].map(item=>item.vehicle_id))
     return Response.json({availability:Object.fromEntries(vehicles.data.map(v=>[v.id,v.status==='active'&&!unavailable.has(v.id)]))},{headers})
   }
   const payments=await db.from('payments').select('amount,direction,status').eq('reservation_id',id)

@@ -294,3 +294,11 @@ Validation effectuée pour cette version : compilation de production Next.js ré
 - Résolution du conflit du contrat : conservation du verrou Supabase des réservations, de la franchise figée et de la projection privée/publique des données partenaires.
 - Conservation des deux historiques de modifications.
 - Vérification : 30 tests unitaires, intégrations signatures/opérations et TypeScript réussis. Tests Supabase locaux non exécutés : Docker indisponible ; migrations distantes non appliquées pendant la fusion.
+
+## 2026-10-03 — Affectation transactionnelle des voitures partenaires
+
+- Ajout de l’affectation propriétaire avant préparation du contrat, avec occupation réelle du parc distincte du véhicule historique.
+- Périodes externes protégées par immatriculation normalisée, verrouillage et exclusion SQL ; retour au véhicule initial seulement si disponible.
+- Snapshot public du véhicule effectif pour contrats, listes et constats ; données fournisseur conservées privées.
+- Détection de versions et reprise idempotente, identité fournisseur figée, coûts modifiables.
+- Migration additive préparée, non appliquée à Supabase distant. Validation réussie : 32 tests unitaires, intégrations CMS/API partenaire, PostgreSQL isolé avec toutes les migrations, signatures et opérations, interface Chrome ordinateur/mobile, TypeScript et build de production. Le navigateur utilise des données simulées ; aucune écriture distante effectuée.
