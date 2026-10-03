@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { agency } from '@/lib/site-data'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { createClient } from '@/lib/supabase/server'
 import { receiptTextRuns } from '@/lib/receipt-text'
 import { pdfFontBytes } from '@/lib/pdf-font'
 import { receiptSignature } from '@/lib/signature-store'
@@ -38,29 +39,40 @@ export async function GET(request: Request) {
   const url = new URL(request.url)
   const reservationId = url.searchParams.get('reservation') ?? ''
   const token = url.searchParams.get('token') ?? ''
+  const paymentId = url.searchParams.get('payment') ?? ''
+  const guaranteeId = url.searchParams.get('guarantee') ?? ''
 
-  if (!reservationId || !token) {
+  // Staff download a specific transaction, never a public-token URL exposed in the UI.
+  if (paymentId || guaranteeId) {
+    const staff = await createClient()
+    const auth = await staff.auth.getUser()
+    if (auth.error || !auth.data.user) return Response.json({ message:'Connexion requise.' }, { status:401 })
+    const profile = await staff.from('profiles').select('role,is_active').eq('id',auth.data.user.id).single()
+    if (profile.error || !profile.data?.is_active || !['owner','receptionist'].includes(profile.data.role)) return Response.json({ message:'Accès non autorisé.' }, { status:403 })
+  }
+
+  if (!reservationId || (!token && !paymentId && !guaranteeId)) {
     return Response.json({ message: 'Justificatif introuvable.' }, { status: 404 })
   }
 
   const supabase = createAdminClient()
-  const { data, error } = await supabase
+  let bookingQuery = supabase
     .from('reservations')
     .select(
       'id, booking_reference, pickup_at, return_at, total_amount, customer:customers!reservations_customer_id_fkey(full_name), vehicle:vehicles!reservations_vehicle_id_fkey(brand, model)'
     )
     .eq('id', reservationId)
-    .eq('public_token', token)
-    .maybeSingle()
+  if (!paymentId && !guaranteeId) bookingQuery = bookingQuery.eq('public_token', token)
+  const { data, error } = await bookingQuery.maybeSingle()
 
   if (error || !data) {
     return Response.json({ message: 'Justificatif introuvable.' }, { status: 404 })
   }
-  const booking = data as ReceiptReservation
+  let booking = data as ReceiptReservation
 
   const { data: payments, error: paymentsError } = await supabase
     .from('payments')
-    .select('amount, direction, status, external_reference, received_at')
+    .select('id, amount, direction, status, external_reference, received_at, completed_at, receipt_snapshot')
     .eq('reservation_id', booking.id)
     .eq('status', 'completed')
     .order('received_at', { ascending: false })
@@ -69,22 +81,28 @@ export async function GET(request: Request) {
     return Response.json({ message: 'Impossible de générer le justificatif.' }, { status: 500 })
   }
 
-  const payment = payments?.find((item) => item.direction === 'payment')
+  const guarantee = guaranteeId ? await supabase.from('guarantee_entries').select('*').eq('id',guaranteeId).eq('reservation_id',booking.id).eq('status','completed').maybeSingle() : null
+  if (guaranteeId && (!guarantee?.data || guarantee.error)) return Response.json({message:'Justificatif introuvable.'},{status:404})
+  const entry = guarantee?.data
+  const payment = entry ? {id:entry.id,amount:entry.amount,direction:'payment',status:entry.status,external_reference:entry.reference,received_at:entry.created_at,completed_at:entry.verified_at,receipt_snapshot:entry.receipt_snapshot} : payments?.find((item) => item.direction === 'payment' && (!paymentId || item.id === paymentId))
   if (!payment) {
     return Response.json({ message: 'Aucun paiement validé.' }, { status: 404 })
   }
 
-  const netPaid = (payments ?? []).reduce(
+  const snapshot = payment.receipt_snapshot as (Partial<ReceiptReservation> & {paidDh?:number;requiredDh?:number;heldDh?:number}) | null
+  if (snapshot) booking = { ...booking, ...snapshot, id:booking.id }
+  const netPaid = snapshot?.paidDh ?? (payments ?? []).reduce(
     (sum, item) => sum + (item.direction === 'refund' ? -item.amount : item.amount),
     0
   )
   const refunded = netPaid <= 0
+  const demo = (payment.external_reference ?? '').startsWith('DEMO-')
 
   const document = await PDFDocument.create()
   document.registerFontkit(pdfFontkit)
   document.setTitle(`Justificatif ${booking.booking_reference}`)
   document.setAuthor(agency.name)
-  document.setSubject('Justificatif de paiement de réservation')
+  document.setSubject(entry?'Justificatif de franchise assurance':'Justificatif de paiement de réservation')
   const page = document.addPage([595.28, 841.89])
   const [regularBytes,boldBytes,arabicBytes,extendedBytes] = await Promise.all([
     readFile(path.join(process.cwd(),'node_modules/@fontsource/noto-sans/files/noto-sans-latin-400-normal.woff')),
@@ -108,9 +126,9 @@ export async function GET(request: Request) {
   const right = 545
 
   page.drawText('BTM DRIVE', { x: left, y: 785, size: 10, font: bold, color: red })
-  page.drawText('JUSTIFICATIF DE PAIEMENT', { x: left, y: 746, size: 23, font: bold, color: black })
-  page.drawText(refunded ? 'REMBOURSE' : 'PAIEMENT RECU', {
-    x: refunded ? 454 : 448,
+  page.drawText(entry?'FRANCHISE ASSURANCE':'JUSTIFICATIF DE PAIEMENT', { x: left, y: 746, size: 23, font: bold, color: black })
+  page.drawText(entry?(entry.kind==='collection'?'RECEPTION':entry.kind==='return'?'RESTITUTION':'RETENUE'):demo ? 'DEMONSTRATION' : refunded ? 'REMBOURSE' : 'PAIEMENT RECU', {
+    x: 435,
     y: 785,
     size: 10,
     font: bold,
@@ -119,24 +137,24 @@ export async function GET(request: Request) {
   page.drawLine({ start: { x: left, y: 728 }, end: { x: right, y: 728 }, thickness: 1.3, color: black })
 
   page.drawRectangle({ x: left, y: 665, width: 495, height: 42, color: warning })
-  page.drawText("Ce document confirme le paiement. La réservation reste soumise à", {
+  page.drawText(entry ? 'Mouvement de franchise assurance, distinct du règlement de location.' : demo ? 'Paiement simulé : aucune transaction réelle.' : "Ce document confirme le paiement. La réservation reste soumise à", {
     x: 63, y: 686, size: 10, font: regular, color: black,
   })
-  page.drawText("la confirmation de l'agence.", {
+  page.drawText(entry ? 'Ce montant ne modifie pas le solde de la location.' : demo ? "La réservation reste soumise à la confirmation de l'agence." : "la confirmation de l'agence.", {
     x: 63, y: 672, size: 10, font: regular, color: black,
   })
 
   const fields = [
     ['Réservation', booking.booking_reference],
-    ['Transaction', payment.external_reference ?? '-'],
-    ['Date du paiement', dateTime(payment.received_at)],
+    ['Transaction', payment.external_reference ?? payment.id],
+    [entry?'Date du mouvement':'Date du paiement', dateTime(payment.completed_at ?? payment.received_at)],
     ['Client', booking.customer?.full_name ?? '-'],
     ['Véhicule', booking.vehicle ? `${booking.vehicle.brand} ${booking.vehicle.model}` : '-'],
     ['Période', `${dateTime(booking.pickup_at)} - ${dateTime(booking.return_at)}`],
-    ['Montant initialement payé', money(payment.amount)],
-    ['Montant net payé', money(Math.max(0, netPaid))],
-    ['Total de la location', money(booking.total_amount)],
-    ['Solde indicatif', money(Math.max(0, booking.total_amount - netPaid))],
+    [entry?(entry.kind==='collection'?'Montant reçu':entry.kind==='return'?'Montant restitué':'Montant retenu'):'Montant de ce paiement', money(payment.amount)],
+    [entry?'Franchise assurance convenue':snapshot ? 'Montant net payé à cette date' : 'Montant net payé actuel', money(entry?(snapshot?.requiredDh??0):Math.max(0, netPaid))],
+    [entry?'Montant détenu après ce mouvement':'Total de la location', money(entry?(snapshot?.heldDh??0):booking.total_amount)],
+    [entry?'Type de mouvement':snapshot ? 'Solde à cette date' : 'Solde indicatif actuel', entry?(entry.kind==='collection'?'Réception vérifiée':entry.kind==='return'?'Restitution au client':'Retenue approuvée'):money(Math.max(0, booking.total_amount - netPaid))],
   ]
 
   fields.forEach(([label, rawValue], index) => {
@@ -160,7 +178,7 @@ export async function GET(request: Request) {
     page.drawLine({ start: { x, y: y - 36 }, end: { x: x + width, y: y - 36 }, thickness: 0.7, color: line })
   })
 
-  const signature = await receiptSignature(signatureDigest(JSON.stringify({booking,payments})))
+  const signature = await receiptSignature(signatureDigest(JSON.stringify({booking,payments,entry})))
   if (signature) {
     const image = await document.embedPng(Buffer.from(signature.image.split(',')[1], 'base64'))
     const fit = image.scaleToFit(170, 55)
@@ -189,7 +207,7 @@ export async function GET(request: Request) {
     bytes.byteOffset,
     bytes.byteOffset + bytes.byteLength
   ) as ArrayBuffer
-  const filename = `BTM-justificatif-${booking.booking_reference}.pdf`
+  const filename = `BTM-${entry?'franchise-assurance':'justificatif'}-${booking.booking_reference}${(guaranteeId||paymentId)?`-${(guaranteeId||paymentId).slice(0,8)}`:''}.pdf`
 
   return new Response(body, {
     headers: {

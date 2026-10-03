@@ -19,6 +19,10 @@ export type StaffReservation = {
   vehicleName: string
   startAt: string
   endAt: string
+  startLabel: string
+  endLabel: string
+  startDay: string
+  endDay: string
   pickupLocation: string
   returnLocation: string
   status: BookingStatus
@@ -95,6 +99,17 @@ export type StaffClient = {
 }
 export type StaffPayment = {
   id: string
+  reservationId?: string
+  reference?: string
+  notes?: string
+  recordedBy?: string
+  verifiedAt?: string | null
+  dateLabel?: string
+  verifiedLabel?: string | null
+  verifiable?: boolean
+  isDemo?: boolean
+  hasReceipt?: boolean
+  direction: 'payment' | 'refund'
   reservationReference: string
   amountDh: number
   date: string

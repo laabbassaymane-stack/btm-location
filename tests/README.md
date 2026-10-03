@@ -46,3 +46,52 @@ bookings and verifies concurrent retries, availability conflicts/checkout holds,
 server prices, existing-customer reuse, creation auditing, zero implicit payments,
 and the browser form's quote invalidation. These bookings never touch the remote
 project.
+
+The staff suite also exercises pre-departure amendments: excluding the booking's
+own availability, concurrent idempotent retries, stale versions/forged totals,
+payment changes after preview, preservation of completed payments, reductions
+requiring refunds, checkout-hold conflicts, contract-preparation locking and
+browser preview invalidation. Apply `20261002190000_amend_staff_reservations.sql`
+locally before running it. Never apply it remotely as part of tests.
+
+Also apply `20261002200000_lock_vehicle_on_reservation_edits.sql` locally for the
+reserved-vehicle guard tests. The browser checks the read-only vehicle field;
+forged API changes and direct database substitutions are rejected, while date
+and option editing remain available.
+
+Apply `20261002210000_staff_payment_collections.sql` locally for collection tests.
+They cover receptionist collections, persistent retry identities, bank references,
+pending transfers, acceptance/rejection, suspension, audit attribution and disabling
+the legacy RPC. The local Auth/browser suite checks concurrent retries and balance
+limits, transfer verification, owner-only audit, authenticated per-payment PDF
+downloads and both payment screens. Test screenshots/PDFs in ignored `tmp/` contain
+only local TEST fixtures; no remote customer data is changed.
+
+Apply `20261002220000_franchise_assurance_workflow.sql` locally for the separate
+guarantee workflow. Unit/SQL tests cover frozen per-car amounts, restricted direct
+writes, idempotent collections, pending transfers, handover blocking, unchanged
+rental balances, closed-booking returns and owner-only evidenced deductions.
+The Auth/browser suite exercises actual staff collections and verification,
+owner audit, authenticated PDF receipts and concurrent returns. Screenshots and
+PDFs under ignored `tmp/` are local fixtures only. Never push remote migrations
+as part of these tests.
+
+Also apply `20261003090000_require_full_rental_payment_before_handover.sql`
+locally. Handover tests require both full verified rent and franchise assurance,
+exclude pending/failed payments, subtract completed refunds, preserve the status
+on rejection and retain staff audit attribution. The HTTP suite checks the
+customer-facing denial message and successful handover after bank verification.
+Apply `20261003090500_audit_vehicle_handover.sql` locally as well to verify
+the dedicated successful-handover audit event and its token-free balance snapshot.
+
+The team integration suite also verifies the global owner history: a receptionist receives 403 and has no navigation link; the owner filters by booking reference, opens a detail, sees the recorded actor, and receives none of the protected snapshot keys.
+
+`payment_adjustments.test.sql` verifies immutable source payments, reserved pending amounts, owner-only decisions, accounting corrections, real-refund metadata, idempotent retries, online-provider blocking, non-negative net paid and audit attribution. The browser suite submits a correction as receptionist and approves it as owner, then checks that one separate negative ledger row exists.
+
+## Casablanca display regression
+
+`node --test tests/time-display.browser.mjs` starts an isolated local preview on
+port 3107. All booking/session/contract reads are mocked; no remote data is changed.
+It deliberately replaces browser Morocco timezone rules with UTC, then checks
+reservation list/details, dashboard, planning day grouping and contract preview.
+The fast application suite also checks October midnight rollover and Ramadan UTC.

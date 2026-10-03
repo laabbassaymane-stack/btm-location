@@ -3,6 +3,14 @@ import { signatureDigest } from '@/lib/agency-signature'
 import { contractPdf } from '@/lib/contract-pdf'
 import { validOrigin, BackendError } from '@/lib/admin-backend'
 import { cmsError } from '@/app/api/gestion/content/route'
+import { dateTime } from '@/lib/admin-types'
+import type { Contract } from '@/lib/contract-types'
+
+function dateLabels(contract: Contract) {
+  return Object.fromEntries([contract.pickupAt, contract.returnAt, contract.expiresAt,
+    ...(contract.clientSignature ? [contract.clientSignature.signedAt] : [])]
+    .map(value => [value, dateTime(value)]))
+}
 
 export const runtime='nodejs'
 export async function GET(request:Request){
@@ -14,7 +22,7 @@ export async function GET(request:Request){
       const bytes=await contractPdf(contract)
       return new Response(new Uint8Array(bytes),{headers:{'Content-Type':'application/pdf','Content-Disposition':`${url.searchParams.get('preview')==='1'?'inline':'attachment'}; filename="BTM-${contract.clientSignature?'contrat':'projet'}-${contract.reference}.pdf"`,'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'}})
     }
-    return Response.json({contract,hash:signatureDigest(JSON.stringify(contract))},{headers:{'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'}})
+    return Response.json({contract,dateLabels:dateLabels(contract),hash:signatureDigest(JSON.stringify(contract))},{headers:{'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'}})
   }catch(error){return cmsError(error)}
 }
 export async function POST(request:Request){
@@ -23,6 +31,6 @@ export async function POST(request:Request){
     const raw=await request.text();if(raw.length>400_000)return Response.json({message:'Signature trop volumineuse.'},{status:413})
     const body=JSON.parse(raw),url=new URL(request.url)
     const contract=await signContract(url.searchParams.get('reservation')??'',url.searchParams.get('token')??'',body)
-    return Response.json({contract},{headers:{'Cache-Control':'private, no-store'}})
+    return Response.json({contract,dateLabels:dateLabels(contract)},{headers:{'Cache-Control':'private, no-store'}})
   }catch(error){return cmsError(error)}
 }

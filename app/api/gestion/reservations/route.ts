@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { parseStaffBooking, staffBookingQuote } from '@/lib/staff-booking'
 import type { Json } from '@/types/database.types'
+import { loadAmendment, saveAmendment } from '@/lib/staff-amendment-server'
 
 async function staff() {
   const db = await createClient()
@@ -13,10 +14,11 @@ async function staff() {
   if (profile.error || !profile.data?.is_active || !['owner','receptionist'].includes(profile.data.role)) return { error:Response.json({ message:'Accès non autorisé.' }, { status:403 }) }
   return { id:data.user.id }
 }
-export async function GET() {
+export async function GET(request:Request) {
   const actor = await staff()
   if (actor.error) return actor.error
   try {
+    if(new URL(request.url).searchParams.has('id'))return await loadAmendment(request)
     const db = createAdminClient()
     const [content, vehicles, customers] = await Promise.all([
       publicContent(), db.from('vehicles').select('id,brand,model,slug,registration_number').eq('status','active').order('brand'),
@@ -26,6 +28,12 @@ export async function GET() {
     return Response.json({ pickupLocations:content.pickupLocations, rentalOptions:content.rentalOptions, payment:content.agency.payment,
       vehicles:vehicles.data, customers:customers.data }, { headers:{'Cache-Control':'private, no-store'} })
   } catch { return Response.json({ message:'Impossible de charger le formulaire.' }, { status:503 }) }
+}
+export async function PATCH(request:Request) {
+  if(!validOrigin(request))return Response.json({message:'Origine non autorisée.'},{status:403})
+  const actor=await staff()
+  if(actor.error)return actor.error
+  try{return await saveAmendment(request,actor.id!)}catch{return Response.json({message:'Impossible de préparer la modification. Aucune modification enregistrée.'},{status:503})}
 }
 export async function POST(request: Request) {
   if (!validOrigin(request)) return Response.json({ message:'Origine non autorisée.' }, { status:403 })

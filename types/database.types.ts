@@ -6,6 +6,9 @@
   | { [key: string]: Json | undefined }
   | Json[]
 
+export type GuaranteeEntryRow = { id:string;reservation_id:string;request_key:string;request:Json;kind:'collection'|'return'|'deduction';status:'pending'|'completed'|'failed';amount:number;method:string;reference:string|null;reason:string;recorded_by:string;created_at:string;verified_at:string|null;receipt_snapshot:Json|null }
+export type GuaranteeDeductionRow = {id:string;reservation_id:string;request_key:string;request:Json;amount:number;reason:string;evidence:string;status:'pending'|'approved'|'rejected';requested_by:string;created_at:string;decided_by:string|null;decided_at:string|null;decision_reason:string|null}
+export type PaymentAdjustmentRow = {id:string;request_key:string;request:Json;reservation_id:string;payment_id:string;kind:'refund'|'correction';amount:number;reason:string;evidence:string;refund_method:string|null;external_reference:string|null;status:'pending'|'approved'|'rejected';requested_by:string;created_at:string;decided_by:string|null;decided_at:string|null;decision_reason:string|null;resulting_payment_id:string|null}
 export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
@@ -39,6 +42,24 @@ export type Database = {
   }
   public: {
     Tables: {
+      guarantee_entries: {
+        Row: GuaranteeEntryRow
+        Insert: Partial<GuaranteeEntryRow> & Pick<GuaranteeEntryRow,'reservation_id'|'request_key'|'request'|'kind'|'status'|'amount'|'method'|'reason'|'recorded_by'>
+        Update: Partial<GuaranteeEntryRow>
+        Relationships: []
+      }
+      guarantee_deductions: {
+        Row: GuaranteeDeductionRow
+        Insert: Partial<GuaranteeDeductionRow> & Pick<GuaranteeDeductionRow,'reservation_id'|'request_key'|'request'|'amount'|'reason'|'evidence'|'requested_by'>
+        Update: Partial<GuaranteeDeductionRow>
+        Relationships: []
+      }
+      payment_adjustments: {
+        Row: PaymentAdjustmentRow
+        Insert: Partial<PaymentAdjustmentRow> & Pick<PaymentAdjustmentRow,'request_key'|'request'|'reservation_id'|'payment_id'|'kind'|'amount'|'reason'|'evidence'|'requested_by'>
+        Update: Partial<PaymentAdjustmentRow>
+        Relationships: []
+      }
       audit_logs: {
         Row: {
           action: string
@@ -201,6 +222,8 @@ export type Database = {
       }
       payments: {
         Row: {
+          staff_request_key: string | null
+          receipt_snapshot: Json | null
           amount: number
           checkout_expires_at: string | null
           completed_at: string | null
@@ -222,6 +245,8 @@ export type Database = {
         }
         Insert: {
           amount: number
+          staff_request_key?: string | null
+          receipt_snapshot?: Json | null
           checkout_expires_at?: string | null
           completed_at?: string | null
           created_at?: string
@@ -242,6 +267,8 @@ export type Database = {
         }
         Update: {
           amount?: number
+          staff_request_key?: string | null
+          receipt_snapshot?: Json | null
           checkout_expires_at?: string | null
           completed_at?: string | null
           created_at?: string
@@ -413,8 +440,16 @@ export type Database = {
           },
         ]
       }
+      reservation_amendments: {
+        Row: { request_key:string; reservation_id:string; actor_id:string; reason:string; request:Json; before_data:Json; after_data:Json; created_at:string }
+        Insert: { request_key:string; reservation_id:string; actor_id:string; reason:string; request:Json; before_data:Json; after_data:Json; created_at?:string }
+        Update: { reason?:string }
+        Relationships: []
+      }
       reservations: {
         Row: {
+          franchise_assurance_amount: number
+          contract_prepared_at: string | null
           staff_creation_key: string | null
           staff_creation_request: Json | null
           booking_reference: string
@@ -452,6 +487,7 @@ export type Database = {
         }
         Insert: {
           staff_creation_key?: string | null
+          contract_prepared_at?: string | null
           staff_creation_request?: Json | null
           booking_reference?: string
           cancelled_at?: string | null
@@ -474,6 +510,7 @@ export type Database = {
           payment_mode?: string | null
           pickup_at: string
           pickup_location: string
+          franchise_assurance_amount?: number
           pricing_snapshot?: Json
           public_token?: string
           required_advance?: number
@@ -488,6 +525,7 @@ export type Database = {
         }
         Update: {
           staff_creation_key?: string | null
+          contract_prepared_at?: string | null
           staff_creation_request?: Json | null
           booking_reference?: string
           cancelled_at?: string | null
@@ -510,6 +548,7 @@ export type Database = {
           payment_mode?: string | null
           pickup_at?: string
           pickup_location?: string
+          franchise_assurance_amount?: number
           pricing_snapshot?: Json
           public_token?: string
           required_advance?: number
@@ -732,9 +771,21 @@ export type Database = {
       }
     }
     Functions: {
+      collect_staff_payment: { Args: { p_request:Json }; Returns: string }
+      manage_franchise_assurance: { Args: { p_request:Json }; Returns: string }
+      manage_payment_adjustment: { Args: { p_request:Json }; Returns: string }
+      verify_staff_transfer: { Args: { p_payment:string; p_accept:boolean; p_reason:string }; Returns: string }
       create_staff_reservation: {
         Args: { p_actor: string; p_request: Json; p_quote: Json }
         Returns: { id: string; reference: string; status: Database['public']['Enums']['reservation_status'] }[]
+      }
+      amend_staff_reservation: {
+        Args: { p_actor:string; p_request:Json; p_quote:Json; p_paid:number }
+        Returns: Json
+      }
+      freeze_reservation_contract: {
+        Args: { p_id:string; p_token:string }
+        Returns: boolean
       }
       activate_staff_invitation: { Args: never; Returns: string }
       create_public_reservation: {
