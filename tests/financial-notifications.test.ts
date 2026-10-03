@@ -17,7 +17,21 @@ test('financial notifications are role-scoped, ordered and counted',()=>{
   assert.deepEqual(owner.counts,{total:3,verification:2,ownerDecision:1})
 })
 
-test('financial notification feed is bounded',()=>{
-  const items=Array.from({length:5},(_,index)=>item(String(index),false,`2026-10-03T1${index}:00:00Z`))
-  assert.equal(prepareFinancialNotifications([items],'owner',2).items.length,2)
+test('financial notification totals remain complete across pages above former limits',()=>{
+  const items=Array.from({length:301},(_,index)=>item(String(index).padStart(3,'0'),false,new Date(Date.UTC(2026,9,3,0,index)).toISOString()))
+  const first=prepareFinancialNotifications([items],'owner',{page:1,pageSize:50})
+  assert.equal(first.items.length,50)
+  assert.deepEqual(first.counts,{total:301,verification:301,ownerDecision:0})
+  assert.deepEqual(first.pagination,{page:1,pageSize:50,total:301,totalPages:7})
+  const last=prepareFinancialNotifications([items],'owner',{page:7,pageSize:50})
+  assert.equal(last.items.length,1)
+  assert.equal(last.items[0]?.id,'000')
+})
+
+test('database totals can be supplied independently from the loaded page candidates',()=>{
+  const items=Array.from({length:100},(_,index)=>item(String(index),false,new Date(Date.UTC(2026,9,3,0,index)).toISOString()))
+  const feed=prepareFinancialNotifications([items],'owner',{page:2,pageSize:50,total:201,counts:{total:301,verification:201,ownerDecision:100}})
+  assert.equal(feed.items.length,50)
+  assert.deepEqual(feed.counts,{total:301,verification:201,ownerDecision:100})
+  assert.deepEqual(feed.pagination,{page:2,pageSize:50,total:201,totalPages:5})
 })

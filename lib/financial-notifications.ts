@@ -19,19 +19,37 @@ export type FinancialNotification = {
 export type FinancialNotificationFeed = {
   items:FinancialNotification[]
   counts:{total:number;verification:number;ownerDecision:number}
+  pagination:{page:number;pageSize:number;total:number;totalPages:number}
+}
+
+type FinancialNotificationCounts=FinancialNotificationFeed['counts']
+
+type FinancialNotificationOptions={
+  page?:number
+  pageSize?:number
+  counts?:FinancialNotificationCounts
+  total?:number
 }
 
 export function prepareFinancialNotifications(
   groups:FinancialNotification[][],
   role:'owner'|'receptionist',
-  limit=200,
+  options:FinancialNotificationOptions={},
 ):FinancialNotificationFeed {
-  const items=groups.flat()
+  const scoped=groups.flat()
     .filter(item=>role==='owner'||!item.ownerOnly)
     .sort((a,b)=>new Date(b.createdAt).getTime()-new Date(a.createdAt).getTime())
-    .slice(0,limit)
-  const ownerDecision=items.filter(item=>item.ownerOnly).length
-  return {items,counts:{total:items.length,verification:items.length-ownerDecision,ownerDecision}}
+  const page=Math.max(1,Math.trunc(options.page??1))
+  const pageSize=Math.min(100,Math.max(1,Math.trunc(options.pageSize??50)))
+  const offset=(page-1)*pageSize
+  const ownerDecision=scoped.filter(item=>item.ownerOnly).length
+  const counts=options.counts??{total:scoped.length,verification:scoped.length-ownerDecision,ownerDecision}
+  const total=options.total??scoped.length
+  return {
+    items:scoped.slice(offset,offset+pageSize),
+    counts,
+    pagination:{page,pageSize,total,totalPages:Math.max(1,Math.ceil(total/pageSize))},
+  }
 }
 
 export const financialNotificationLabels:Record<FinancialNotificationKind,string>={

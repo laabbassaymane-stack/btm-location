@@ -10,6 +10,6 @@ La page `/gestion/notifications-financieres` réunit les actions financières en
 
 ## Fonctionnement
 
-La liste est calculée à la lecture depuis `payments`, `guarantee_entries`, `payment_adjustments` et `guarantee_deductions`. Une opération disparaît automatiquement lorsqu’elle n’est plus en attente. Les liens ouvrent la section correspondante de la page Paiements; la page d’alertes reste en lecture seule.
+La liste est calculée à la lecture depuis `payments`, `guarantee_entries`, `payment_adjustments` et `guarantee_deductions`. Les compteurs utilisent les totaux exacts de la base et la liste est paginée par groupes de 50 alertes, sans plafond silencieux par catégorie. Une opération disparaît automatiquement lorsqu’elle n’est plus en attente. Les liens ouvrent la section correspondante de la page Paiements; la page d’alertes reste en lecture seule.
 
 Aucune migration n’est nécessaire et aucun fichier du workflow des véhicules partenaires ou de leur disponibilité n’est modifié.
