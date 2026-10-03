@@ -10,13 +10,14 @@ export async function readAdministrativeBatches(
 ){
   const batchSize=options.batchSize??500,maxRows=options.maxRows??100_000
   const rows:Record<string,unknown>[]=[]
-  for(let from=0;;from+=batchSize){
+  for(let from=0;;){
     const result=await query(from,from+batchSize-1)
     if(result.error)throw new Error('archive_read_failed')
     const batch=(result.data??[]) as Record<string,unknown>[]
+    if(!batch.length)return rows
     rows.push(...batch)
     if(rows.length>maxRows)throw new Error('archive_too_large')
-    if(batch.length<batchSize)return rows
+    from+=batch.length
   }
 }
 
@@ -31,10 +32,27 @@ const fields:Record<string,readonly string[]>={
 }
 
 const object=(value:unknown):Record<string,unknown>=>value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:{}
+const scalar=(value:unknown)=>value===null||['string','number','boolean'].includes(typeof value)
+const optionFields=['id','unit','unitPriceDh','quantity','totalDh'] as const
+const pricingFields=['currency','days','checkoutMethod','dailyRateDh','baseAmountDh','discountPercent','discountDh','rentalAmountDh','deliveryFeeDh','optionsTotalDh','totalAmountDh','requiredAdvanceDh','securityDepositDh'] as const
+const pickScalars=(value:unknown,allowed:readonly string[])=>{
+  const source=object(value)
+  return Object.fromEntries(allowed.filter(key=>Object.hasOwn(source,key)&&scalar(source[key])).map(key=>[key,source[key]]))
+}
+const projectOptions=(value:unknown)=>Array.isArray(value)?value.filter(item=>item&&typeof item==='object'&&!Array.isArray(item)).map(item=>pickScalars(item,optionFields)):[]
+const projectPricing=(value:unknown)=>{
+  const source=object(value),pricing=pickScalars(source,pricingFields)
+  if(Array.isArray(source.options))pricing.options=projectOptions(source.options)
+  return pricing
+}
 
 export function projectAdministrativeRow(table:string,value:unknown){
   const source=object(value),allowed=fields[table]??[]
-  return Object.fromEntries(allowed.filter(key=>Object.hasOwn(source,key)).map(key=>[key,source[key]]))
+  return Object.fromEntries(allowed.filter(key=>Object.hasOwn(source,key)).map(key=>{
+    if(table==='reservations'&&key==='selected_options')return [key,projectOptions(source[key])]
+    if(table==='reservations'&&key==='pricing_snapshot')return [key,projectPricing(source[key])]
+    return [key,source[key]]
+  }))
 }
 
 export function projectAdministrativeAudit(value:unknown){

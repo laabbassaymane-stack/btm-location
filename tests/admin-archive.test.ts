@@ -17,6 +17,22 @@ test('audit snapshots are filtered through the corresponding allowlist',()=>{
   assert.deepEqual(row.new_data,{status:'in_progress'})
 })
 
+test('nested reservation pricing and options use explicit scalar allowlists everywhere',()=>{
+  const nested={
+    selected_options:[{id:'gps',unit:'day',unitPriceDh:20,quantity:3,totalDh:60,public_token:'secret',client:{cin:'secret'}},{id:{passport:'secret'},unit:'once'}],
+    pricing_snapshot:{currency:'MAD',days:3,totalAmountDh:960,public_token:'secret',customer:{cin:'secret'},options:[{id:'gps',unit:'day',unitPriceDh:20,quantity:3,totalDh:60,request_key:'secret'}]},
+  }
+  const projected=projectAdministrativeRow('reservations',nested)
+  assert.deepEqual(projected,{
+    selected_options:[{id:'gps',unit:'day',unitPriceDh:20,quantity:3,totalDh:60},{unit:'once'}],
+    pricing_snapshot:{currency:'MAD',days:3,totalAmountDh:960,options:[{id:'gps',unit:'day',unitPriceDh:20,quantity:3,totalDh:60}]},
+  })
+  const audit=projectAdministrativeAudit({id:5,table_name:'reservations',record_id:'r1',action:'UPDATE',changed_at:'2026-10-03T10:00:00Z',changed_by:'owner',old_data:nested,new_data:nested})
+  assert.deepEqual(audit.old_data,projected)
+  assert.deepEqual(audit.new_data,projected)
+  assert.doesNotMatch(JSON.stringify(audit),/"(public_token|request_key|cin|passport|secret)"\s*:/i)
+})
+
 test('archive manifest reports section counts and a safe filename',()=>{
   const generatedAt='2026-10-03T15:21:22.123Z'
   const archive=createAdministrativeArchive(generatedAt,{id:'owner-1',name:'Propriétaire'}, {vehicles:[{id:'v1',brand:'Dacia'}],customers:[],audit_logs:[]})
@@ -28,7 +44,9 @@ test('archive manifest reports section counts and a safe filename',()=>{
 test('archive retrieval continues beyond a single Supabase response limit',async()=>{
   const source=Array.from({length:1201},(_,id)=>({id}))
   const calls:[number,number][]=[]
-  const rows=await readAdministrativeBatches((from,to)=>{calls.push([from,to]);return Promise.resolve({data:source.slice(from,to+1),error:null})},{batchSize:500,maxRows:2000})
+  const rows=await readAdministrativeBatches((from,to)=>{calls.push([from,to]);return Promise.resolve({data:source.slice(from,Math.min(to+1,from+200)),error:null})},{batchSize:500,maxRows:2000})
   assert.equal(rows.length,1201)
-  assert.deepEqual(calls,[[0,499],[500,999],[1000,1499]])
+  assert.equal(new Set(rows.map(row=>row.id)).size,1201)
+  assert.deepEqual(rows.map(row=>row.id),source.map(row=>row.id))
+  assert.deepEqual(calls.map(([from])=>from),[0,200,400,600,800,1000,1200,1201])
 })
