@@ -20,7 +20,8 @@ export async function GET(request:Request){
     if(url.searchParams.get('pdf')==='1'){
       if(!contract.clientSignature&&url.searchParams.get('draft')!=='1')throw new BackendError('Signez le contrat avant de télécharger le PDF final.',409)
       const bytes=await contractPdf(contract)
-      return new Response(new Uint8Array(bytes),{headers:{'Content-Type':'application/pdf','Content-Disposition':`${url.searchParams.get('preview')==='1'?'inline':'attachment'}; filename="BTM-${contract.clientSignature?'contrat':'projet'}-${contract.reference}.pdf"`,'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'}})
+      const reference=contract.reference.replace(/[^A-Za-z0-9_-]/g,'-').slice(0,80),filename=`BTM-${contract.clientSignature?'contrat':'projet'}-${reference}.pdf`
+      return new Response(new Uint8Array(bytes),{headers:{'Content-Type':'application/pdf','Content-Disposition':`${url.searchParams.get('preview')==='1'?'inline':'attachment'}; filename="${filename}"; filename*=UTF-8''${encodeURIComponent(filename)}`,'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'}})
     }
     return Response.json({contract,dateLabels:dateLabels(contract),hash:signatureDigest(JSON.stringify(contract))},{headers:{'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'}})
   }catch(error){return cmsError(error)}

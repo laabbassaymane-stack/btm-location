@@ -22,6 +22,12 @@ export const contractPaperFields = {authorization:'Autorisation',insurance:'Assu
 export type ContractDetails = Partial<Record<keyof typeof contractFields,string>> & Partial<Record<keyof typeof contractPaperFields,boolean>>
 export const internalContractFields = new Set<string>(['partnerAgency','partnerContact','partnerAuthorization'])
 export const clientContractFields = Object.fromEntries(Object.entries(contractFields).filter(([key])=>!internalContractFields.has(key))) as Partial<typeof contractFields>
+export const contractLocationLabels:Record<string,string> = {
+  agency:'Agence à Casablanca',
+  airport:'Aéroport Mohammed V',
+  delivery:'Livraison à une adresse',
+}
+export function contractLocationLabel(value:string){return contractLocationLabels[value]??value}
 export function clientContractDetails(details:ContractDetails):ContractDetails {
   return Object.fromEntries(Object.entries(details).filter(([key])=>!internalContractFields.has(key)))
 }

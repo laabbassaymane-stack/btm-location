@@ -99,7 +99,35 @@ export function publicError(error: unknown) {
 export function validOrigin(request: Request) {
   const origin = request.headers.get('origin')
   if (!origin) return true
-  try { return new URL(origin).origin === new URL(request.url).origin }
+  const allowed = new Set<string>()
+  const add = (value:string|undefined|null) => {
+    if (!value) return
+    try {
+      const url = new URL(value)
+      if (url.protocol === 'http:' || url.protocol === 'https:') allowed.add(url.origin)
+    } catch {}
+  }
+  const first = (value:string|null) => value?.split(',')[0]?.trim() || ''
+  const requestUrl = new URL(request.url)
+  add(requestUrl.origin)
+
+  const forwardedProto = first(request.headers.get('x-forwarded-proto')).replace(/:$/, '')
+  const protocol = forwardedProto === 'http' || forwardedProto === 'https'
+    ? forwardedProto
+    : requestUrl.protocol.replace(':', '')
+  const host = first(request.headers.get('host'))
+  if (host && !/[\\/@\s]/.test(host)) add(`${protocol}://${host}`)
+
+  // Vercel terminates TLS before the Next.js server. request.url may therefore
+  // contain an internal origin while these platform values retain the public
+  // deployment address seen by the browser.
+  if (process.env.VERCEL === '1') {
+    const forwardedHost = first(request.headers.get('x-forwarded-host'))
+    if (forwardedHost && !/[\\/@\s]/.test(forwardedHost)) add(`${protocol}://${forwardedHost}`)
+    add(process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '')
+  }
+
+  try { return allowed.has(new URL(origin).origin) }
   catch { return false }
 }
 

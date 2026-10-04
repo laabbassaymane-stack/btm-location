@@ -12,6 +12,7 @@ const book={id:'11111111-1111-4111-8111-111111111111',booking_reference:'BTM-SIG
 globalThis.signatureQaBooking=book
 await build({stdin:{contents:`export * from './lib/contract-store';export * from './lib/signature-store';export * from './lib/agency-signature';export * from './lib/contract-pdf';`,resolveDir:process.cwd()},bundle:true,platform:'node',format:'cjs',packages:'external',outfile:'tmp/signature-qa.cjs',plugins:[{name:'qa',setup(b){b.onResolve({filter:/^server-only$/},()=>({path:'empty',namespace:'qa'}));b.onResolve({filter:/supabase\/admin$/},()=>({path:'supabase',namespace:'qa'}));b.onResolve({filter:/admin-backend$/},()=>({path:'errors',namespace:'qa'}));b.onLoad({filter:/.*/,namespace:'qa'},args=>({contents:args.path==='empty'?'':args.path==='errors'?`export class BackendError extends Error{constructor(message,status=500){super(message);this.status=status}}`:`export function createAdminClient(){return {async rpc(){globalThis.signatureQaFreezes=(globalThis.signatureQaFreezes??0)+1;return {data:true,error:null}},from(){let authorized=true;return {select(){return this},eq(key,value){if(key==='public_token'&&value!=='signature-test-token')authorized=false;return this},async maybeSingle(){return {data:authorized?structuredClone(globalThis.signatureQaBooking):null,error:null}}}}}}`}))}}]})
 const api=require(resolve('tmp/signature-qa.cjs'))
+const {PDFDocument}=require('pdf-lib')
 const UPNG=require('@pdf-lib/upng').default
 const pixels=new Uint8Array(400*120*4)
 for(let x=20;x<380;x++){const y=Math.floor(60+25*Math.sin(x/17));for(let t=0;t<3;t++){let i=((y+t)*400+x)*4;pixels[i]=20;pixels[i+1]=30;pixels[i+2]=45;pixels[i+3]=255}}
@@ -61,7 +62,9 @@ assert.equal((await api.contractArchive()).length,1)
 await assert.rejects(api.saveContractDetails(book.id,{insuranceExcess:'100'}),/déjà signé/)
 await api.saveSignature({...input,revision:2,contractEnabled:false},'test-owner')
 assert.deepEqual(await api.getContract(book.id,'signature-test-token'),signed)
-const fs=require('node:fs');fs.mkdirSync('tmp/pdfs',{recursive:true});fs.writeFileSync('tmp/pdfs/contract-signature-qa.pdf',await api.contractPdf(signed))
+const fs=require('node:fs');fs.mkdirSync('tmp/pdfs',{recursive:true});const pdfBytes=await api.contractPdf(signed);fs.writeFileSync('tmp/pdfs/contract-signature-qa.pdf',pdfBytes)
+const document=await PDFDocument.load(pdfBytes);assert.ok(document.getPageCount()>=3)
+for(const page of document.getPages()){const{width,height}=page.getSize();assert.ok(Math.abs(width-595.28)<0.1);assert.ok(Math.abs(height-841.89)<0.1)}
 await assert.rejects(api.contractPdf({...signed,total:signed.total+1}),/integrity/)
 fs.writeFileSync('tmp/signature-qa-fixture.json',JSON.stringify({contract:signed,hash:api.signatureDigest(JSON.stringify(signed)),signature:await api.signatureRecord(),history:await api.signatureHistory()}))
 console.log('PASS: private versions, conflicts, frozen snapshots, invalid tokens, confirmation, consent, name, changed booking, concurrent signature, immutable signed archive; PDF generated.')
