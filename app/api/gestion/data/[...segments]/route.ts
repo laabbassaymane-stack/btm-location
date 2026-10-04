@@ -597,7 +597,7 @@ async function getVehiclesFromSupabase() {
 
   const { data: reservations, error: reservationsError } = await supabase
     .from("reservations")
-    .select("vehicle_id, status, pickup_at, return_at")
+    .select("fleet_vehicle_id, status, pickup_at, return_at")
     .in("status", ["confirmed", "in_progress"])
 
   if (reservationsError) {
@@ -623,7 +623,7 @@ async function getVehiclesFromSupabase() {
       status = "inactive"
     } else {
       const vehicleReservations = (reservations ?? []).filter(
-        (reservation) => reservation.vehicle_id === vehicle.id
+        (reservation) => reservation.fleet_vehicle_id === vehicle.id
       )
 
       const currentlyRented = vehicleReservations.some(

@@ -302,3 +302,9 @@ Validation effectuée pour cette version : compilation de production Next.js ré
 - Snapshot public du véhicule effectif pour contrats, listes et constats ; données fournisseur conservées privées.
 - Détection de versions et reprise idempotente, identité fournisseur figée, coûts modifiables.
 - Migration additive préparée, non appliquée à Supabase distant. Validation réussie : 32 tests unitaires, intégrations CMS/API partenaire, PostgreSQL isolé avec toutes les migrations, signatures et opérations, interface Chrome ordinateur/mobile, TypeScript et build de production. Le navigateur utilise des données simulées ; aucune écriture distante effectuée.
+
+## 2026-10-04 — Statut du parc après remplacement partenaire
+
+- La liste administrative calcule les statuts à partir de `fleet_vehicle_id` ; `vehicle_id` conserve le véhicule initial dans l’historique.
+- Régression exécutant la vraie route GET sur PostgreSQL isolé : réservé avant affectation, disponible après affectation, réservé après restauration. Le test échoue avec l’ancienne logique.
+- Validation : tests PostgreSQL/route administrative, API partenaire et TypeScript réussis. Aucune modification de migration ni écriture distante.
