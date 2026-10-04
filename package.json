@@ -13,7 +13,9 @@
     "test:team": "node --test tests/team.integration.mjs",
     "test:signatures": "node tests/signatures.integration.mjs",
     "test:all": "npm run test:contracts && npm run test:db",
-    "test:operations": "node tests/operations.integration.mjs"
+    "test:operations": "node tests/operations.integration.mjs",
+    "test:partners:db": "node tests/partner-assignment.database.mjs",
+    "test:partners": "node tests/partner-assignment.integration.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",

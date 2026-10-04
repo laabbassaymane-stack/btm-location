@@ -5,6 +5,7 @@ import {agencyAlerts,financeReport,isOperationKind,operationModules,csvCell,type
 import {saveContractDetails,preparedContractDetails} from '@/lib/contract-store'
 import {createAdminClient} from '@/lib/supabase/admin'
 import {casablancaTimeToIso} from '@/lib/casablanca-time'
+import {assignPartnerVehicle,releasePartnerVehicle} from '@/lib/partner-assignment-store'
 import {randomUUID} from 'node:crypto'
 export const runtime='nodejs'
 const headers={'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'}
@@ -15,7 +16,7 @@ export async function GET(request:Request){try{
  if(kind){if(!isOperationKind(kind))throw new BackendError('Module introuvable.',404);requireOperationAccess(actor,kind);return Response.json({items:await operationRecords(kind)},{headers})}
  const catalog=await operationsCatalog(),all=await operationRecords(),visible=all.filter(x=>!operationModules[x.kind].ownerOnly||actor.role==='owner')
  // Show the actual allocated partner car in operational screens without exposing partner costs.
- for(const r of catalog.reservations){const partner=all.find(x=>x.kind==='partner'&&x.data.reservationId===r.id&&x.data.status!=='Annulé');if(partner){r.vehicleName=String(partner.data.vehicleName);r.registration=String(partner.data.registration)}}
+ // Vehicle identity comes from the transactional Supabase assignment, never a draft supplier dossier.
  if(mode==='catalog')return Response.json(catalog,{headers})
  if(mode==='finance'||mode==='export'){
   if(actor.role!=='owner')throw new BackendError('Accès réservé au propriétaire.',403)
@@ -35,10 +36,18 @@ export async function PUT(request:Request){if(!validOrigin(request))return Respo
  const actor=await operationsActor(),raw=await request.text();if(raw.length>500000)throw new BackendError('Dossier trop volumineux.',413);const body=JSON.parse(raw)
  if(!isOperationKind(body.kind))throw new BackendError('Module introuvable.',404);requireOperationAccess(actor,body.kind)
  if(body.action==='settings'){if(body.kind!=='invoice')throw new BackendError('Action invalide.',400);return Response.json(await saveInvoiceSettings(actor,body.data,body.revision),{headers})}
+ if(body.action==='assignPartner'||body.action==='releasePartner'){
+  if(body.kind!=='partner')throw new BackendError('Action invalide.',400)
+  const result=body.action==='assignPartner'?await assignPartnerVehicle(actor,body.id,body.revision,await operationsCatalog()):await releasePartnerVehicle(actor,body.id,body.revision)
+  return Response.json(result,{headers})
+ }
  if(body.action==='contract'){
   if(body.kind!=='partner')throw new BackendError('Action invalide.',400)
-  const record=await operationById(body.id);if(record.kind!=='partner'||record.data.status==='Annulé'||!record.data.reservationId)throw new BackendError('Reliez d’abord le partenaire à une réservation.',400)
-  const reservation=String(record.data.reservationId),saved=await preparedContractDetails(reservation)
+  const record=await operationById(body.id);if(!record.assignmentLocked||record.kind!=='partner'||record.data.status==='Annulé'||!record.data.reservationId)throw new BackendError('Reliez d’abord le partenaire à une réservation.',400)
+  const reservation=String(record.data.reservationId)
+  const allocation=(await operationsCatalog()).reservations.find(item=>item.id===reservation)
+  if(allocation?.partner_operation_id!==record.id)throw new BackendError('Affectation non confirmée dans le planning. Réessayez l’affectation avant de préparer le contrat.',409)
+  const saved=await preparedContractDetails(reservation)
   await saveContractDetails(reservation,{...saved,vehicleName:String(record.data.vehicleName),registration:String(record.data.registration),insuranceExcess:String(record.data.insuranceExcess),partnerAgency:String(record.data.partnerAgency),partnerContact:String(record.data.partnerContact),partnerAuthorization:String(record.data.partnerAuthorization)})
   return Response.json({message:'Véhicule partenaire repris dans le contrat BTM DRIVE.'},{headers})
  }
@@ -49,7 +58,7 @@ export async function PUT(request:Request){if(!validOrigin(request))return Respo
   const d=record.data,needsBlock=d.blockingStart&&d.blockingEnd&&!['Annulé','Terminé'].includes(String(d.status))
   if(needsBlock){
    if(actor.role!=='owner')throw new BackendError('Dossier enregistré. Seul le propriétaire peut activer l’immobilisation.',403)
-   const start=casablancaTimeToIso(String(d.blockingStart)),end=casablancaTimeToIso(String(d.blockingEnd)),conflicts=await db.from('reservations').select('id').eq('vehicle_id',String(d.vehicleId)).in('status',['confirmed','in_progress']).lt('pickup_at',end).gt('return_at',start)
+   const start=casablancaTimeToIso(String(d.blockingStart)),end=casablancaTimeToIso(String(d.blockingEnd)),conflicts=await db.from('reservations').select('id').eq('fleet_vehicle_id',String(d.vehicleId)).in('status',['confirmed','in_progress']).lt('pickup_at',end).gt('return_at',start)
    if(conflicts.error||conflicts.data.length)throw new BackendError('Dossier enregistré, mais immobilisation refusée : vérifiez les réservations de cette période.',409)
    const block=await db.from('vehicle_blocks').upsert({id:record.id,vehicle_id:String(d.vehicleId),starts_at:start,ends_at:end,reason:`Entretien : ${d.title}`,created_by:actor.id})
    if(block.error)throw new BackendError('Dossier enregistré, mais immobilisation refusée : période déjà bloquée ou conflit.',409)

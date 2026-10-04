@@ -6,6 +6,7 @@ import { signatureRecord } from './signature-store'
 import { BackendError } from './admin-backend'
 import { signatureDigest, validateSignature } from './agency-signature'
 import { validateContractDetails, missingContractDetails, clientContractDetails, type ContractDetails } from './contract-details'
+import {partnerPublicVehicle} from './partner-vehicle'
 import { contractConsent, type Contract } from './contract-types'
 
 async function schema(){await query('CREATE TABLE IF NOT EXISTS rental_contracts (id TEXT PRIMARY KEY, reservation_id TEXT NOT NULL, data TEXT NOT NULL, signed_at TEXT)');await query('CREATE UNIQUE INDEX IF NOT EXISTS rental_contracts_one_signed ON rental_contracts(reservation_id) WHERE signed_at IS NOT NULL')}
@@ -17,9 +18,10 @@ export async function freezeContractBooking(reservation:string,token:string){
 async function bookingFor(reservation:string,token:string){
   await preparationSchema()
   if(!/^[0-9a-f-]{36}$/i.test(reservation)||token.length<16||token.length>200)throw new BackendError('Contrat introuvable.',404)
-  const {data,error}=await createAdminClient().from('reservations').select('id,booking_reference,status,franchise_assurance_amount,pickup_at,return_at,pickup_location,return_location,daily_rate_locked,total_amount,updated_at,customer:customers!reservations_customer_id_fkey(full_name,phone,email),vehicle:vehicles!reservations_vehicle_id_fkey(brand,model,registration_number,security_deposit,included_km,extra_km_rate)').eq('id',reservation).eq('public_token',token).maybeSingle()
+  const {data,error}=await createAdminClient().from('reservations').select('id,booking_reference,status,actual_vehicle,franchise_assurance_amount,pickup_at,return_at,pickup_location,return_location,daily_rate_locked,total_amount,updated_at,customer:customers!reservations_customer_id_fkey(full_name,phone,email),vehicle:vehicles!reservations_vehicle_id_fkey(brand,model,registration_number,security_deposit,included_km,extra_km_rate)').eq('id',reservation).eq('public_token',token).maybeSingle()
   if(error||!data)throw new BackendError('Contrat introuvable.',404)
-  return {...data,contractDetails:await preparedContractDetails(reservation)}
+  const contractPreparation=await preparedContractDetails(reservation),assigned=partnerPublicVehicle(data.actual_vehicle)
+  return {...data,contractPreparation,contractDetails:{...contractPreparation,...(assigned??{})}}
 }
 export async function getContract(reservation:string,token:string,create=false){
   let booking=await bookingFor(reservation,token)
@@ -68,7 +70,7 @@ export async function signContract(reservation:string,token:string,body:Record<s
   const input=await validateSignature({name:body.name,role:'Locataire',reason:'Signature du contrat',image:body.image,revision:0,enabled:true,authorized:true,contractEnabled:false,contractTerms:''})
   if(input.name.normalize('NFKC').toLocaleLowerCase()!==current.customer.name.trim().normalize('NFKC').toLocaleLowerCase())throw new BackendError('Utilisez le nom complet indiqué sur la réservation.',400)
   const signed:Contract={...current,clientSignature:{name:input.name,image:input.image,signedAt:new Date().toISOString(),consent:contractConsent,documentHash:signatureDigest(JSON.stringify(current))}}
-  const rows=await query("UPDATE rental_contracts SET data=$1,signed_at=$2 WHERE id=$3 AND signed_at IS NULL AND NOT EXISTS (SELECT 1 FROM rental_contracts WHERE reservation_id=$4 AND signed_at IS NOT NULL) AND COALESCE((SELECT data FROM rental_contract_preparation WHERE reservation_id=$5),'{}')=$6 RETURNING id",[JSON.stringify(signed),signed.clientSignature!.signedAt,current.id,reservation,reservation,JSON.stringify(booking.contractDetails)])
+  const rows=await query("UPDATE rental_contracts SET data=$1,signed_at=$2 WHERE id=$3 AND signed_at IS NULL AND NOT EXISTS (SELECT 1 FROM rental_contracts WHERE reservation_id=$4 AND signed_at IS NOT NULL) AND COALESCE((SELECT data FROM rental_contract_preparation WHERE reservation_id=$5),'{}')=$6 RETURNING id",[JSON.stringify(signed),signed.clientSignature!.signedAt,current.id,reservation,reservation,JSON.stringify(booking.contractPreparation)])
   if(!rows.length)throw new BackendError('Un exemplaire a déjà été signé. Rechargez la page.',409)
   return signed
 }

@@ -446,8 +446,17 @@ export type Database = {
         Update: { reason?:string }
         Relationships: []
       }
+      partner_vehicle_assignments: {
+        Row: {operation_id:string;reservation_id:string;vehicle_key:string;starts_at:string;ends_at:string;vehicle:Json;active:boolean;assigned_by:string;assigned_at:string;released_at:string|null}
+        Insert: {operation_id:string;reservation_id:string;vehicle_key:string;starts_at:string;ends_at:string;vehicle:Json;active?:boolean;assigned_by:string;assigned_at?:string;released_at?:string|null}
+        Update: {active?:boolean;released_at?:string|null}
+        Relationships: []
+      }
       reservations: {
         Row: {
+          partner_operation_id: string | null
+          actual_vehicle: Json | null
+          fleet_vehicle_id: string | null
           franchise_assurance_amount: number
           contract_prepared_at: string | null
           staff_creation_key: string | null
@@ -771,6 +780,8 @@ export type Database = {
       }
     }
     Functions: {
+      assign_partner_vehicle: {Args:{p_actor:string;p_operation:string;p_reservation:string;p_expected_updated_at:string;p_vehicle:Json};Returns:Json}
+      release_partner_vehicle: {Args:{p_actor:string;p_operation:string};Returns:Json}
       collect_staff_payment: { Args: { p_request:Json }; Returns: string }
       manage_franchise_assurance: { Args: { p_request:Json }; Returns: string }
       manage_payment_adjustment: { Args: { p_request:Json }; Returns: string }

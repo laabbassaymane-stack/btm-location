@@ -30,7 +30,10 @@ await assert.rejects(api.saveContractDetails(book.id,{partnerAgency:'Partenaire'
 const obsolete=await api.getContract(book.id,'signature-test-token',true)
 await api.saveContractDetails(book.id,{vehicleName:'Renault Clio',registration:'PARTNER-123',insuranceExcess:'5000',partnerAgency:'Agence partenaire test',partnerContact:'CONTACT-INTERNE',partnerAuthorization:'AUT-123',driverIdentity:'CIN-TEST',driverLicense:'PERMIS-TEST',driverLicenseExpiry:'2030-10-02',fuel:'3/4',insurance:true,departureKm:'12000'})
 await assert.rejects(api.signContract(book.id,'signature-test-token',{id:obsolete.id,hash:api.signatureDigest(JSON.stringify(obsolete)),name:book.customer.full_name,image,consent:true}),/préparer|changé/)
-const draft=await api.getContract(book.id,'signature-test-token',true)
+book.actual_vehicle={vehicleName:'Renault Clio',registration:'PARTNER-123',insuranceExcess:5000}
+const savedPartner=await api.preparedContractDetails(book.id)
+await api.saveContractDetails(book.id,{...savedPartner,vehicleName:'Ancien véhicule saisi',registration:'OLD-CAR'})
+let draft=await api.getContract(book.id,'signature-test-token',true)
 assert.equal(draft.vehicle.registration,'PARTNER-123')
 assert.equal(draft.details.insuranceExcess,'5000')
 assert.ok(!draft.terms.includes('agence partenaire'))
@@ -39,6 +42,12 @@ for(const key of ['partnerAgency','partnerContact','partnerAuthorization'])asser
 assert.equal((await api.preparedContractDetails(book.id)).partnerAgency,'Agence partenaire test')
 assert.ok(!JSON.stringify(draft).includes('CONTACT-INTERNE'))
 assert.ok(!JSON.stringify(draft).includes('AUT-123'))
+book.actual_vehicle={vehicleName:'Dacia Logan',registration:'TEST-001',insuranceExcess:5000}
+const restoredDraft=await api.getContract(book.id,'signature-test-token',true)
+assert.equal(restoredDraft.vehicle.name,'Dacia Logan')
+assert.equal(restoredDraft.vehicle.registration,'TEST-001')
+book.actual_vehicle={vehicleName:'Renault Clio',registration:'PARTNER-123',insuranceExcess:5000}
+draft=await api.getContract(book.id,'signature-test-token',true)
 const body={id:draft.id,hash:api.signatureDigest(JSON.stringify(draft)),name:book.customer.full_name,image,consent:true}
 await assert.rejects(api.signContract(book.id,'signature-test-token',{...body,consent:false}),/consentement/)
 await assert.rejects(api.signContract(book.id,'signature-test-token',{...body,name:'Autre personne'}),/nom complet/)

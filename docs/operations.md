@@ -27,7 +27,17 @@ Les nouveaux écrans sont accessibles dans le menu de `/gestion`.
 
 La mise à disposition peut être préparée sans réservation, puis reliée à un dossier BTM DRIVE. La période doit couvrir la location et l’assurance sa date de retour. Les affectations qui se chevauchent pour une même immatriculation sont refusées. Le bouton « Reprendre ce véhicule dans le contrat BTM DRIVE » transfère l’identité du véhicule, l’agence et la franchise dans le brouillon de contrat. Le contrat client reste au nom de BTM DRIVE et affiche uniquement le véhicule réellement remis, son immatriculation et sa franchise. Le nom, le contact et l’autorisation du partenaire restent dans le dossier privé du propriétaire : ils ne sont ni transmis dans les nouveaux contrats clients ni imprimés dans leur PDF. Aucune clause automatique ne mentionne une agence partenaire. Les contrats déjà signés sont conservés sans modification. Après signature, les identifiants internes liés au véhicule remis ne peuvent plus être changés.
 
-Le véhicule partenaire apparaît dans les listes et le planning de gestion. Le véhicule initial de la réservation reste conservé dans Supabase pour la disponibilité et l’historique ; ce module ne libère pas automatiquement ce véhicule et ne crée pas une réservation externe autonome.
+Le dossier partenaire enregistré est une préparation interne ; il ne remplace pas encore le véhicule du planning. Le propriétaire choisit « Affecter et libérer la voiture initiale » après avoir confirmé le dossier et la réservation. Le remplacement est possible avant le départ et avant toute préparation du contrat. Les noms, plaques et franchise du véhicule réellement affecté proviennent ensuite du snapshot transactionnel de réservation pour le contrat, les constats et les listes.
+
+Le véhicule initial reste dans l’historique et les prix restent inchangés. La colonne calculée `fleet_vehicle_id` devient nulle pendant l’affectation extérieure : les réservations publiques, les confirmations, les modifications de dates et les immobilisations utilisent cette occupation réelle. Les éventuels blocages de maintenance et les réservations des autres clients continuent de s’appliquer. La mise à disposition externe est protégée dans Supabase par une exclusion de périodes sur l’immatriculation normalisée. Une plaque du parc ne peut pas être déclarée comme voiture extérieure.
+
+La franchise doit correspondre au montant déjà convenu dans la réservation. Aucun paiement ni mouvement de franchise n’est créé ou modifié. Les identifiants et la période du dossier fournisseur sont figés dès l’affectation ; les coûts et règlements partenaire restent modifiables. Les dates d’une réservation avec affectation extérieure ne peuvent pas être modifiées directement : revenir d’abord au véhicule initial, ou utiliser un futur avenant après préparation du contrat.
+
+« Revenir à la voiture initiale » vérifie sa disponibilité et la réserve dans la même transaction avant de libérer l’affectation. Si elle a été réservée par un autre client, le retour est refusé et le partenaire reste affecté. Le dossier annulé reste archivé ; une nouvelle affectation utilise un nouveau dossier. À la clôture ou à l’annulation de la réservation, Supabase libère la période externe. Clôturer aussi le dossier fournisseur comme « Restitué » ou « Annulé » pour son suivi interne.
+
+Si la réponse réseau est incertaine, réessayer la même affectation : la réservation conserve un seul remplacement. Le dossier reste figé tant que le résultat n’est pas connu, afin d’éviter de modifier une affectation qui aurait déjà été acceptée. Une erreur explicite sans affectation permet de corriger le dossier.
+
+Appliquer `supabase/migrations/20261004100000_partner_vehicle_assignment.sql` avant de déployer cette branche. Cette migration est additive et ne modifie pas les migrations déjà appliquées. Elle n’est pas appliquée automatiquement à la base distante. Les anciennes locations ayant déjà un contrat préparé/signé conservent leur occupation historique ; cette version n’effectue aucune migration automatique de leur voiture.
 
 ## Facturation et rapports
 
@@ -56,3 +66,11 @@ Appliquer `supabase/migrations/20261003180000_guard_maintenance_booking_conflict
 - `npm run test:operations` : validations, accès par rôle, constats figés, pièces privées, purges, encaissements concurrents, doubles affectations partenaires, factures et rentabilité.
 - `npm run test:contracts` et `npm run test:signatures` : vérifications existantes et contrat avec champs indispensables avant signature.
 - TypeScript, compilation Next.js, contrôle d’interface ordinateur/mobile et rendu imprimable à vérifier avant chaque publication.
+
+### Tests du remplacement partenaire
+
+- `npm run test:partners` : contrôle des dossiers CMS et reprise sûre après une réponse réseau incertaine.
+- Pour installer PostgreSQL embarqué dans le répertoire temporaire ignoré : `npm install --prefix tmp/partner-db-review --no-save --package-lock=false @electric-sql/pglite`.
+- `npm run test:partners:db` : applique toutes les migrations dans une base PostgreSQL isolée et vérifie les exclusions, droits, réservations et retours. Aucun accès à la base distante.
+
+L’affectation est autorisée uniquement avant le départ et avant préparation du contrat. La franchise du remplacement doit correspondre à celle convenue dans la réservation. Pour changer la période, revenir au véhicule initial, modifier la réservation, puis créer une nouvelle affectation.

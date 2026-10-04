@@ -30,7 +30,7 @@ export async function GET(request: Request) {
       supabase.from("vehicles").select("id, slug, status"),
       supabase
         .from("reservations")
-        .select("vehicle_id")
+        .select("fleet_vehicle_id")
         .in("status", ["confirmed", "in_progress"])
         .lt("pickup_at", end)
         .gt("return_at", start),
@@ -63,7 +63,7 @@ export async function GET(request: Request) {
   }
 
   const unavailableIds = new Set([
-    ...(reservationsResult.data ?? []).map((row) => row.vehicle_id),
+    ...(reservationsResult.data ?? []).map((row) => row.fleet_vehicle_id),
     ...(blocksResult.data ?? []).map((row) => row.vehicle_id),
     ...(holdsResult.data ?? []).map((row) => row.vehicle_id),
   ])
