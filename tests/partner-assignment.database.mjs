@@ -24,6 +24,17 @@ await db.query("select set_config('request.jwt.claim.sub',$1,false)",[owner]);
 await db.query("insert into public.customers(id,full_name,phone) values($1,'TEST Partner','0600000000')",[customer]);
 async function car(){const id=randomUUID();await db.query("insert into public.vehicles(id,slug,brand,model,registration_number,category,transmission,fuel,seats,daily_rate,security_deposit,status) values($1,$2,'TEST','Original',$3,'SUV','manual','diesel',5,100,5000,'active')",[id,'test-'+id,'CAR-'+id]);return id}
 async function reservation(vehicle){return(await db.query("insert into public.reservations(customer_id,vehicle_id,pickup_at,return_at,pickup_location,return_location,daily_rate_locked,total_amount,status,pricing_snapshot) values($1,$2,now()+interval '10 days',now()+interval '13 days','agency','agency',100,300,'confirmed','{\"checkoutMethod\":\"pay_later\"}') returning *",[customer,vehicle])).rows[0]}
+// Confirmation must aggregate actual payments without confusing the RPC output
+// parameter reservation_id with the payments table column of the same name.
+const advanceBooking=await reservation(await car());
+await db.query("update public.reservations set status='pending',required_advance=90,pricing_snapshot='{\"checkoutMethod\":\"deposit\"}' where id=$1",[advanceBooking.id]);
+await db.query("insert into public.payments(reservation_id,direction,status,method,amount,recorded_by) values($1,'payment','pending','bank_transfer',90,$2)",[advanceBooking.id,owner]);
+await assert.rejects(db.query("select public.staff_update_reservation($1,'confirmed',null)",[advanceBooking.id]),/advance_required/,'an unverified transfer does not satisfy the advance');
+assert.equal((await db.query('select status from public.reservations where id=$1',[advanceBooking.id])).rows[0].status,'pending');
+await db.query("insert into public.payments(reservation_id,direction,status,method,amount,recorded_by) values($1,'payment','completed','cash',90,$2)",[advanceBooking.id,owner]);
+const confirmedAdvance=await db.query("select * from public.staff_update_reservation($1,'confirmed','TEST confirmation with advance')",[advanceBooking.id]);
+assert.equal(confirmedAdvance.rows[0].reservation_id,advanceBooking.id);
+assert.equal((await db.query('select status from public.reservations where id=$1',[advanceBooking.id])).rows[0].status,'confirmed');
 const original=await car(),b1=await reservation(original),b2=await reservation(await car()),b3=await reservation(await car());
 const vehicle={vehicleName:'Renault Clio',registration:'999-A-6',insuranceExcess:'5000',insuranceExpiry:'2099-12-31',startsAt:new Date(b1.pickup_at).toISOString(),endsAt:new Date(new Date(b1.return_at).getTime()+60000).toISOString(),partnerAgency:'SECRET-AGENCY'};
 const op=randomUUID();
