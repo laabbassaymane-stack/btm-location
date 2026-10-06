@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { agency } from '@/lib/site-data'
 import { createAdminClient } from '@/lib/supabase/admin'
+import {paymentReceiptNotice,receiptVehicleLabel} from '@/lib/receipt-document'
 
 export const metadata: Metadata = {
   title: 'Justificatif de paiement',
@@ -15,6 +16,7 @@ type ReceiptReservation = {
   return_at: string
   total_amount: number
   status: string
+  actual_vehicle?: unknown
   customer: { full_name: string } | null
   vehicle: { brand: string; model: string } | null
 }
@@ -41,7 +43,7 @@ export default async function ReceiptPage({
   const { data, error } = await supabase
     .from('reservations')
     .select(
-      'id, booking_reference, pickup_at, return_at, total_amount, status, customer:customers!reservations_customer_id_fkey(full_name), vehicle:vehicles!reservations_vehicle_id_fkey(brand, model)'
+      'id, booking_reference, pickup_at, return_at, total_amount, status, actual_vehicle, customer:customers!reservations_customer_id_fkey(full_name), vehicle:vehicles!reservations_vehicle_id_fkey(brand, model)'
     )
     .eq('id', reservationId)
     .eq('public_token', token)
@@ -68,6 +70,7 @@ export default async function ReceiptPage({
     0
   )
   const refunded = netPaid <= 0
+  const notice=paymentReceiptNotice(booking.status,payment.provider==='demo')
 
   return (
     <main className="receipt-page">
@@ -81,7 +84,7 @@ export default async function ReceiptPage({
         </header>
 
         <p className="receipt-warning">
-          Ce justificatif confirme le paiement. La réservation reste soumise à la confirmation de l’agence.
+          {notice[0]} {notice[1]}
         </p>
 
         <dl className="receipt-grid">
@@ -89,7 +92,7 @@ export default async function ReceiptPage({
           <div><dt>Transaction</dt><dd>{payment.external_reference ?? '—'}</dd></div>
           <div><dt>Date du paiement</dt><dd>{dateTime(payment.received_at)}</dd></div>
           <div><dt>Client</dt><dd>{booking.customer?.full_name ?? '—'}</dd></div>
-          <div><dt>Véhicule</dt><dd>{booking.vehicle ? `${booking.vehicle.brand} ${booking.vehicle.model}` : '—'}</dd></div>
+          <div><dt>Véhicule</dt><dd>{receiptVehicleLabel(null,booking)}</dd></div>
           <div><dt>Période</dt><dd>{dateTime(booking.pickup_at)} → {dateTime(booking.return_at)}</dd></div>
           <div><dt>Montant initialement payé</dt><dd>{money(payment.amount)}</dd></div>
           <div><dt>Montant net payé</dt><dd>{money(Math.max(0, netPaid))}</dd></div>
