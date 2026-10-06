@@ -4,13 +4,32 @@ import Link from 'next/link'
 import {AdminHeading,AdminMessage,useAdmin} from './admin-shell'
 import {operationRequest} from './operations-page'
 import {operationModules,type AgencyAlert} from '@/lib/operations'
+import type {FinancialNotificationFeed} from '@/lib/financial-notifications'
 import {moneyDh} from '@/lib/admin-types'
 export function AgencyAlerts({compact=false}:{compact?:boolean}){
  const {user}=useAdmin(),[alerts,setAlerts]=useState<AgencyAlert[]>([]),[error,setError]=useState(''),[loading,setLoading]=useState(true),[filter,setFilter]=useState('all')
- async function load(){try{const d=await operationRequest<{alerts:AgencyAlert[]}>('/api/gestion/operations?mode=alerts');setAlerts(d.alerts);setError('')}catch(e){setError(e instanceof Error?e.message:'Alertes indisponibles.')}finally{setLoading(false)}}
+ async function load(){
+  const [operations,financial]=await Promise.allSettled([
+   operationRequest<{alerts:AgencyAlert[]}>('/api/gestion/operations?mode=alerts'),
+   operationRequest<FinancialNotificationFeed>('/api/gestion/financial-notifications'),
+  ])
+  const operational=operations.status==='fulfilled'?operations.value.alerts:[]
+  const financialAlerts:AgencyAlert[]=financial.status==='fulfilled'?financial.value.items.map(item=>({
+   id:`financial-${item.id}`,
+   severity:item.ownerOnly?'urgent':'warning',
+   title:item.title,
+   detail:`${item.reservationReference} · ${item.description}`,
+   href:item.href,
+   action:item.ownerOnly?'Décider':'Vérifier',
+  })):[]
+  setAlerts([...operational,...financialAlerts].sort((a,b)=>['urgent','warning','info'].indexOf(a.severity)-['urgent','warning','info'].indexOf(b.severity)))
+  setError(operations.status==='rejected'&&financial.status==='rejected'?'Alertes indisponibles.':operations.status==='rejected'?'Certaines alertes opérationnelles sont temporairement indisponibles.':financial.status==='rejected'?'Certaines alertes financières sont temporairement indisponibles.':'')
+  setLoading(false)
+ }
  useEffect(()=>{void load();const interval=setInterval(()=>void load(),60000);return()=>clearInterval(interval)},[])
  const shown=(filter==='all'?alerts:alerts.filter(a=>a.severity===filter)).slice(0,compact?5:undefined)
- return <>{!compact&&<AdminHeading eyebrow="SUIVI QUOTIDIEN" title="Alertes de l’agence" description="Départs, retours, retards, soldes, signatures et échéances. Mise à jour chaque minute pendant l’ouverture de la page."/>}<div className="admin-card"><div className="admin-card-head"><h2>{compact?'À traiter aujourd’hui':'Événements et échéances'} <small>({alerts.length})</small></h2>{compact?<Link href="/gestion/alertes" className="admin-text-link">Toutes les alertes</Link>:<button type="button" className="btn btn-ghost" onClick={()=>void load()}>Actualiser</button>}</div>{error&&<AdminMessage>{error}</AdminMessage>}{loading?<p role="status">Chargement des alertes…</p>:<>{!compact&&<label className="cms-field">Afficher<select value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">Toutes</option><option value="urgent">Urgentes</option><option value="warning">À vérifier</option><option value="info">Mouvements du jour</option></select></label>}{!shown.length&&!error&&<p>Aucune alerte pour ce filtre.</p>}{shown.map(alert=><Link className={`operation-alert ${alert.severity}`} href={alert.href} key={alert.id}><strong>{alert.title}</strong><span>{alert.detail}</span></Link>)}</>}</div>{!compact&&<div className="operation-module-links">{Object.entries(operationModules).filter(([,m])=>!m.ownerOnly||user?.role==='owner').map(([kind,m])=><Link key={kind} href={`/gestion/operations/${kind}`}><strong>{m.title}</strong><span>{m.description}</span></Link>)}</div>}</>
+ const counts={urgent:alerts.filter(a=>a.severity==='urgent').length,warning:alerts.filter(a=>a.severity==='warning').length,info:alerts.filter(a=>a.severity==='info').length}
+ return <>{!compact&&<AdminHeading eyebrow="SUIVI QUOTIDIEN" title="Alertes de l’agence" description="Demandes, paiements, départs, retours, retards, signatures et échéances. Mise à jour chaque minute pendant l’ouverture de la page."/>}<div className="admin-card"><div className="admin-card-head"><h2>{compact?'À traiter en priorité':'Événements et échéances'} <small>({alerts.length})</small></h2>{compact?<Link href="/gestion/alertes" className="admin-text-link">Toutes les alertes</Link>:<button type="button" className="btn btn-ghost" onClick={()=>void load()}>Actualiser</button>}</div>{compact&&!loading&&<div className="priority-summary" aria-label="Résumé des priorités"><span className="urgent"><strong>{counts.urgent}</strong> urgent{counts.urgent===1?'':'es'}</span><span className="warning"><strong>{counts.warning}</strong> à vérifier</span><span className="info"><strong>{counts.info}</strong> mouvement{counts.info===1?'':'s'}</span></div>}{error&&<AdminMessage>{error}</AdminMessage>}{loading?<p role="status">Chargement des alertes…</p>:<>{!compact&&<label className="cms-field">Afficher<select value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">Toutes</option><option value="urgent">Urgentes</option><option value="warning">À vérifier</option><option value="info">Mouvements du jour</option></select></label>}{!shown.length&&!error&&<p>Aucune alerte pour ce filtre.</p>}{shown.map(alert=><Link className={`operation-alert ${alert.severity}`} href={alert.href} key={alert.id}><span className="operation-alert-copy"><strong>{alert.title}</strong><span>{alert.detail}</span></span><b className="operation-alert-action">{alert.action??'Ouvrir'}</b></Link>)}</>}</div>{!compact&&<div className="operation-module-links">{Object.entries(operationModules).filter(([,m])=>!m.ownerOnly||user?.role==='owner').map(([kind,m])=><Link key={kind} href={`/gestion/operations/${kind}`}><strong>{m.title}</strong><span>{m.description}</span></Link>)}</div>}</>
 }
 type Row={id:string;name:string;registration:string;revenue:number;cost:number;cashCost:number;margin:number;days:number}
 export function AgencyFinance(){

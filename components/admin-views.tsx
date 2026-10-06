@@ -183,7 +183,15 @@ function ReservationList({createdId}:{createdId:string|null}) {
   const [saving,setSaving]=useState(false)
   const [message,setMessage]=useState('')
   const selected=items.find(item=>item.id===selectedId)
+  useEffect(()=>{
+    const reservation=new URLSearchParams(window.location.search).get('reservation')
+    if(reservation)setSelectedId(reservation)
+  },[])
   useEffect(()=>{if(selected){setStatus(selected.status);setNotes(selected.notes||'')}},[selected])
+  useEffect(()=>{
+    const reservation=new URLSearchParams(window.location.search).get('reservation')
+    if(selected&&reservation===selected.id)detail.reveal()
+  },[selected,detail.reveal])
   const filtered=useMemo(()=>items.filter(item=>(filter==='all'||item.status===filter)&&`${item.reference} ${item.clientName} ${item.vehicleName}`.toLocaleLowerCase().includes(query.toLocaleLowerCase())),[items,query,filter])
   function select(item:StaffReservation){setSelectedId(item.id);setStatus(item.status);setNotes(item.notes||'');setMessage('');detail.reveal()}
   async function save(){if(!selected)return;setSaving(true);setMessage('');try{await adminClient.updateReservation(selected.id,{status,notes});await refresh();setMessage('Réservation mise à jour.')}catch(cause){setMessage(cause instanceof Error?cause.message:'Mise à jour impossible.')}finally{setSaving(false)}}
