@@ -1,7 +1,7 @@
 import { cmsOwner } from '@/lib/cms-auth'
 import { BackendError, validOrigin } from '@/lib/admin-backend'
 import { createClient } from '@/lib/supabase/server'
-import { cmsError } from '../route'
+import { cmsError } from '@/lib/cms-error'
 
 export async function POST(request: Request) {
   if (!validOrigin(request)) return Response.json({ message:'Origine non autorisée.' }, { status:403 })

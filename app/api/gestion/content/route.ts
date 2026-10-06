@@ -1,6 +1,7 @@
+import {cmsError} from '@/lib/cms-error'
 import { cmsOwner } from '@/lib/cms-auth'
-import { publicError, validOrigin } from '@/lib/admin-backend'
-import { CmsStoreError, contentRecord, saveContent } from '@/lib/cms-store'
+import { validOrigin } from '@/lib/admin-backend'
+import { contentRecord, saveContent } from '@/lib/cms-store'
 import { parseSiteContent } from '@/lib/content-validation'
 
 export async function GET() {
@@ -26,10 +27,4 @@ export async function PUT(request: Request) {
     const next = await saveContent(content, revision, owner.email)
     return Response.json({ revision:next })
   } catch (error) { return cmsError(error) }
-}
-
-export function cmsError(error: unknown) {
-  if (error instanceof SyntaxError) return Response.json({ message:'Données invalides.' }, { status:400 })
-  if (error instanceof CmsStoreError) return Response.json({ message:error.message }, { status:error.status })
-  return publicError(error)
 }

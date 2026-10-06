@@ -23,14 +23,15 @@ await db.query("insert into public.profiles(id,full_name,role) values($1,'Owner'
 await db.query("select set_config('request.jwt.claim.sub',$1,false)",[owner]);
 await db.query("insert into public.customers(id,full_name,phone) values($1,'TEST Partner','0600000000')",[customer]);
 async function car(){const id=randomUUID();await db.query("insert into public.vehicles(id,slug,brand,model,registration_number,category,transmission,fuel,seats,daily_rate,security_deposit,status) values($1,$2,'TEST','Original',$3,'SUV','manual','diesel',5,100,5000,'active')",[id,'test-'+id,'CAR-'+id]);return id}
-async function reservation(vehicle){return(await db.query("insert into public.reservations(customer_id,vehicle_id,pickup_at,return_at,pickup_location,return_location,daily_rate_locked,total_amount,status,pricing_snapshot) values($1,$2,now()+interval '10 days',now()+interval '13 days','agency','agency',100,300,'confirmed','{\"checkoutMethod\":\"pay_later\"}') returning *",[customer,vehicle])).rows[0]}
+async function reservation(vehicle,status='confirmed'){return(await db.query("insert into public.reservations(customer_id,vehicle_id,pickup_at,return_at,pickup_location,return_location,daily_rate_locked,total_amount,status,pricing_snapshot) values($1,$2,now()+interval '10 days',now()+interval '13 days','agency','agency',100,300,$3,'{\"checkoutMethod\":\"pay_later\"}') returning *",[customer,vehicle,status])).rows[0]}
 // Confirmation must aggregate actual payments without confusing the RPC output
 // parameter reservation_id with the payments table column of the same name.
-const advanceBooking=await reservation(await car());
+const advanceBooking=await reservation(await car(),'pending');
 await db.query("update public.reservations set status='pending',required_advance=90,pricing_snapshot='{\"checkoutMethod\":\"deposit\"}' where id=$1",[advanceBooking.id]);
 await db.query("insert into public.payments(reservation_id,direction,status,method,amount,recorded_by) values($1,'payment','pending','bank_transfer',90,$2)",[advanceBooking.id,owner]);
 await assert.rejects(db.query("select public.staff_update_reservation($1,'confirmed',null)",[advanceBooking.id]),/advance_required/,'an unverified transfer does not satisfy the advance');
 assert.equal((await db.query('select status from public.reservations where id=$1',[advanceBooking.id])).rows[0].status,'pending');
+assert.equal((await db.query('select count(*)::int as n from public.reservation_sms_notifications where reservation_id=$1',[advanceBooking.id])).rows[0].n,0,'a failed confirmation does not enqueue a SMS');
 await db.query("insert into public.payments(reservation_id,direction,status,method,amount,recorded_by) values($1,'payment','completed','cash',90,$2)",[advanceBooking.id,owner]);
 const confirmedAdvance=await db.query("select * from public.staff_update_reservation($1,'confirmed','TEST confirmation with advance')",[advanceBooking.id]);
 assert.equal(confirmedAdvance.rows[0].reservation_id,advanceBooking.id);
@@ -42,10 +43,11 @@ const op=randomUUID();
 mkdirSync('tmp',{recursive:true});
 const routeBundle=resolve('tmp/partner-vehicle-list-'+randomUUID()+'.cjs');
 await build({entryPoints:['app/api/gestion/data/[...segments]/route.ts'],bundle:true,platform:'node',format:'cjs',packages:'external',outfile:routeBundle,plugins:[{name:'vehicle-list-db',setup(b){
+ b.onResolve({filter:/confirmation-sms-store$/},()=>({path:'sms',namespace:'vehicle-list-test'}));
  b.onResolve({filter:/supabase\/(server|admin)$/},()=>({path:'db',namespace:'vehicle-list-test'}));
  b.onResolve({filter:/admin-backend$/},()=>({path:'backend',namespace:'vehicle-list-test'}));
  b.onResolve({filter:/gestion\/payments\/route$/},()=>({path:'payments',namespace:'vehicle-list-test'}));
- b.onLoad({filter:/.*/,namespace:'vehicle-list-test'},a=>({contents:a.path==='db'?`export function createClient(){return globalThis.partnerVehicleListDb}export function createAdminClient(){return globalThis.partnerVehicleListDb}`:a.path==='payments'?`export function POST(){throw new Error('unexpected payment')}`:`export const backendEndpoint=()=>null;export const backendFetch=()=>{};export const backendJson=()=>{};export const currentStaff=()=>{};export const publicError=()=>{};export const unwrapList=()=>{};export const validOrigin=()=>true;` }));
+ b.onLoad({filter:/.*/,namespace:'vehicle-list-test'},a=>({contents:a.path==='sms'?`export async function processConfirmationSms(){return {enabled:false,processed:0}}`:a.path==='db'?`export function createClient(){return globalThis.partnerVehicleListDb}export function createAdminClient(){return globalThis.partnerVehicleListDb}`:a.path==='payments'?`export function POST(){throw new Error('unexpected payment')}`:`export const backendEndpoint=()=>null;export const backendFetch=()=>{};export const backendJson=()=>{};export const currentStaff=()=>{};export const publicError=()=>{};export const unwrapList=()=>{};export const validOrigin=()=>true;` }));
 }}]});
 globalThis.partnerVehicleListDb={auth:{async getClaims(){return {data:{claims:{sub:owner}},error:null}}},from(table){
  assert.ok(['profiles','vehicles','reservations'].includes(table));
@@ -110,4 +112,23 @@ await db.query("select set_config('request.jwt.claim.sub',$1,false)",[owner]);
 assert.ok((await db.query('select * from public.partner_vehicle_assignments')).rows.length>0);
 await db.exec('reset role');
 console.log('PASS PostgreSQL : libération/réutilisation réelle, immatriculations normalisées, conflits, restauration sûre, périodes figées, contrats, clôture, RLS et contrôles de remise conservés.');
+// SMS outbox: status transition is atomic, one event per reservation, no duplicate claims.
+assert.equal((await db.query('select count(*)::int as n from public.reservation_sms_notifications where reservation_id=$1',[advanceBooking.id])).rows[0].n,1);
+await db.query("select public.staff_update_reservation($1,'confirmed',null)",[advanceBooking.id]);
+assert.equal((await db.query('select count(*)::int as n from public.reservation_sms_notifications where reservation_id=$1',[advanceBooking.id])).rows[0].n,1);
+await db.query("update public.reservation_sms_notifications set status='skipped' where reservation_id<>$1",[advanceBooking.id]);
+const firstClaim=await db.query('select * from public.claim_reservation_confirmation_sms(1)');
+assert.equal(firstClaim.rows.length,1);assert.equal(firstClaim.rows[0].reservation_id,advanceBooking.id);
+assert.equal((await db.query('select * from public.claim_reservation_confirmation_sms(1)')).rows.length,0);
+assert.deepEqual(Object.keys(firstClaim.rows[0].payload).sort(),['pickupAt','reference','returnAt']);
+await db.query("update public.reservation_sms_notifications set claimed_at=now()-interval '6 minutes' where reservation_id=$1",[advanceBooking.id]);
+assert.equal((await db.query('select * from public.claim_reservation_confirmation_sms(1)')).rows.length,0);
+assert.equal((await db.query('select status from public.reservation_sms_notifications where reservation_id=$1',[advanceBooking.id])).rows[0].status,'unknown');
+assert.equal((await db.query("select has_function_privilege('authenticated','public.claim_reservation_confirmation_sms(integer)','EXECUTE') as allowed")).rows[0].allowed,false);
+await db.exec('set role authenticated');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[staff]);
+assert.equal((await db.query('select * from public.reservation_sms_notifications')).rows.length,0);
+await db.query("select set_config('request.jwt.claim.sub',$1,false)",[owner]);
+assert.ok((await db.query('select * from public.reservation_sms_notifications')).rows.length>0);
+await db.exec('reset role');
+console.log('PASS SMS outbox: atomic event, unique confirmation, exclusive claim, ambiguous sends never retried, owner-only access.');
 await db.close();

@@ -1,5 +1,5 @@
 import {validOrigin,BackendError} from '@/lib/admin-backend'
-import {cmsError} from '../../content/route'
+import {cmsError} from '@/lib/cms-error'
 import {operationsActor,requireOperationAccess,operationById,privateFile,uploadOperationFile,removePrivateFile} from '@/lib/operations-store'
 export const runtime='nodejs'
 export async function GET(request:Request){try{const actor=await operationsActor(),url=new URL(request.url),f=await privateFile(url.searchParams.get('id')??''),r=await operationById(String(f.record_id));requireOperationAccess(actor,r.kind);const mime=String(f.mime),inline=url.searchParams.get('preview')==='1'&&mime.startsWith('image/');return new Response(Buffer.from(String(f.content),'base64'),{headers:{'Content-Type':mime,'Content-Disposition':`${inline?'inline':'attachment'}; filename*=UTF-8''${encodeURIComponent(String(f.name))}`,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox",'Referrer-Policy':'no-referrer'}})}catch(e){return cmsError(e)}}

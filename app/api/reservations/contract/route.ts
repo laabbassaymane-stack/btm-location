@@ -2,7 +2,7 @@ import { getContract, signContract } from '@/lib/contract-store'
 import { signatureDigest } from '@/lib/agency-signature'
 import { contractPdf } from '@/lib/contract-pdf'
 import { validOrigin, BackendError } from '@/lib/admin-backend'
-import { cmsError } from '@/app/api/gestion/content/route'
+import {cmsError} from '@/lib/cms-error'
 import { dateTime } from '@/lib/admin-types'
 import type { Contract } from '@/lib/contract-types'
 

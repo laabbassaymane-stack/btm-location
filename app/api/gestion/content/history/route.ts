@@ -1,7 +1,7 @@
 import { cmsOwner } from '@/lib/cms-auth'
 import { validOrigin } from '@/lib/admin-backend'
 import { contentHistory, restoreContent } from '@/lib/cms-store'
-import { cmsError } from '../route'
+import { cmsError } from '@/lib/cms-error'
 
 export async function GET() {
   try { await cmsOwner(); return Response.json({ items:await contentHistory() }, { headers:{ 'Cache-Control':'no-store' } }) }

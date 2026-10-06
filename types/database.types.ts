@@ -42,6 +42,12 @@ export type Database = {
   }
   public: {
     Tables: {
+      reservation_sms_notifications: {
+        Row: {id:string;reservation_id:string;event:string;status:string;phone:string;payload:Json;created_at:string;claimed_at:string|null;processed_at:string|null;provider_id:string|null;error_code:string|null}
+        Insert: {id?:string;reservation_id:string;event?:string;status?:string;phone:string;payload:Json;created_at?:string;claimed_at?:string|null;processed_at?:string|null;provider_id?:string|null;error_code?:string|null}
+        Update: {status?:string;processed_at?:string|null;provider_id?:string|null;error_code?:string|null}
+        Relationships: []
+      }
       guarantee_entries: {
         Row: GuaranteeEntryRow
         Insert: Partial<GuaranteeEntryRow> & Pick<GuaranteeEntryRow,'reservation_id'|'request_key'|'request'|'kind'|'status'|'amount'|'method'|'reason'|'recorded_by'>
@@ -780,6 +786,8 @@ export type Database = {
       }
     }
     Functions: {
+      claim_reservation_confirmation_sms: {Args:{p_limit?:number};Returns:Database['public']['Tables']['reservation_sms_notifications']['Row'][]}
+
       assign_partner_vehicle: {Args:{p_actor:string;p_operation:string;p_reservation:string;p_expected_updated_at:string;p_vehicle:Json};Returns:Json}
       release_partner_vehicle: {Args:{p_actor:string;p_operation:string};Returns:Json}
       collect_staff_payment: { Args: { p_request:Json }; Returns: string }

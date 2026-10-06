@@ -1,6 +1,6 @@
 import { cmsOwner } from '@/lib/cms-auth'
 import { validOrigin } from '@/lib/admin-backend'
-import { cmsError } from '../content/route'
+import {cmsError} from '@/lib/cms-error'
 import { signatureRecord, signatureHistory, saveSignature } from '@/lib/signature-store'
 import { validateSignature } from '@/lib/agency-signature'
 

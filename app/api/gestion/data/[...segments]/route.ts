@@ -1,3 +1,6 @@
+export const maxDuration=60
+import { after } from 'next/server'
+import {processConfirmationSms} from '@/lib/confirmation-sms-store'
 import {partnerPublicVehicle} from '@/lib/partner-vehicle'
 import { createClient } from "@/lib/supabase/server"
 import { reservationTimeDisplay } from '@/lib/reservation-time-display'
@@ -544,6 +547,8 @@ async function updateReservationInSupabase(
       { status: 500 }
     )
   }
+
+  if(requestedStatus==='confirmed')after(async()=>{try{await processConfirmationSms()}catch{console.error('Confirmation SMS processing unavailable.')}})
 
   return Response.json({
     id: updatedReservation.reservation_id,
