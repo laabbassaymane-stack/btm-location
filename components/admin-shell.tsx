@@ -3,7 +3,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { Bell, CalendarDays, CalendarRange, CarFront, CreditCard, LayoutDashboard, LogOut, Menu, Settings2, Users, UserRound, X } from 'lucide-react'
+import { BookOpen, Bell, CalendarDays, CalendarRange, CarFront, CreditCard, LayoutDashboard, LogOut, Menu, Settings2, Users, UserRound, X } from 'lucide-react'
 import { adminClient, AdminRequestError } from '@/lib/admin-client'
 import type { StaffUser } from '@/lib/admin-types'
 import { useContentReveal } from '@/lib/use-content-reveal'
@@ -14,6 +14,7 @@ export function useAdmin() { const value = useContext(AdminContext); if (!value)
 
 const links = [
   { href:'/gestion', label:'Tableau de bord', icon:LayoutDashboard },
+  { href:'/gestion/aide', label:'Guide et aide', icon:BookOpen },
   { href:'/gestion/contenu', label:'Contenu du site', icon:Settings2, ownerOnly:true },
   { href:'/gestion/signature', label:'Signature de l’agence', icon:Settings2, ownerOnly:true },
   { href:'/gestion/planning', label:'Planning', icon:CalendarRange },
@@ -89,5 +90,6 @@ export function AdminHeading({ eyebrow, title, description, action }: { eyebrow:
 }
 
 export function AdminMessage({ children, kind='error' }: { children:ReactNode; kind?:'error'|'info'|'success' }) {
-  return <p className={`admin-message ${kind}`} role={kind==='error'?'alert':'status'}>{children}</p>
+  const context=useContext(AdminContext)
+  return <p className={`admin-message ${kind}`} role={kind==='error'?'alert':'status'}>{children}{kind==='error'&&context?.user&&context.user.source!=='cms'&&<><br/><Link href="/gestion/aide#erreurs" className="admin-text-link">Consulter le guide pour résoudre ce problème</Link></>}</p>
 }
