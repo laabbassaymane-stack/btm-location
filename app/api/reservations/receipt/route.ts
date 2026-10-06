@@ -9,6 +9,7 @@ import { receiptTextRuns } from '@/lib/receipt-text'
 import { pdfFontBytes } from '@/lib/pdf-font'
 import { receiptSignature } from '@/lib/signature-store'
 import { signatureDigest } from '@/lib/agency-signature'
+import {paymentReceiptNotice,receiptVehicleLabel} from '@/lib/receipt-document'
 
 export const runtime = 'nodejs'
 
@@ -18,6 +19,8 @@ type ReceiptReservation = {
   pickup_at: string
   return_at: string
   total_amount: number
+  status: string
+  actual_vehicle?: unknown
   customer: { full_name: string } | null
   vehicle: { brand: string; model: string } | null
 }
@@ -59,7 +62,7 @@ export async function GET(request: Request) {
   let bookingQuery = supabase
     .from('reservations')
     .select(
-      'id, booking_reference, pickup_at, return_at, total_amount, customer:customers!reservations_customer_id_fkey(full_name), vehicle:vehicles!reservations_vehicle_id_fkey(brand, model)'
+      'id, booking_reference, pickup_at, return_at, total_amount, status, actual_vehicle, customer:customers!reservations_customer_id_fkey(full_name), vehicle:vehicles!reservations_vehicle_id_fkey(brand, model)'
     )
     .eq('id', reservationId)
   if (!paymentId && !guaranteeId) bookingQuery = bookingQuery.eq('public_token', token)
@@ -90,7 +93,8 @@ export async function GET(request: Request) {
   }
 
   const snapshot = payment.receipt_snapshot as (Partial<ReceiptReservation> & {paidDh?:number;requiredDh?:number;heldDh?:number}) | null
-  if (snapshot) booking = { ...booking, ...snapshot, id:booking.id }
+  const currentBooking=booking
+  if (snapshot) booking = { ...booking, ...snapshot, id:booking.id, status:booking.status }
   const netPaid = snapshot?.paidDh ?? (payments ?? []).reduce(
     (sum, item) => sum + (item.direction === 'refund' ? -item.amount : item.amount),
     0
@@ -137,10 +141,11 @@ export async function GET(request: Request) {
   page.drawLine({ start: { x: left, y: 728 }, end: { x: right, y: 728 }, thickness: 1.3, color: black })
 
   page.drawRectangle({ x: left, y: 665, width: 495, height: 42, color: warning })
-  page.drawText(entry ? 'Mouvement de franchise assurance, distinct du règlement de location.' : demo ? 'Paiement simulé : aucune transaction réelle.' : "Ce document confirme le paiement. La réservation reste soumise à", {
+  const notice=paymentReceiptNotice(booking.status,demo)
+  page.drawText(entry ? 'Mouvement de franchise assurance, distinct du règlement de location.' : notice[0], {
     x: 63, y: 686, size: 10, font: regular, color: black,
   })
-  page.drawText(entry ? 'Ce montant ne modifie pas le solde de la location.' : demo ? "La réservation reste soumise à la confirmation de l'agence." : "la confirmation de l'agence.", {
+  page.drawText(entry ? 'Ce montant ne modifie pas le solde de la location.' : notice[1], {
     x: 63, y: 672, size: 10, font: regular, color: black,
   })
 
@@ -149,7 +154,7 @@ export async function GET(request: Request) {
     ['Transaction', payment.external_reference ?? payment.id],
     [entry?'Date du mouvement':'Date du paiement', dateTime(payment.completed_at ?? payment.received_at)],
     ['Client', booking.customer?.full_name ?? '-'],
-    ['Véhicule', booking.vehicle ? `${booking.vehicle.brand} ${booking.vehicle.model}` : '-'],
+    ['Véhicule', receiptVehicleLabel(snapshot,currentBooking)],
     ['Période', `${dateTime(booking.pickup_at)} - ${dateTime(booking.return_at)}`],
     [entry?(entry.kind==='collection'?'Montant reçu':entry.kind==='return'?'Montant restitué':'Montant retenu'):'Montant de ce paiement', money(payment.amount)],
     [entry?'Franchise assurance convenue':snapshot ? 'Montant net payé à cette date' : 'Montant net payé actuel', money(entry?(snapshot?.requiredDh??0):Math.max(0, netPaid))],
