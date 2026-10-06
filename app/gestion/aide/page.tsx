@@ -1,5 +1,6 @@
 import type {Metadata} from 'next'
 import {AdminHeading} from '@/components/admin-shell'
+import {AdminErrorHelp} from '@/components/admin-error-help'
 
 export const metadata:Metadata={title:'Guide et aide · Gestion'}
 const guide='/api/gestion/guide'
@@ -17,7 +18,7 @@ export default function Page(){
     </div>
     <div className="admin-card" id="erreurs">
       <h2>Une erreur ou un blocage ?</h2>
-      <p>Consultez la page 24 du guide pour comprendre le message et retrouver l’action à effectuer. Avant de réessayer, vérifiez la référence et l’état enregistré du dossier.</p>
+      <p>Retrouvez ci-dessous les messages fréquents, leur cause et les actions à effectuer. La page 24 du PDF contient aussi un résumé. Avant de réessayer, vérifiez la référence et l’état enregistré du dossier.</p>
       <div className="cms-inline">
         <a className="btn btn-dark" href={`${guide}#page=24`} target="_blank" rel="noopener">Messages de blocage : que faire ?</a>
         <a className="btn btn-ghost" href={`${guide}#page=8`} target="_blank" rel="noopener">Comment confirmer une réservation</a>
@@ -25,6 +26,7 @@ export default function Page(){
       </div>
       <p className="admin-hint">Si le problème persiste, transmettez au responsable la référence, le message exact et l’action tentée. Ne partagez pas votre mot de passe ni le lien personnel de signature du client.</p>
     </div>
+    <AdminErrorHelp/>
     <div className="admin-card">
       <h2>Consulter le guide sur cette page</h2>
       <p>Si votre navigateur ne permet pas la lecture intégrée, utilisez « Ouvrir le guide PDF » ou « Télécharger le guide ».</p>
