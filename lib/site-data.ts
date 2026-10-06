@@ -16,7 +16,7 @@ export const agency = {
   instagram: 'https://www.instagram.com/btm_drive?stkn=MWFvanhrMHAybG80dQ%3D%3D&utm_source=qr',
   reviewsUrl: 'https://www.google.com/maps/place/?q=place_id:ChIJR52qsIHLpw0RoQAv60aup3g',
   hours: { fr: 'Horaires à confirmer avec l’agence', en: 'Hours to be confirmed with the agency', ar: 'يرجى تأكيد ساعات العمل مع الوكالة' },
-  payment: { mode: 'deposit' as 'deposit' | 'full', allowedModes: ['deposit','full'] as ('deposit' | 'full')[], depositPercent: 30, providerName: '', enabledMethods: [] as string[], demo: true },
+  payment: { mode: 'deposit' as 'deposit' | 'full', allowedModes: ['deposit','full'] as ('deposit' | 'full')[], depositPercent: 30, providerName: '', enabledMethods: [] as string[], demo: false },
   photosNote: { fr: 'Photos illustratives fournies. Modèles, tarifs et caractéristiques à confirmer avec l’agence.', en: 'Supplied illustrative photos. Models, rates and specifications must be confirmed by the agency.', ar: 'صور توضيحية مقدمة. يجب تأكيد الطرازات والأسعار والمواصفات مع الوكالة.' },
 }
 

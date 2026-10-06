@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
-import { afterEach, test } from 'node:test'
+import { test } from 'node:test'
 import { estimate, MIN_RENTAL_DAYS, MIN_RENTAL_MS, rentalDays, validateTrip } from '../lib/rental'
 import { mapPublicVehicle, type PublicVehicleRow } from '../lib/public-vehicle'
-import { startDemoPayment, type ReservationCheckout } from '../lib/payment-service'
+import { agencyPaymentResult, checkoutMethodEnabled, type ReservationCheckout } from '../lib/payment-service'
 import type { Vehicle } from '../lib/site-data'
 
 const future = new Date(Date.now() + 10 * 86_400_000)
@@ -48,25 +48,14 @@ test('Supabase vehicle rows map their current status-independent public price an
   assert.equal(vehicle.fuel,'Diesel')
 })
 
-const originalFetch = globalThis.fetch
-afterEach(() => { globalThis.fetch = originalFetch })
-
-test('payment retries reuse the checkout idempotency key', async () => {
-  const checkout:ReservationCheckout = {
+test('agency payment is active without creating a simulated payment',()=>{
+  const checkout:ReservationCheckout={
     reservationId:'11111111-1111-1111-1111-111111111111',
     publicToken:'22222222-2222-2222-2222-222222222222',
-    reference:'BTM-TEST',holdExpiresAt:at(60_000),paymentAttemptKey:'persistent-attempt-key',
-    checkoutMethod:'online',payment:{mode:'deposit',amountDh:300,currency:'MAD'},
+    reference:'BTM-AGENCY',holdExpiresAt:at(60_000),paymentAttemptKey:'agency-attempt-key',
+    checkoutMethod:'pay_later',payment:{mode:'deposit',amountDh:300,currency:'MAD'},
   }
-  const bodies:unknown[]=[]
-  globalThis.fetch=async (_input,init)=>{
-    bodies.push(JSON.parse(String(init?.body)))
-    return new Response(JSON.stringify({status:'success',simulated:true,paidAmount:300,reference:'BTM-TEST'}),{status:200,headers:{'content-type':'application/json'}})
-  }
-  await startDemoPayment(checkout)
-  await startDemoPayment(checkout)
-  assert.deepEqual(bodies,[
-    {reservationId:checkout.reservationId,publicToken:checkout.publicToken,idempotencyKey:'persistent-attempt-key'},
-    {reservationId:checkout.reservationId,publicToken:checkout.publicToken,idempotencyKey:'persistent-attempt-key'},
-  ])
+  assert.equal(checkoutMethodEnabled('pay_later'),true)
+  assert.equal(checkoutMethodEnabled('online'),false)
+  assert.deepEqual(agencyPaymentResult(checkout),{status:'pending',simulated:false,paidAmount:0,reference:'BTM-AGENCY'})
 })

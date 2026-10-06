@@ -27,3 +27,4 @@ html[dir=rtl] .photo-tag{left:auto;right:16px}html[dir=rtl] .hero-visual-label{l
 .hero-kicker,.hero-actions,.hero-proof{justify-content:center}
 .hero h1{max-width:none}
 .hero-subtitle{max-width:660px;margin-inline:auto}
+.payment-method-disabled{cursor:not-allowed!important;background:#f7f7f8;color:#777!important}.payment-method-disabled input{cursor:not-allowed}.payment-method-disabled em{display:inline-flex;margin-inline-start:6px;padding:3px 7px;border-radius:999px;background:#ededf0;color:#666;font-size:9px;font-style:normal;text-transform:uppercase;letter-spacing:.06em}
