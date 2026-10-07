@@ -7,6 +7,19 @@ const customerId='22222222-2222-4222-8222-222222222222'
 const requestedId='33333333-3333-4333-8333-333333333333'
 const activeId='44444444-4444-4444-8444-444444444444'
 
+test('les contrats terminés ne polluent pas les priorités, mais leurs soldes restent à encaisser',()=>{
+ const catalog:OperationsCatalog={vehicles:[],customers:[],reservations:[
+  reservation(activeId,'completed','BTM-CLOSED','2026-10-01T09:00:00Z','2026-10-05T09:00:00Z',1000,250),
+ ]}
+ const alerts=agencyAlerts(catalog,[],[],new Date('2026-10-06T10:00:00Z'))
+ assert.deepEqual(alerts.map(alert=>alert.title),['Solde à encaisser'])
+ catalog.reservations[0].paid=1000
+ assert.deepEqual(agencyAlerts(catalog,[],[],new Date('2026-10-06T10:00:00Z')),[])
+ catalog.reservations[0].status='confirmed'
+ assert.equal(agencyAlerts(catalog,[],[],new Date('2026-10-06T10:00:00Z'))[0]?.title,'Contrat non signé')
+ assert.deepEqual(agencyAlerts(catalog,[],[activeId],new Date('2026-10-06T10:00:00Z')),[])
+})
+
 function reservation(id:string,status:string,reference:string,pickup:string,returnAt:string,total=1000,paid=0){
  return {id,booking_reference:reference,customer_id:customerId,vehicle_id:vehicleId,status,pickup_at:pickup,return_at:returnAt,total_amount:total,daily_rate_locked:500,customerName:'Client Test',vehicleName:'Dacia Logan',registration:'TEST-001',paid,simulated:0}
 }
