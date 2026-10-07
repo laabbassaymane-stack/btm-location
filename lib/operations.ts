@@ -76,7 +76,7 @@ export function agencyAlerts(c:OperationsCatalog,records:Operation[],signedReser
   const extras=records.filter(x=>x.kind==='extraPayment'&&x.data.reservationId===r.id).reduce((n,x)=>n+Number(x.data.amount)*(x.data.direction==='Remboursement'?-1:1),0)
   const due=Math.max(0,r.total_amount-r.paid)+Math.max(0,fees-extras)
   if(due>.01)add(`${r.id}-balance`,'warning','Solde à encaisser',`${r.booking_reference} · ${due.toFixed(2)} DH`,`/gestion/paiements?reservation=${encodeURIComponent(r.id)}`,'Encaisser')
-  if(!signedReservations.includes(r.id))add(`${r.id}-contract`,'warning','Contrat non signé',r.booking_reference,reservationHref,'Préparer')
+  if(['confirmed','active','in_progress'].includes(r.status)&&!signedReservations.includes(r.id))add(`${r.id}-contract`,'warning','Contrat non signé',r.booking_reference,reservationHref,'Préparer')
  }
  for(const record of records){const d=record.data
   if(record.kind==='maintenance'&&d.status!=='Annulé'){
