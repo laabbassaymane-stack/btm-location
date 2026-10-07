@@ -103,7 +103,7 @@ export function parseSiteContent(value: unknown): SiteContent {
       name:text(a.name, 120), brand:text(a.brand, 120), city:text(a.city, 120), country:text(a.country, 120),
       phoneDisplay:text(a.phoneDisplay, 40), phoneE164, whatsapp, mapsUrl:safeUrl(a.mapsUrl), instagram:safeUrl(a.instagram), reviewsUrl:safeUrl(a.reviewsUrl),
       hours:localized(a.hours, 1000), photosNote:localized(a.photosNote, 1000),
-      payment: { mode, allowedModes, depositPercent, providerName:text(payment.providerName, 120), enabledMethods:[], demo:true },
+      payment: { mode, allowedModes, depositPercent, providerName:text(payment.providerName, 120), enabledMethods:[], demo:false },
       logoUrl:safeUrl(a.logoUrl, true), aboutImageUrl:safeUrl(a.aboutImageUrl, true), address:text(a.address, 500), email:text(a.email, 160),
     }, vehicles, pickupLocations, rentalOptions, reviews, discountTiers, copy, legalApproved:Boolean(root.legalApproved),
   }

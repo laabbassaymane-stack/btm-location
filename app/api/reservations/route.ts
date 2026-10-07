@@ -2,6 +2,7 @@ import { createAdminClient } from "@/lib/supabase/admin"
 import { MIN_RENTAL_DAYS, MIN_RENTAL_MS, rentalDays } from "@/lib/rental"
 import { publicContent } from "@/lib/cms-store"
 import { discountedEstimate } from "@/lib/site-content"
+import { checkoutMethodEnabled } from "@/lib/payment-service"
 import type { Json } from "@/types/database.types"
 
 const HOLD_MINUTES = 15
@@ -57,6 +58,9 @@ export async function POST(request: Request) {
     (paymentMode !== "deposit" && paymentMode !== "full") ||
     !agency.payment.allowedModes.includes(paymentMode) || input.termsAccepted !== true) {
     return Response.json({ message: "Informations de réservation invalides." }, { status: 400 })
+  }
+  if (!checkoutMethodEnabled(checkoutMethod)) {
+    return Response.json({ message: "Le paiement en ligne sera disponible prochainement. Choisissez le règlement à l’agence." }, { status: 503 })
   }
   if (!Number.isFinite(pickupAt.getTime()) || !Number.isFinite(returnAt.getTime()) ||
     pickupAt.getTime() < Date.now() - 60_000 || returnAt <= pickupAt) {
@@ -135,17 +139,6 @@ export async function POST(request: Request) {
     return Response.json({ message: "Impossible de créer la réservation." }, { status: 500 })
   }
 
-  const { data: paymentAttempt, error: paymentAttemptError } = await supabase
-    .from("reservations")
-    .select("checkout_payment_key")
-    .eq("id", reservation.reservation_id)
-    .eq("public_token", reservation.public_token)
-    .single()
-  if (paymentAttemptError || !paymentAttempt) {
-    console.error("Unable to load persistent payment attempt:", paymentAttemptError)
-    return Response.json({ message: "Impossible de préparer le paiement." }, { status: 500 })
-  }
-
   if (checkoutMethod === "pay_later") {
     const { error: releaseError } = await supabase
       .from("reservation_holds")
@@ -164,7 +157,6 @@ export async function POST(request: Request) {
   return Response.json({ reservationId: reservation.reservation_id,
     publicToken: reservation.public_token, reference: reservation.booking_reference,
     holdExpiresAt: reservation.hold_expires_at,
-    paymentAttemptKey: paymentAttempt.checkout_payment_key,
     checkoutMethod,
     payment: { mode: paymentMode, amountDh: requiredAdvance, currency: "MAD" } },
   { status: 201 })

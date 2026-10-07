@@ -57,20 +57,26 @@ export type OperationsCatalog = {
  customers:{id:string;full_name:string;phone:string}[]
  reservations:{id:string;booking_reference:string;customer_id:string;vehicle_id:string;partner_operation_id?:string|null;updated_at?:string;status:string;pickup_at:string;return_at:string;total_amount:number;daily_rate_locked:number;customerName:string;vehicleName:string;registration:string;paid:number;simulated:number;payments?:{amount:number;direction:string;status:string;provider:string|null;received_at:string}[]}[]
 }
-export type AgencyAlert={id:string;severity:'urgent'|'warning'|'info';title:string;detail:string;href:string}
+export type AgencyAlert={id:string;severity:'urgent'|'warning'|'info';title:string;detail:string;href:string;action?:string}
 export function agencyAlerts(c:OperationsCatalog,records:Operation[],signedReservations:string[],now=new Date()):AgencyAlert[]{
  const alerts:AgencyAlert[]=[],fmt=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Casablanca',year:'numeric',month:'2-digit',day:'2-digit'}),day=fmt.format(now)
- const add=(id:string,severity:AgencyAlert['severity'],title:string,detail:string,href:string)=>alerts.push({id,severity,title,detail,href})
- for(const r of c.reservations){if(['cancelled','pending'].includes(r.status))continue
+ const add=(id:string,severity:AgencyAlert['severity'],title:string,detail:string,href:string,action?:string)=>alerts.push({id,severity,title,detail,href,action})
+ for(const r of c.reservations){
+  const reservationHref=`/gestion/reservations?reservation=${encodeURIComponent(r.id)}#reservation-detail`
+  if(r.status==='cancelled')continue
+  if(['pending','requested'].includes(r.status)){
+   add(`${r.id}-request`,'warning','Demande à confirmer',`${r.booking_reference} · ${r.customerName} · ${r.vehicleName}`,reservationHref,'Examiner')
+   continue
+  }
   const inspection=(phase:string)=>records.find(x=>x.kind==='inspection'&&x.data.reservationId===r.id&&x.data.phase===phase&&x.data.status==='Validé')
-  if(fmt.format(new Date(r.pickup_at))===day&&!inspection('Départ'))add(`${r.id}-departure`,'info','Départ aujourd’hui',`${r.booking_reference} · ${r.customerName} · ${r.vehicleName}`,'/gestion/operations/inspection')
-  if(fmt.format(new Date(r.return_at))===day&&!inspection('Retour'))add(`${r.id}-return`,'info','Retour aujourd’hui',`${r.booking_reference} · ${r.vehicleName}`,'/gestion/operations/inspection')
-  if(['active','in_progress'].includes(r.status)&&Date.parse(r.return_at)<now.getTime()&&!inspection('Retour'))add(`${r.id}-late`,'urgent','Retour en retard',`${r.booking_reference} · ${r.customerName}`,'/gestion/operations/inspection')
+  if(fmt.format(new Date(r.pickup_at))===day&&!inspection('Départ'))add(`${r.id}-departure`,'info','Départ aujourd’hui',`${r.booking_reference} · ${r.customerName} · ${r.vehicleName}`,'/gestion/operations/inspection','Préparer')
+  if(fmt.format(new Date(r.return_at))===day&&!inspection('Retour'))add(`${r.id}-return`,'info','Retour aujourd’hui',`${r.booking_reference} · ${r.vehicleName}`,'/gestion/operations/inspection','Contrôler')
+  if(['active','in_progress'].includes(r.status)&&Date.parse(r.return_at)<now.getTime()&&!inspection('Retour'))add(`${r.id}-late`,'urgent','Retour en retard',`${r.booking_reference} · ${r.customerName}`,'/gestion/operations/inspection','Traiter')
   const fees=records.filter(x=>x.kind==='inspection'&&x.data.reservationId===r.id&&x.data.phase==='Retour'&&x.data.status==='Validé').reduce((n,x)=>n+operationFees(x.data),0)
   const extras=records.filter(x=>x.kind==='extraPayment'&&x.data.reservationId===r.id).reduce((n,x)=>n+Number(x.data.amount)*(x.data.direction==='Remboursement'?-1:1),0)
   const due=Math.max(0,r.total_amount-r.paid)+Math.max(0,fees-extras)
-  if(due>.01)add(`${r.id}-balance`,'warning','Solde à encaisser',`${r.booking_reference} · ${due.toFixed(2)} DH`,'/gestion/paiements')
-  if(!signedReservations.includes(r.id))add(`${r.id}-contract`,'warning','Contrat non signé',r.booking_reference,'/gestion/reservations')
+  if(due>.01)add(`${r.id}-balance`,'warning','Solde à encaisser',`${r.booking_reference} · ${due.toFixed(2)} DH`,`/gestion/paiements?reservation=${encodeURIComponent(r.id)}`,'Encaisser')
+  if(!signedReservations.includes(r.id))add(`${r.id}-contract`,'warning','Contrat non signé',r.booking_reference,reservationHref,'Préparer')
  }
  for(const record of records){const d=record.data
   if(record.kind==='maintenance'&&d.status!=='Annulé'){
