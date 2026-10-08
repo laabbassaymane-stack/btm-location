@@ -1,9 +1,52 @@
 'use client'
 import {useState} from 'react'
 import {contractFields,contractPaperFields,missingContractDetails,type ContractDetails} from '@/lib/contract-details'
+import {useContentReveal} from '@/lib/use-content-reveal'
+
+type SignedContract={id:string;signedAt:string}
 export function ContractPreparation({reservation,onSaved}:{reservation:string;onSaved:()=>void}){
- const [details,setDetails]=useState<ContractDetails>({}),[defaults,setDefaults]=useState<ContractDetails>({}),[loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState('')
- async function load(){setBusy(true);setMessage('');try{const r=await fetch(`/api/gestion/contracts?reservation=${encodeURIComponent(reservation)}&details=1`,{cache:'no-store'}),d=await r.json();if(!r.ok)throw new Error(d.message);setDetails(d.details);setDefaults(d.defaults??{});setLoaded(true)}catch(e){setMessage(e instanceof Error?e.message:'Chargement impossible.')}finally{setBusy(false)}}
- async function save(){setBusy(true);setMessage('');try{const r=await fetch('/api/gestion/contracts',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({reservation,details})}),d=await r.json();if(!r.ok)throw new Error(d.message);setMessage('Informations enregistrées. Le prochain contrat reprend ces données.');onSaved()}catch(e){setMessage(e instanceof Error?e.message:'Enregistrement impossible.')}finally{setBusy(false)}}
- return <details className="cms-subitem"><summary onClick={()=>{if(!loaded&&!busy)void load()}}>Préparer le contrat BTM DRIVE</summary><p>Conservez le contrat BTM DRIVE pour les véhicules du parc et ceux fournis par une agence partenaire. La marque, le modèle et l’immatriculation sont préremplis depuis le véhicule de la réservation et restent modifiables pour renseigner le véhicule réellement remis. Les noms, dates, lieux et tarifs de réservation sont repris automatiquement. Les informations de l’agence partenaire restent internes au propriétaire et ne figurent pas sur le contrat remis au client. Les champs vides restent à compléter. Un contrat signé ne peut plus être modifié.</p>{message&&<p role="status">{message}</p>}{loaded&&<>{missingContractDetails(details).length>0&&<p className="admin-message info">À compléter avant la signature : {missingContractDetails(details).join(', ')}.</p>}<button className="btn btn-ghost" type="button" disabled={busy} onClick={()=>setDetails({...details,...defaults})}>Reprendre les données du véhicule réservé</button><div className="cms-grid">{Object.entries(contractFields).map(([key,label])=><label className="cms-field" key={key}>{label}{key.startsWith('partner')&&<small>Usage interne uniquement — absent du contrat client</small>}<input maxLength={500} disabled={busy} value={String(details[key as keyof ContractDetails]??'')} onChange={e=>setDetails({...details,[key]:e.target.value})}/></label>)}</div><h4>Documents et accessoires remis</h4>{Object.entries(contractPaperFields).map(([key,label])=><label className="cms-check" key={key}><input type="checkbox" disabled={busy} checked={details[key as keyof typeof contractPaperFields]??false} onChange={e=>setDetails({...details,[key]:e.target.checked})}/>{label}</label>)}<button className="btn btn-red" type="button" disabled={busy} onClick={()=>void save()}>{busy?'Enregistrement…':'Enregistrer les informations du contrat'}</button></>}</details>
+ const [details,setDetails]=useState<ContractDetails>({}),[defaults,setDefaults]=useState<ContractDetails>({})
+ const [loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[failed,setFailed]=useState(false)
+ const [signedContract,setSignedContract]=useState<SignedContract|null>(null)
+ const feedback=useContentReveal<HTMLParagraphElement>()
+ const locked=Boolean(signedContract)
+ async function refresh(){
+  const r=await fetch(`/api/gestion/contracts?reservation=${encodeURIComponent(reservation)}&details=1`,{cache:'no-store'}),d=await r.json()
+  if(!r.ok)throw new Error(d.message)
+  setDetails(d.details);setDefaults(d.defaults??{});setSignedContract(d.signedContract??null);setLoaded(true)
+ }
+ async function load(){
+  setBusy(true);setMessage('');setFailed(false)
+  try{await refresh()}catch(e){setLoaded(false);setFailed(true);setMessage(e instanceof Error?e.message:'Chargement impossible.');feedback.reveal()}finally{setBusy(false)}
+ }
+ async function save(){
+  if(locked||busy)return
+  setBusy(true);setMessage('');setFailed(false)
+  try{
+   const r=await fetch('/api/gestion/contracts',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({reservation,details})}),d=await r.json()
+   if(!r.ok){
+    // Signing can happen in another tab while this form remains open.
+    if(r.status===409){try{await refresh()}catch{setLoaded(false)}}
+    throw new Error(d.message||'Enregistrement impossible.')
+   }
+   setMessage('Informations enregistrées. Le prochain contrat reprend ces données.');onSaved()
+  }catch(e){setFailed(true);setMessage(e instanceof Error?e.message:'Enregistrement impossible.')}
+  finally{setBusy(false);feedback.reveal()}
+ }
+ return <details className="cms-subitem" onToggle={e=>{if(e.currentTarget.open&&!busy)void load()}}>
+  <summary>Préparer le contrat BTM DRIVE</summary>
+  <p>Le véhicule, les noms, dates, lieux et tarifs sont repris depuis la réservation. Complétez les informations du conducteur avant signature. Les informations de l’agence partenaire restent internes et ne figurent pas sur le contrat client. Un contrat signé ne peut plus être modifié.</p>
+  {signedContract&&<p className="admin-message info" role="status">Contrat signé — non modifiable. Signé le {new Date(signedContract.signedAt).toLocaleString('fr-MA',{timeZone:'Africa/Casablanca'})}. <a href={`/api/gestion/contracts?id=${encodeURIComponent(signedContract.id)}`} download>Télécharger le contrat signé en PDF</a></p>}
+  {busy&&!loaded&&<p role="status">Chargement du contrat…</p>}
+  {loaded&&<>
+   {!locked&&missingContractDetails(details).length>0&&<p className="admin-message info">À compléter avant la signature : {missingContractDetails(details).join(', ')}.</p>}
+   <button className="btn btn-ghost" type="button" disabled={busy||locked} onClick={()=>setDetails({...details,...defaults})}>Reprendre les données du véhicule réservé</button>
+   <div className="cms-grid">{Object.entries(contractFields).map(([key,label])=><label className="cms-field" key={key}>{label}{key.startsWith('partner')&&<small>Usage interne uniquement — absent du contrat client</small>}<input maxLength={500} disabled={busy||locked} value={String(details[key as keyof ContractDetails]??'')} onChange={e=>setDetails({...details,[key]:e.target.value})}/></label>)}</div>
+   <h4>Documents et accessoires remis</h4>
+   {Object.entries(contractPaperFields).map(([key,label])=><label className="cms-check" key={key}><input type="checkbox" disabled={busy||locked} checked={details[key as keyof typeof contractPaperFields]??false} onChange={e=>setDetails({...details,[key]:e.target.checked})}/>{label}</label>)}
+  </>}
+  {message&&<p className={failed?'form-error':'admin-message info'} role={failed?'alert':'status'} ref={feedback.ref} tabIndex={-1}>{message}</p>}
+  {loaded&&<button className="btn btn-red" type="button" disabled={busy||locked} onClick={()=>void save()}>{locked?'Contrat signé — non modifiable':busy?'Enregistrement…':'Enregistrer les informations du contrat'}</button>}
+  {!loaded&&!busy&&failed&&<button className="btn btn-ghost" type="button" onClick={()=>void load()}>Réessayer le chargement</button>}
+ </details>
 }
