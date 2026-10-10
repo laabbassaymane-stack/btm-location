@@ -47,7 +47,11 @@ assert.equal(collected.action.status,'completed','La réception enregistre le so
 assert.equal(collected.payment.data.sourceId,returned.id,'Le règlement conserve son dossier source')
 const partner={partnerAgency:'Agence A',partnerContact:'0600000001',vehicleName:'Clio',registration:'PART-1',partnerAuthorization:'AUT-1',insuranceReference:'POL-1',insuranceExpiry:'2027-10-02',insuranceExcess:'5000',startAt:'2026-10-02T10:00',endAt:'2026-10-05T10:00',amount:'300',status:'Confirmé'}
 const partners=await Promise.allSettled([save('partner',partner),save('partner',partner)]);assert.equal(partners.filter(x=>x.status==='fulfilled').length,1,'Double affectation partenaire refusée')
-const invoice=await save('invoice',{reservationId:rid,date:'2026-10-05',billingName:'Client Test',billingAddress:'Casablanca',taxRate:'10'})
+catalog.reservations[0].status='completed'
+await api.saveInvoiceSettings(owner,{ice:'',ifNumber:'',rc:'',bank:'',terms:'Paiement reçu',defaultTaxRate:'10'},0)
+await api.query('CREATE TABLE IF NOT EXISTS rental_contract_preparation (reservation_id TEXT PRIMARY KEY, data TEXT NOT NULL)');await api.query('INSERT INTO rental_contract_preparation (reservation_id,data) VALUES ($1,$2)',[rid,JSON.stringify({driverAddress:'Casablanca'})])
+const draft=await api.invoiceDraft(rid,catalog);assert.equal(draft.data.billingName,'Client Test');assert.equal(draft.data.billingAddress,'Casablanca');assert.equal(draft.data.taxRate,'10');assert.equal(draft.summary.total,1300)
+const invoice=await save('invoice',draft.data)
 assert.equal(invoice.data.total,'1300.00');assert.equal(invoice.data.paid,'350.00');assert.equal(invoice.data.balance,'950.00')
 await assert.rejects(save('invoice',{...invoice.data,billingName:'Autre'},invoice),/figé/)
 await assert.rejects(api.removeOperation(owner,invoice.id,invoice.revision),/interdite/)
@@ -59,6 +63,7 @@ await assert.rejects(api.operationById(document.id),/introuvable/)
 const records=await api.operationRecords(),report=api.financeReport(catalog,records,'2026-10-01','2026-10-31'),car=report.find(x=>x.id===vid)
 assert.equal(car.revenue,350);assert.equal(car.cost,100);assert.equal(car.margin,250)
 assert.equal(api.financeReport(catalog,records,'2026-11-01','2026-11-30').find(x=>x.id===vid).revenue,0)
+catalog.reservations[0].status='confirmed'
 const alerts=api.agencyAlerts(catalog,records,[],new Date('2026-10-02T10:00:00Z'));assert.ok(alerts.some(x=>x.title==='Contrat non signé'));assert.ok(alerts.some(x=>x.title==='Solde à encaisser'))
 assert.equal(api.csvCell('=SUM(1;2)'),`"'=SUM(1;2)"`)
 console.log('PASS opérations : autorisations, validations, conflits de versions, états des lieux signés/figés, pièces privées, règlements concurrents, partenaires, factures, purge et rentabilité sans paiements simulés.')

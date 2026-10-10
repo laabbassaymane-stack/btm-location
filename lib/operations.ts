@@ -79,6 +79,8 @@ export function agencyAlerts(c:OperationsCatalog,records:Operation[],signedReser
   if(rentalDue>.01)add(`${r.id}-balance`,'warning','Solde à encaisser',`${r.booking_reference} · ${rentalDue.toFixed(2)} DH`,`/gestion/paiements?reservation=${encodeURIComponent(r.id)}`,'Encaisser')
   if(extraDue>.01){const source=workflows.find(x=>x.reservationId===r.id&&x.status==='approved');add(`${r.id}-extra-balance`,'warning','Frais de retour à encaisser',`${r.booking_reference} · ${extraDue.toFixed(2)} DH`,source?`/gestion/operations/inspection?dossier=${encodeURIComponent(source.sourceId)}`:'/gestion/operations/inspection','Encaisser')}
   if(['confirmed','active','in_progress'].includes(r.status)&&!signedReservations.includes(r.id))add(`${r.id}-contract`,'warning','Contrat non signé',r.booking_reference,reservationHref,'Préparer')
+  const unresolvedFees=workflows.some(x=>x.reservationId===r.id&&['pending','approved'].includes(x.status)),hasInvoice=records.some(x=>x.kind==='invoice'&&x.data.reservationId===r.id)
+  if(owner&&r.status==='completed'&&rentalDue<=.01&&extraDue<=.01&&!unresolvedFees&&!hasInvoice)add(`${r.id}-invoice`,'info','Facture prête à émettre',`${r.booking_reference} · ${r.customerName} · ${(r.total_amount+fees).toFixed(2)} DH`,`/gestion/operations/invoice?reservation=${encodeURIComponent(r.id)}`,'Vérifier et émettre')
  }
  for(const action of workflows)if(action.status==='pending'&&owner){const r=c.reservations.find(x=>x.id===action.reservationId);add(`${action.id}-approval`,'urgent','Frais de retour à approuver',`${r?.booking_reference??'Réservation'} · ${action.amountDh.toFixed(2)} DH`,`/gestion/operations/inspection?dossier=${encodeURIComponent(action.sourceId)}`,'Décider')}
  for(const record of records){const d=record.data
