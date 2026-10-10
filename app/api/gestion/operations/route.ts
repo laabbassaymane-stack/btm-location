@@ -1,6 +1,6 @@
 import {BackendError,validOrigin} from '@/lib/admin-backend'
 import {cmsError} from '../content/route'
-import {operationsActor,requireOperationAccess,operationsCatalog,operationRecords,operationById,operationFiles,saveOperation,removeOperation,signedReservationIds,invoiceSettings,saveInvoiceSettings,workflowActions,workflowForSource,decideWorkflowAction,collectWorkflowAction} from '@/lib/operations-store'
+import {operationsActor,requireOperationAccess,operationsCatalog,operationRecords,operationById,operationFiles,saveOperation,removeOperation,signedReservationIds,invoiceSettings,saveInvoiceSettings,invoiceDraft,workflowActions,workflowForSource,decideWorkflowAction,collectWorkflowAction} from '@/lib/operations-store'
 import {agencyAlerts,financeReport,isOperationKind,operationModules,csvCell,type Operation} from '@/lib/operations'
 import {saveContractDetails,preparedContractDetails} from '@/lib/contract-store'
 import {createAdminClient} from '@/lib/supabase/admin'
@@ -12,6 +12,7 @@ const headers={'Cache-Control':'private, no-store','Referrer-Policy':'no-referre
 export async function GET(request:Request){try{
  const actor=await operationsActor(),url=new URL(request.url),mode=url.searchParams.get('mode'),kind=url.searchParams.get('kind'),id=url.searchParams.get('id')
  if(mode==='invoiceSettings'){if(actor.role!=='owner')throw new BackendError('Accès réservé au propriétaire.',403);return Response.json(await invoiceSettings(),{headers})}
+ if(mode==='invoiceDraft'){if(actor.role!=='owner')throw new BackendError('Accès réservé au propriétaire.',403);return Response.json(await invoiceDraft(url.searchParams.get('reservation')??''),{headers})}
  if(id){const record=await operationById(id);requireOperationAccess(actor,record.kind);return Response.json({record:{...record,files:await operationFiles(id)},workflow:record.kind==='inspection'?await workflowForSource(id):undefined},{headers})}
  if(kind){if(!isOperationKind(kind))throw new BackendError('Module introuvable.',404);requireOperationAccess(actor,kind);return Response.json({items:await operationRecords(kind)},{headers})}
  const catalog=await operationsCatalog(),all=await operationRecords(),visible=all.filter(x=>!operationModules[x.kind].ownerOnly||actor.role==='owner')
