@@ -1,6 +1,7 @@
 export type OperationKind = 'inspection'|'maintenance'|'expense'|'partner'|'incident'|'document'|'invoice'|'extraPayment'
 export type Field = {key:string;label:string;type?:'text'|'textarea'|'number'|'date'|'datetime-local'|'vehicle'|'reservation'|'customer'|'select'|'checkbox';required?:boolean;options?:string[]}
 export type Operation = {id:string;kind:OperationKind;revision:number;data:Record<string,string|boolean>;createdAt:string;updatedAt:string;createdBy:string;assignmentLocked?:boolean;signature?:string;files?:PrivateFile[]}
+export type WorkflowAction = {id:string;sourceId:string;kind:'return_fees';reservationId:string;status:'pending'|'approved'|'rejected'|'completed';amountDh:number;createdAt:string;createdBy:string;decidedAt?:string;decidedBy?:string;decisionNote?:string;completedAt?:string;completedBy?:string}
 export type PrivateFile = {id:string;recordId:string;name:string;mime:string;size:number;createdAt:string}
 const f=(key:string,label:string,type:Field['type']='text',required=false,options?:string[]):Field=>({key,label,type,required,options})
 export const operationModules:Record<OperationKind,{title:string;description:string;ownerOnly?:boolean;fields:Field[]}> = {
@@ -18,7 +19,7 @@ export const operationModules:Record<OperationKind,{title:string;description:str
  f('customerId','Client','customer',true),f('category','Document','select',true,['CIN','Passeport','Permis','Autre']),f('title','Numéro / référence','text',true),f('issuedDate','Date de délivrance','date'),f('expiryDate','Date d’expiration','date'),f('retentionDate','Date de révision / suppression prévue','date',true),f('verified','Original vérifié par l’agence','checkbox'),f('notes','Notes privées','textarea')]},
  invoice:{title:'Factures',description:'Factures numérotées, figées à l’émission, imprimables et exportables. Montants calculés depuis la réservation.',ownerOnly:true,fields:[
  f('reservationId','Réservation à facturer','reservation',true),f('date','Date de facture','date',true),f('billingName','Nom / raison sociale à facturer','text',true),f('billingAddress','Adresse de facturation','textarea',true),f('billingTaxId','ICE / identifiant du client (si applicable)'),f('taxRate','Taux de taxe inclus dans le total (%) — à confirmer avec votre comptable','number',true),f('notes','Mention / modalités de règlement','textarea')]},
- extraPayment:{title:'Règlements complémentaires',description:'Encaissements et remboursements des frais validés au retour, distincts du règlement de la location.',ownerOnly:true,fields:[
+ extraPayment:{title:'Historique des frais de retour',description:'Règlements créés depuis leur état des lieux source après décision du propriétaire. Aucune ressaisie manuelle.',ownerOnly:true,fields:[
  f('reservationId','Réservation','reservation',true),f('direction','Opération','select',true,['Encaissement','Remboursement']),f('date','Date','date',true),f('amount','Montant (DH)','number',true),f('method','Mode','select',true,['Espèces','Virement','Carte']),f('title','Référence / motif','text',true)]}
 }
 export function isOperationKind(v:string):v is OperationKind{return Object.hasOwn(operationModules,v)}
@@ -58,7 +59,7 @@ export type OperationsCatalog = {
  reservations:{id:string;booking_reference:string;customer_id:string;vehicle_id:string;partner_operation_id?:string|null;updated_at?:string;status:string;pickup_at:string;return_at:string;total_amount:number;daily_rate_locked:number;customerName:string;vehicleName:string;registration:string;paid:number;simulated:number;payments?:{amount:number;direction:string;status:string;provider:string|null;received_at:string}[]}[]
 }
 export type AgencyAlert={id:string;severity:'urgent'|'warning'|'info';title:string;detail:string;href:string;action?:string}
-export function agencyAlerts(c:OperationsCatalog,records:Operation[],signedReservations:string[],now=new Date()):AgencyAlert[]{
+export function agencyAlerts(c:OperationsCatalog,records:Operation[],signedReservations:string[],now=new Date(),workflows:WorkflowAction[]=[],owner=false):AgencyAlert[]{
  const alerts:AgencyAlert[]=[],fmt=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Casablanca',year:'numeric',month:'2-digit',day:'2-digit'}),day=fmt.format(now)
  const add=(id:string,severity:AgencyAlert['severity'],title:string,detail:string,href:string,action?:string)=>alerts.push({id,severity,title,detail,href,action})
  for(const r of c.reservations){
@@ -72,12 +73,14 @@ export function agencyAlerts(c:OperationsCatalog,records:Operation[],signedReser
   if(fmt.format(new Date(r.pickup_at))===day&&!inspection('Départ'))add(`${r.id}-departure`,'info','Départ aujourd’hui',`${r.booking_reference} · ${r.customerName} · ${r.vehicleName}`,'/gestion/operations/inspection','Préparer')
   if(fmt.format(new Date(r.return_at))===day&&!inspection('Retour'))add(`${r.id}-return`,'info','Retour aujourd’hui',`${r.booking_reference} · ${r.vehicleName}`,'/gestion/operations/inspection','Contrôler')
   if(['active','in_progress'].includes(r.status)&&Date.parse(r.return_at)<now.getTime()&&!inspection('Retour'))add(`${r.id}-late`,'urgent','Retour en retard',`${r.booking_reference} · ${r.customerName}`,'/gestion/operations/inspection','Traiter')
-  const fees=records.filter(x=>x.kind==='inspection'&&x.data.reservationId===r.id&&x.data.phase==='Retour'&&x.data.status==='Validé').reduce((n,x)=>n+operationFees(x.data),0)
+  const fees=workflows.filter(x=>x.reservationId===r.id&&['approved','completed'].includes(x.status)).reduce((n,x)=>n+x.amountDh,0)
   const extras=records.filter(x=>x.kind==='extraPayment'&&x.data.reservationId===r.id).reduce((n,x)=>n+Number(x.data.amount)*(x.data.direction==='Remboursement'?-1:1),0)
-  const due=Math.max(0,r.total_amount-r.paid)+Math.max(0,fees-extras)
-  if(due>.01)add(`${r.id}-balance`,'warning','Solde à encaisser',`${r.booking_reference} · ${due.toFixed(2)} DH`,`/gestion/paiements?reservation=${encodeURIComponent(r.id)}`,'Encaisser')
+  const rentalDue=Math.max(0,r.total_amount-r.paid),extraDue=Math.max(0,fees-extras)
+  if(rentalDue>.01)add(`${r.id}-balance`,'warning','Solde à encaisser',`${r.booking_reference} · ${rentalDue.toFixed(2)} DH`,`/gestion/paiements?reservation=${encodeURIComponent(r.id)}`,'Encaisser')
+  if(extraDue>.01){const source=workflows.find(x=>x.reservationId===r.id&&x.status==='approved');add(`${r.id}-extra-balance`,'warning','Frais de retour à encaisser',`${r.booking_reference} · ${extraDue.toFixed(2)} DH`,source?`/gestion/operations/inspection?dossier=${encodeURIComponent(source.sourceId)}`:'/gestion/operations/inspection','Encaisser')}
   if(['confirmed','active','in_progress'].includes(r.status)&&!signedReservations.includes(r.id))add(`${r.id}-contract`,'warning','Contrat non signé',r.booking_reference,reservationHref,'Préparer')
  }
+ for(const action of workflows)if(action.status==='pending'&&owner){const r=c.reservations.find(x=>x.id===action.reservationId);add(`${action.id}-approval`,'urgent','Frais de retour à approuver',`${r?.booking_reference??'Réservation'} · ${action.amountDh.toFixed(2)} DH`,`/gestion/operations/inspection?dossier=${encodeURIComponent(action.sourceId)}`,'Décider')}
  for(const record of records){const d=record.data
   if(record.kind==='maintenance'&&d.status!=='Annulé'){
    const vehicle=c.vehicles.find(v=>v.id===d.vehicleId),label=vehicle?`${vehicle.brand} ${vehicle.model} · ${vehicle.registration_number}`:'Véhicule'
