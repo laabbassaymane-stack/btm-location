@@ -53,7 +53,8 @@ function AdminShellContent({ children }: { children: ReactNode }) {
   const [collapsed,setCollapsed] = useState(false)
   const [commandOpen,setCommandOpen] = useState(false)
   const [createOpen,setCreateOpen] = useState(false)
-  const {counts}=useCarboneCounts()
+  const {counts,setCounts}=useCarboneCounts()
+  useEffect(()=>{setCounts({})},[user?.id,user?.role,setCounts])
   useEffect(()=>{try{setTheme(localStorage.getItem('btm:carbone:theme')==='light'?'light':'dark');setCollapsed(localStorage.getItem('btm:carbone:collapsed')==='true')}catch{/* Storage is optional. */}},[])
   useEffect(()=>{function key(event:KeyboardEvent){if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'){event.preventDefault();setCommandOpen(value=>!value)}}window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)},[])
   function toggleTheme(){const next=theme==='dark'?'light':'dark';setTheme(next);try{localStorage.setItem('btm:carbone:theme',next)}catch{/* Storage is optional. */}}
