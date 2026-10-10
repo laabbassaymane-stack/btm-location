@@ -1,5 +1,6 @@
 'use client'
 import {DataTable} from './carbone/data-table'
+import {PlanningRail} from './carbone/planning-rail'
 import { AgencyAlerts } from './agency-dashboard'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -157,28 +158,28 @@ export function AdminPlanning() {
   const days = firstDay ? Array.from({ length:7 }, (_, index) => moveDay(firstDay, index)) : []
 
   return <>
-    <AdminHeading eyebrow="EXPLOITATION" title="Planning des départs et retours" description="Suivez les mouvements prévus sur sept jours." action={<Link className="admin-text-link" href="/gestion/reservations">Voir les réservations <ArrowRight size={17}/></Link>}/>
+    <AdminHeading eyebrow="EXPLOITATION" title="Planning des départs et retours" description="Suivez les mouvements prévus sur sept jours." action={<Link className="cb-text-link" href="/gestion/reservations">Voir les réservations <ArrowRight size={17}/></Link>}/>
     {error && <AdminMessage>{error}</AdminMessage>}
-    <div className="admin-card">
-      <div className="admin-planning-controls">
-        <button className="admin-row-button" type="button" disabled={!firstDay} onClick={() => setFirstDay(moveDay(firstDay, -7))}>← Semaine précédente</button>
-        <label className="admin-filter">À partir du <input type="date" value={firstDay} onChange={event => setFirstDay(event.target.value)}/></label>
-        <button className="admin-row-button" type="button" disabled={!firstDay} onClick={() => setFirstDay(moveDay(firstDay, 7))}>Semaine suivante →</button>
+    <div className="cb-panel">
+      <div className="cb-planning-controls">
+        <button className="cb-row-action" type="button" disabled={!firstDay} onClick={() => setFirstDay(moveDay(firstDay, -7))}>← Semaine précédente</button>
+        <label className="cb-filter">À partir du <input type="date" value={firstDay} onChange={event => setFirstDay(event.target.value)}/></label>
+        <button className="cb-row-action" type="button" disabled={!firstDay} onClick={() => setFirstDay(moveDay(firstDay, 7))}>Semaine suivante →</button>
       </div>
       {loading ? <Loading/> : error ? <Empty text="Planning indisponible pour le moment."/> : !firstDay ? <Empty text="Choisissez une date de départ pour afficher le planning."/> :
-        <div className="admin-planning-days">{days.map(day => {
+        <PlanningRail>{days.map(day => {
           const events = items.flatMap(item => [
             ...(item.startDay === day ? [{ type:'Départ', at:item.startAt, item }] : []),
             ...(item.endDay === day ? [{ type:'Retour', at:item.endAt, item }] : []),
           ]).sort((a,b) => new Date(a.at).getTime() - new Date(b.at).getTime())
           const label = new Intl.DateTimeFormat('fr-MA', { weekday:'long', day:'numeric', month:'long', timeZone:'UTC' }).format(new Date(`${day}T12:00:00Z`))
-          return <section className="admin-planning-day" key={day}>
+          return <section className="cb-planning-day" key={day}>
             <h2>{label}<small>{events.length} mouvement(s)</small></h2>
-            {events.length === 0 ? <p>Aucun départ ni retour prévu.</p> : <ul>{events.map((event, index) => <li key={`${event.item.id}-${event.type}-${index}`}><span className="admin-planning-type">{event.type}</span><strong>{event.item.reference} · {event.item.vehicleName}</strong><span>{event.item.clientName} · {event.type === 'Départ' ? event.item.startLabel : event.item.endLabel}</span><Status value={event.item.status} label={bookingStatusLabel[event.item.status] ?? event.item.status}/></li>)}</ul>}
+            {events.length === 0 ? <p>Aucun départ ni retour prévu.</p> : <ul>{events.map((event, index) => <li key={`${event.item.id}-${event.type}-${index}`}><span className="cb-planning-type">{event.type}</span><strong>{event.item.reference} · {event.item.vehicleName}</strong><span>{event.item.clientName} · {event.type === 'Départ' ? event.item.startLabel : event.item.endLabel}</span><Status value={event.item.status} label={bookingStatusLabel[event.item.status] ?? event.item.status}/></li>)}</ul>}
           </section>
-        })}</div>}
+        })}</PlanningRail>}
     </div>
-    <div className="admin-note"><ShieldCheck size={19}/><p>Ce planning reprend les départs et retours des réservations transmis par l’API. Le backend doit contrôler la disponibilité et les conflits avant toute confirmation.</p></div>
+    <div className="cb-note"><ShieldCheck size={19}/><p>Ce planning reprend les départs et retours des réservations transmis par l’API. Le backend doit contrôler la disponibilité et les conflits avant toute confirmation.</p></div>
   </>
 }
 
