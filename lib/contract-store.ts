@@ -79,6 +79,13 @@ export async function archivedContract(id:string){await schema();const rows=awai
 
 async function preparationSchema(){await schema();await query('CREATE TABLE IF NOT EXISTS rental_contract_preparation (reservation_id TEXT PRIMARY KEY, data TEXT NOT NULL)')}
 export async function preparedContractDetails(reservation:string):Promise<ContractDetails>{await preparationSchema();const rows=await query('SELECT data FROM rental_contract_preparation WHERE reservation_id=$1',[reservation]);return rows.length?JSON.parse(String(rows[0].data)):{} }
+export async function contractPreparationState(reservation:string){
+ await preparationSchema()
+ const saved=await preparedContractDetails(reservation)
+ const rows=await query('SELECT data FROM rental_contracts WHERE reservation_id=$1 AND signed_at IS NOT NULL LIMIT 1',[reservation])
+ const signed=rows.length?JSON.parse(String(rows[0].data)) as Contract:null
+ return {details:signed?{...saved,...signed.details}:saved,signedContract:signed?{id:signed.id,signedAt:signed.clientSignature!.signedAt}:null}
+}
 export async function saveContractDetails(reservation:string,value:unknown){
  if(!/^[0-9a-f-]{36}$/i.test(reservation))throw new BackendError('Réservation invalide.',400)
  let details:ContractDetails;try{details=validateContractDetails(value)}catch(error){throw new BackendError(error instanceof Error?error.message:'Données invalides.',400)}
