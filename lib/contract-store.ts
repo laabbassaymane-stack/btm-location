@@ -45,7 +45,7 @@ export async function getContract(reservation:string,token:string,create=false){
   const signed=existing.find(item=>item.clientSignature)
   if(signed)return signed
   if(!['confirmed','active','in_progress','completed'].includes(booking.status))throw new BackendError('Le contrat sera disponible après confirmation de la réservation par l’agence.',409)
-  const hash=signatureDigest(JSON.stringify({presentationVersion:3,booking}))
+  const hash=signatureDigest(JSON.stringify({presentationVersion:4,booking}))
   const draft=existing.find(item=>item.bookingHash===hash&&new Date(item.expiresAt).getTime()>Date.now())
   if(draft)return draft
   if(!create)throw new BackendError('Ouvrez le contrat pour préparer votre signature.',409)
@@ -63,10 +63,10 @@ export async function signContract(reservation:string,token:string,body:Record<s
   if(current.clientSignature)throw new BackendError('Ce contrat est déjà signé. Téléchargez votre exemplaire.',409)
   if(!(await signatureRecord())?.contractEnabled)throw new BackendError('L’agence a suspendu la signature des contrats. Contactez-la.',409)
   if(body.id!==current.id||body.hash!==signatureDigest(JSON.stringify(current))||body.consent!==true)throw new BackendError('Le contrat a changé ou le consentement est manquant. Rechargez-le.',409)
-  if(current.templateVersion===2){const missing=missingContractDetails(current.details);if(missing.length)throw new BackendError('Complétez le contrat avant signature : '+missing.join(', ')+'.',400)}
+  {const missing=missingContractDetails(current.details,new Date(),current.returnAt,current.pickupAt);if(missing.length)throw new BackendError('Complétez le contrat avant signature : '+missing.join(', ')+'.',400)}
   // Re-check the live dossier immediately before accepting a signature.
   const booking=await bookingFor(reservation,token)
-  if(!['confirmed','active','in_progress','completed'].includes(booking.status)||signatureDigest(JSON.stringify({presentationVersion:3,booking}))!==current.bookingHash)throw new BackendError('La réservation a changé. Rechargez le contrat.',409)
+  if(!['confirmed','active','in_progress','completed'].includes(booking.status)||signatureDigest(JSON.stringify({presentationVersion:4,booking}))!==current.bookingHash)throw new BackendError('La réservation a changé. Rechargez le contrat.',409)
   const input=await validateSignature({name:body.name,role:'Locataire',reason:'Signature du contrat',image:body.image,revision:0,enabled:true,authorized:true,contractEnabled:false,contractTerms:''})
   if(input.name.normalize('NFKC').toLocaleLowerCase()!==current.customer.name.trim().normalize('NFKC').toLocaleLowerCase())throw new BackendError('Utilisez le nom complet indiqué sur la réservation.',400)
   const signed:Contract={...current,clientSignature:{name:input.name,image:input.image,signedAt:new Date().toISOString(),consent:contractConsent,documentHash:signatureDigest(JSON.stringify(current))}}

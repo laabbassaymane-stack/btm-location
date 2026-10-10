@@ -43,13 +43,34 @@ export function validateContractDetails(value:unknown):ContractDetails {
   return output
 }
 
-export function missingContractDetails(d:ContractDetails={},now=new Date()):string[]{
+export const MIN_LICENSE_YEARS = 2
+export function missingContractDetails(d:ContractDetails={},now=new Date(),returnAt?:string,pickupAt?:string):string[]{
  const missing:string[]=[],today=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Casablanca',year:'numeric',month:'2-digit',day:'2-digit'}).format(now)
+ const returnDate=returnAt?new Date(returnAt):null
+ const requiredThrough=returnDate&&Number.isFinite(returnDate.getTime())?new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Casablanca',year:'numeric',month:'2-digit',day:'2-digit'}).format(returnDate):today
  function expiry(value:string|undefined,label:string){if(!value){missing.push(label);return}const m=value.match(/^(\d{2})[/.](\d{2})[/.](\d{4})$/),iso=m?m[3]+'-'+m[2]+'-'+m[1]:value;if(!/^\d{4}-\d{2}-\d{2}$/.test(iso)||!Number.isFinite(Date.parse(iso))||new Date(iso).toISOString().slice(0,10)!==iso)missing.push(label+' (date invalide)');else if(iso<today)missing.push(label+' (document expiré)')}
+ function rentalExpiry(value:string|undefined,label:string){
+  const before=missing.length
+  expiry(value,label)
+  if(missing.length!==before||!value)return
+  const match=value.match(/^(\d{2})[/.](\d{2})[/.](\d{4})$/),iso=match?`${match[3]}-${match[2]}-${match[1]}`:value
+  if(iso<requiredThrough)missing.push(label+' (doit couvrir la date de retour)')
+ }
+ function licenceSeniority(value:string|undefined,label:string){
+  if(!value){missing.push(label);return}
+  const match=value.match(/^(\d{2})[/.](\d{2})[/.](\d{4})$/),iso=match?`${match[3]}-${match[2]}-${match[1]}`:value
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(iso)||!Number.isFinite(Date.parse(iso))||new Date(iso).toISOString().slice(0,10)!==iso){missing.push(label+' (date invalide)');return}
+  const departure=pickupAt?new Date(pickupAt):now
+  const day=Number.isFinite(departure.getTime())?new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Casablanca',year:'numeric',month:'2-digit',day:'2-digit'}).format(departure):today
+  // Compare calendar years, not 730 days (leap years must not change the rule).
+  const anniversary=`${Number(iso.slice(0,4))+MIN_LICENSE_YEARS}${iso.slice(4)}`
+  if(anniversary>day)missing.push(label+' (ancienneté minimale de 2 ans au départ)')
+ }
  if(!d.driverIdentity&&!d.driverPassport)missing.push('CIN ou passeport du conducteur')
  if(!d.driverLicense)missing.push('Numéro du permis du conducteur')
- expiry(d.driverLicenseExpiry,'Expiration du permis du conducteur')
+ rentalExpiry(d.driverLicenseExpiry,'Expiration du permis du conducteur')
+ licenceSeniority(d.driverLicenseDate,'Délivrance du permis du conducteur')
  if(d.insuranceExcess===undefined||d.insuranceExcess==='')missing.push('Montant de la franchise assurance')
- if(d.secondName){if(!d.secondIdentity&&!d.secondPassport)missing.push('CIN ou passeport du 2ème conducteur');if(!d.secondLicense)missing.push('Permis du 2ème conducteur');expiry(d.secondLicenseExpiry,'Expiration du permis du 2ème conducteur')}
+ if(d.secondName){if(!d.secondIdentity&&!d.secondPassport)missing.push('CIN ou passeport du 2ème conducteur');if(!d.secondLicense)missing.push('Permis du 2ème conducteur');rentalExpiry(d.secondLicenseExpiry,'Expiration du permis du 2ème conducteur');licenceSeniority(d.secondLicenseDate,'Délivrance du permis du 2ème conducteur')}
  return missing
 }
