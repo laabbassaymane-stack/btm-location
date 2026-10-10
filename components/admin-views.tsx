@@ -13,6 +13,7 @@ import { useContentReveal } from '@/lib/use-content-reveal'
 import { AdminReservationCreate } from './admin-reservation-create'
 import { AdminReservationAmend } from './admin-reservation-amend'
 import { FranchiseAssurancePanel } from './franchise-assurance-panel'
+import { Badge, Card, EmptyState, StatCard, Table } from './carbone/ui'
 
 function useAdminList<T>(load: () => Promise<T[]>, enabled = true) {
   const [items,setItems]=useState<T[]>([])
@@ -108,11 +109,31 @@ export function AdminDashboard() {
   const active=reservations.items.filter(item=>item.status==='active').length
   const balance=reservations.items.filter(item=>['confirmed','active','completed'].includes(item.status)).reduce((sum,item)=>sum+Math.max(0,item.totalDh-item.paidDh),0)
   const latest=[...reservations.items].sort((a,b)=>new Date(b.startAt).getTime()-new Date(a.startAt).getTime()).slice(0,5)
-  return <><AdminHeading eyebrow="VUE D’ENSEMBLE" title={`Bonjour ${user?.name.split(' ')[0] ?? ''}.`} description="Retrouvez les opérations prioritaires de l’agence."/><div className="admin-stats"><Stat icon={<CalendarDays/>} label="Demandes à traiter" value={reservations.loading||reservations.error?'—':pending.toString()}/><Stat icon={<CarFront/>} label="Locations actives" value={reservations.loading||reservations.error?'—':active.toString()}/><Stat icon={<CreditCard/>} label="Soldes à encaisser" value={reservations.loading||reservations.error?'—':moneyDh(balance)}/><Stat icon={<Users/>} label="Véhicules" value={vehicles.loading||vehicles.error?'—':vehicles.items.length.toString()}/></div>{reservations.error&&<AdminMessage>{reservations.error}</AdminMessage>}{vehicles.error&&<AdminMessage>{vehicles.error}</AdminMessage>}<div className="admin-card"><div className="admin-card-head"><div><span className="admin-eyebrow">SUIVI</span><h2>Réservations récentes</h2></div><Link href="/gestion/reservations" className="admin-text-link">Tout voir <ArrowRight size={17}/></Link></div>{reservations.loading?<Loading/>:reservations.error?<Empty text="Réservations indisponibles pour le moment."/>:latest.length===0?<Empty text="Aucune réservation à afficher."/>:<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Référence</th><th>Client</th><th>Véhicule</th><th>Départ</th><th>Statut</th><th>Solde</th></tr></thead><tbody>{latest.map(item=><tr key={item.id}><td><strong>{item.reference}</strong></td><td>{item.clientName}</td><td>{item.vehicleName}</td><td>{item.startLabel}</td><td><Status value={item.status} label={bookingStatusLabel[item.status]}/></td><td>{moneyDh(Math.max(0,item.totalDh-item.paidDh))}</td></tr>)}</tbody></table></div>}</div><AgencyAlerts compact/><div className="admin-note"><ShieldCheck size={19}/><p>Une demande ne devient confirmée qu’après contrôle de disponibilité et validation par le serveur. Le statut du paiement est distinct de celui de la réservation.</p></div></>
+  return <div className="cb-dashboard">
+    <div className="cb-heading"><div><span className="cb-eyebrow">VUE D’ENSEMBLE</span><h1>{`Bonjour ${user?.name.split(' ')[0] ?? ''}.`}</h1><p>Retrouvez les opérations prioritaires de l’agence.</p></div><span className="cb-heading-decoration" aria-hidden="true"/></div>
+    <div className="cb-dashboard-stats">
+      <StatCard icon={<CalendarDays/>} label="Demandes à traiter" value={reservations.loading||reservations.error?'—':pending.toString()} loading={reservations.loading}/>
+      <StatCard icon={<CarFront/>} label="Locations actives" value={reservations.loading||reservations.error?'—':active.toString()} loading={reservations.loading}/>
+      <StatCard icon={<CreditCard/>} label="Soldes à encaisser" value={reservations.loading||reservations.error?'—':moneyDh(balance)} loading={reservations.loading}/>
+      <StatCard icon={<Users/>} label="Véhicules" value={vehicles.loading||vehicles.error?'—':vehicles.items.length.toString()} loading={vehicles.loading}/>
+    </div>
+    {reservations.error&&<AdminMessage>{reservations.error}</AdminMessage>}{vehicles.error&&<AdminMessage>{vehicles.error}</AdminMessage>}
+    <div className="cb-quick-actions"><Link className="cb-button cb-button-secondary" href="/gestion/reservations"><CalendarDays size={16}/>Réservations<ArrowRight size={14}/></Link><Link className="cb-button cb-button-secondary" href="/gestion/paiements"><CreditCard size={16}/>Encaisser<ArrowRight size={14}/></Link><Link className="cb-button cb-button-secondary" href="/gestion/planning"><CalendarDays size={16}/>Planning<ArrowRight size={14}/></Link></div>
+    <div className="cb-dashboard-body">
+      <Card className="cb-dashboard-latest"><div className="cb-card-head"><div><span className="cb-eyebrow">SUIVI</span><h2>Réservations récentes</h2></div><Link href="/gestion/reservations" className="cb-text-link">Tout voir <ArrowRight size={15}/></Link></div>
+        {reservations.loading?<EmptyState>Chargement des données…</EmptyState>:reservations.error?<EmptyState>Réservations indisponibles pour le moment.</EmptyState>:latest.length===0?<EmptyState icon={<CalendarDays size={24}/>}>Aucune réservation à afficher.</EmptyState>:<>
+          <div className="cb-desktop-table"><Table><thead><tr><th>Référence</th><th>Client</th><th>Véhicule</th><th>Départ</th><th>Statut</th><th>Solde</th></tr></thead><tbody>{latest.map(item=><tr key={item.id}><td><strong>{item.reference}</strong></td><td>{item.clientName}</td><td>{item.vehicleName}</td><td>{item.startLabel}</td><td><DashboardStatus value={item.status} label={bookingStatusLabel[item.status]}/></td><td>{moneyDh(Math.max(0,item.totalDh-item.paidDh))}</td></tr>)}</tbody></Table></div>
+          <div className="cb-reservation-cards">{latest.map(item=><article className="cb-reservation-card" key={item.id}><div><strong>{item.reference}</strong><DashboardStatus value={item.status} label={bookingStatusLabel[item.status]}/></div><p>{item.clientName}</p><small>{item.vehicleName}</small><footer><small>{item.startLabel}</small><span><small>Solde</small><br/><strong className="cb-amount">{moneyDh(Math.max(0,item.totalDh-item.paidDh))}</strong></span></footer></article>)}</div>
+        </>}
+      </Card>
+      <div className="cb-dashboard-alerts"><AgencyAlerts compact/></div>
+    </div>
+    <div className="cb-note"><ShieldCheck size={17}/><p>Une demande ne devient confirmée qu’après contrôle de disponibilité et validation par le serveur. Le statut du paiement est distinct de celui de la réservation.</p></div>
+  </div>
 
 }
 
-function Stat({icon,label,value}:{icon:React.ReactNode;label:string;value:string}){return <div className="admin-stat"><span>{icon}</span><small>{label}</small><strong>{value}</strong></div>}
+function DashboardStatus({value,label}:{value:string;label:string}){return <Badge tone={value==='completed'?'success':value==='active'?'info':value==='requested'?'warning':'neutral'}>{label}</Badge>}
 
 function casablancaDay(value: string | Date) {
   const date = new Date(value)
