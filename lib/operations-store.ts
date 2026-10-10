@@ -45,11 +45,11 @@ export async function invoiceDraft(reservationId:string,catalog?:OperationsCatal
 }
 const fail=(message:string):never=>{throw new BackendError(message,400)}
 export async function saveOperation(actor:OperationsActor,kind:OperationKind,body:Record<string,unknown>,catalog:OperationsCatalog){
- requireOperationAccess(actor,kind);await schema();let data:Operation['data'];try{data=parseOperation(kind,body.data)}catch(e){return fail(e instanceof Error?e.message:'Données invalides.')}
+ requireOperationAccess(actor,kind);if(kind==='extraPayment')throw new BackendError('Historique en lecture seule. Encaissez les frais depuis leur état des lieux de retour approuvé.',403);await schema();let data:Operation['data'];try{data=parseOperation(kind,body.data)}catch(e){return fail(e instanceof Error?e.message:'Données invalides.')}
  const id=typeof body.id==='string'?body.id:randomUUID();if(!/^[0-9a-f-]{36}$/i.test(id))return fail('Identifiant invalide.')
  const all=await operationRecords(),previous=all.find(x=>x.id===id),peers=all.filter(x=>x.id!==id)
  if(previous&&previous.kind!==kind)return fail('Type de dossier incompatible.')
- if(previous&&(kind==='invoice'||kind==='extraPayment'||(kind==='inspection'&&previous.data.status==='Validé')))throw new BackendError('Ce document validé est figé. Créez un nouveau dossier de correction.',409)
+ if(previous&&(kind==='invoice'||(kind==='inspection'&&previous.data.status==='Validé')))throw new BackendError('Ce document validé est figé. Créez un nouveau dossier de correction.',409)
  if(body.revision!==undefined&&!previous)throw new BackendError('Ce dossier a été supprimé. Rechargez la liste.',409)
  if(previous&&body.revision!==previous.revision)throw new BackendError('Ce dossier a changé. Rechargez-le.',409)
  if(kind==='partner'&&previous?.assignmentLocked&&partnerProtectedFields.some(key=>data[key]!==previous.data[key]))throw new BackendError('Véhicule affecté : ses identifiants et sa période sont figés. Utilisez le retour au véhicule initial avant de préparer le contrat.',409)
@@ -96,27 +96,26 @@ export async function saveOperation(actor:OperationsActor,kind:OperationKind,bod
   const approved=actions.filter(x=>x.status==='completed')
   const fees=approved.reduce((sum,x)=>sum+x.amountDh,0),total=reservation.total_amount+fees
   const extraPaid=peers.filter(x=>x.kind==='extraPayment'&&x.data.reservationId===reservation.id).reduce((n,x)=>n+Number(x.data.amount)*(x.data.direction==='Remboursement'?-1:1),0)
-  const counters=await query('INSERT INTO agency_invoice_counters (year,value) VALUES ($1,1) ON CONFLICT (year) DO UPDATE SET value=agency_invoice_counters.value+1 RETURNING value',[String(data.date).slice(0,4)])
-  const{content}=await contentRecord();data.number=`BTM-${String(data.date).slice(0,4)}-${String(counters[0].value).padStart(6,'0')}`;data.status='Émise';data.total=total.toFixed(2);data.net=(total/(1+Number(data.taxRate)/100)).toFixed(2);data.tax=(total-Number(data.net)).toFixed(2);data.paid=(reservation.paid+extraPaid).toFixed(2);data.balance=Math.max(0,total-reservation.paid-extraPaid).toFixed(2);data.rentalTotal=reservation.total_amount.toFixed(2);data.extraTotal=fees.toFixed(2);data.reference=reservation.booking_reference;data.vehicleName=String(inspection?.data.actualVehicle||reservation.vehicleName);data.registration=String(inspection?.data.actualRegistration||reservation.registration);data.pickupAt=reservation.pickup_at;data.returnAt=reservation.return_at;data.agencyName=content.agency.name;data.agencyAddress=content.agency.address;data.agencyPhone=content.agency.phoneDisplay;data.agencyEmail=content.agency.email;const settings=await invoiceSettings();data.agencyICE=settings.data.ice;data.agencyIF=settings.data.ifNumber;data.agencyRC=settings.data.rc;data.agencyBank=settings.data.bank;data.agencyInvoiceTerms=settings.data.terms
- }
- if(kind==='extraPayment'){
-  const fee=(await workflowActions()).filter(x=>x.reservationId===data.reservationId&&['approved','completed'].includes(x.status)).reduce((n,x)=>n+x.amountDh,0),paid=peers.filter(x=>x.kind==='extraPayment'&&x.data.reservationId===data.reservationId).reduce((n,x)=>n+Number(x.data.amount)*(x.data.direction==='Remboursement'?-1:1),0),next=paid+Number(data.amount)*(data.direction==='Remboursement'?-1:1)
-  if(fee<=0)return fail('Les frais doivent d’abord être approuvés depuis l’état des lieux de retour.')
-  if(next<-.001||next>fee+.001)return fail('Le règlement dépasse les frais complémentaires dus, ou le remboursement dépasse les encaissements.')
+  // Resolve this placeholder while holding the annual counter lock, in the document transaction.
+  const invoiceNumberPlaceholder=`INVOICE-NUMBER-${randomUUID()}`
+  const{content}=await contentRecord();data.number=invoiceNumberPlaceholder;data.status='Émise';data.total=total.toFixed(2);data.net=(total/(1+Number(data.taxRate)/100)).toFixed(2);data.tax=(total-Number(data.net)).toFixed(2);data.paid=(reservation.paid+extraPaid).toFixed(2);data.balance=Math.max(0,total-reservation.paid-extraPaid).toFixed(2);data.rentalTotal=reservation.total_amount.toFixed(2);data.extraTotal=fees.toFixed(2);data.reference=reservation.booking_reference;data.vehicleName=String(inspection?.data.actualVehicle||reservation.vehicleName);data.registration=String(inspection?.data.actualRegistration||reservation.registration);data.pickupAt=reservation.pickup_at;data.returnAt=reservation.return_at;data.agencyName=content.agency.name;data.agencyAddress=content.agency.address;data.agencyPhone=content.agency.phoneDisplay;data.agencyEmail=content.agency.email;const settings=await invoiceSettings();data.agencyICE=settings.data.ice;data.agencyIF=settings.data.ifNumber;data.agencyRC=settings.data.rc;data.agencyBank=settings.data.bank;data.agencyInvoiceTerms=settings.data.terms
  }
 
- const now=new Date().toISOString(),payload=JSON.stringify({data,...(signature?{signature}:{})}),mutation=randomUUID(),immutable=kind==='invoice'||kind==='extraPayment'||(kind==='inspection'&&data.status==='Validé')||previous?.assignmentLocked?1:0
+
+ const now=new Date().toISOString(),payload=JSON.stringify({data,...(signature?{signature}:{})}),mutation=randomUUID(),immutable=kind==='invoice'||(kind==='inspection'&&data.status==='Validé')||previous?.assignmentLocked?1:0
  const statements:{sql:string;parameters:(string|number|null)[]}[]=[]
  if(kind==='partner'){
   const vehicleKey=partnerVehicleKey(String(data.registration)),active=data.status==='Annulé'?0:1,start=casablancaTimeToIso(String(data.startAt)),end=casablancaTimeToIso(String(data.endAt))
   statements.push({sql:'INSERT INTO agency_partner_locks (vehicle_key,revision) VALUES ($1,1) ON CONFLICT(vehicle_key) DO UPDATE SET revision=agency_partner_locks.revision+1',parameters:[vehicleKey]},{sql:'INSERT INTO agency_mutation_guards (id,accepted) VALUES ($1,(SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM agency_partner_slots WHERE vehicle_key=$2 AND id<>$3 AND active=1 AND starts_at<$4 AND ends_at>$5) OR $6=0))',parameters:[mutation,vehicleKey,id,end,start,active]},{sql:'INSERT INTO agency_partner_slots (id,vehicle_key,starts_at,ends_at,active) VALUES ($1,$2,$3,$4,$5) ON CONFLICT(id) DO UPDATE SET vehicle_key=excluded.vehicle_key,starts_at=excluded.starts_at,ends_at=excluded.ends_at,active=excluded.active',parameters:[id,vehicleKey,start,end,active]})
  }
- if(kind==='extraPayment'){
-  const cap=Math.round((await workflowActions()).filter(x=>x.reservationId===data.reservationId&&['approved','completed'].includes(x.status)).reduce((n,x)=>n+x.amountDh,0)*100),amount=Math.round(Number(data.amount)*100)*(data.direction==='Remboursement'?-1:1)
-  statements.push({sql:'INSERT INTO agency_extra_balances (reservation_id,cap,paid) VALUES ($1,$2,0) ON CONFLICT(reservation_id) DO UPDATE SET cap=excluded.cap',parameters:[String(data.reservationId),cap]},{sql:'UPDATE agency_extra_balances SET paid=paid+$1,last_mutation=$2 WHERE reservation_id=$3 AND paid+$4>=0 AND paid+$5<=cap',parameters:[amount,mutation,String(data.reservationId),amount,amount]},{sql:'INSERT INTO agency_mutation_guards (id,accepted) VALUES ($1,(SELECT 1 FROM agency_extra_balances WHERE reservation_id=$2 AND last_mutation=$3))',parameters:[mutation,String(data.reservationId),mutation]})
- }
+
  const write=previous?{sql:'UPDATE agency_operations SET data=$1,slot=$2,revision=revision+1,updated_at=$3,immutable=$4,last_mutation=$5 WHERE id=$6 AND revision=$7 AND (immutable=0 OR kind=\'partner\') RETURNING id',parameters:[payload,slot,now,immutable,mutation,id,previous.revision]}:{sql:'INSERT INTO agency_operations (id,kind,slot,data,revision,created_at,updated_at,created_by,immutable) VALUES ($1,$2,$3,$4,1,$5,$6,$7,$8) RETURNING id',parameters:[id,kind,slot,payload,now,now,actor.id,immutable]}
+ if(kind==='invoice')statements.push({sql:'INSERT INTO agency_invoice_counters (year,value) VALUES ($1,1) ON CONFLICT (year) DO UPDATE SET value=agency_invoice_counters.value+1',parameters:[String(data.date).slice(0,4)]})
  const writeIndex=statements.length;statements.push(write)
+ if(kind==='invoice'){
+  const padded=process.env.DATABASE_URL?"CASE WHEN length(CAST(value AS TEXT))>=6 THEN CAST(value AS TEXT) ELSE lpad(CAST(value AS TEXT),6,'0') END":"printf('%06d',value)"
+  statements.push({sql:`UPDATE agency_operations SET data=replace(data,$1,(SELECT 'BTM-' || year || '-' || ${padded} FROM agency_invoice_counters WHERE year=$2)) WHERE id=$3 RETURNING id`,parameters:[String(data.number),String(data.date).slice(0,4),id]})
+ }
  if(previous)statements.push({sql:'INSERT INTO agency_mutation_guards (id,accepted) VALUES ($1,(SELECT 1 FROM agency_operations WHERE id=$2 AND last_mutation=$3))',parameters:[mutation+'-write',id,mutation]})
  statements.push({sql:'INSERT INTO agency_operation_audit (id,record_id,actor,action,changed_at) VALUES ($1,$2,$3,$4,$5)',parameters:[randomUUID(),id,actor.id,previous?'Modification':'Création',now]},{sql:'DELETE FROM agency_mutation_guards WHERE id=$1 OR id=$2',parameters:[mutation,mutation+'-write']})
  try{const results=await queryTransaction(statements);if(!results[writeIndex].length)throw new BackendError('Le dossier a changé. Rechargez-le.',409)}catch(e){if(String(e).includes('UNIQUE')||String(e).includes('duplicate')||String(e).includes('NOT NULL')||String(e).includes('not-null'))throw new BackendError('Conflit : dossier déjà enregistré, période partenaire occupée ou solde modifié. Rechargez la liste.',409);throw e}
