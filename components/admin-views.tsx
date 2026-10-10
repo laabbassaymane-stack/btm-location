@@ -31,7 +31,7 @@ function useAdminList<T>(load: () => Promise<T[]>, enabled = true) {
   return { items,setItems,loading,error,refresh }
 }
 
-function Status({ value, label }: { value:string; label:string }) { return <Badge tone={['paid','completed','active','available'].includes(value)?'success':['requested','partial','pending','maintenance'].includes(value)?'warning':['confirmed','rented','reserved'].includes(value)?'info':'neutral'}>{label}</Badge> }
+function Status({ value, label }: { value:string; label:string }) { return <Badge tone={['unpaid','failed','rejected'].includes(value)?'danger':['paid','completed','active','available'].includes(value)?'success':['requested','partial','pending','maintenance'].includes(value)?'warning':['confirmed','rented','reserved'].includes(value)?'info':'neutral'}>{label}</Badge> }
 function Empty({ text }: { text:string }) { return <EmptyState>{text}</EmptyState> }
 function Loading(){return <div className="cb-empty-screen" role="status">Chargement des données…</div>}
 
@@ -263,15 +263,15 @@ function VehicleForm({ vehicle, saving, error, onSave, onCancel }: {
     void onSave(input)
   }
 
-  return <form className="admin-vehicle-form" onSubmit={submit} aria-busy={saving} aria-labelledby="vehicle-form-title">
-    <div className="admin-card-head">
+  return <form className="cb-form" onSubmit={submit} aria-busy={saving} aria-labelledby="vehicle-form-title">
+    <div className="cb-panel-head">
       <h2 id="vehicle-form-title">{vehicle ? `Modifier ${vehicle.brand} ${vehicle.model}` : 'Ajouter un véhicule'}</h2>
-      <button className="admin-row-button" type="button" onClick={onCancel} disabled={saving}>Annuler</button>
+      <button className="cb-row-action" type="button" onClick={onCancel} disabled={saving}>Annuler</button>
     </div>
-    <p className="admin-hint">Les champs marqués d’un astérisque (*) sont obligatoires.</p>
+    <p className="cb-help">Les champs marqués d’un astérisque (*) sont obligatoires.</p>
     <fieldset disabled={saving}>
       <legend>Identification</legend>
-      <div className="admin-edit-grid">
+      <div className="cb-form-grid">
         <label>Marque *<input name="brand" required pattern=".*\S.*" title="Indiquez la marque du véhicule." defaultValue={vehicle?.brand ?? ''} autoFocus/></label>
         <label>Modèle *<input name="model" required pattern=".*\S.*" title="Indiquez le modèle du véhicule." defaultValue={vehicle?.model ?? ''}/></label>
         <label>Immatriculation *<input name="registration" required pattern=".*\S.*" title="Indiquez l’immatriculation du véhicule." defaultValue={vehicle?.registration ?? ''}/></label>
@@ -282,11 +282,11 @@ function VehicleForm({ vehicle, saving, error, onSave, onCancel }: {
           <option value="active">Actif</option><option value="maintenance">Maintenance</option><option value="inactive">Inactif</option>
         </select></label>
       </div>
-      <p className="admin-hint" id="vehicle-status-hint">La disponibilité affichée (disponible, réservé ou loué) est calculée à partir des réservations.</p>
+      <p className="cb-help" id="vehicle-status-hint">La disponibilité affichée (disponible, réservé ou loué) est calculée à partir des réservations.</p>
     </fieldset>
     <fieldset disabled={saving}>
       <legend>Tarifs et kilométrage</legend>
-      <div className="admin-edit-grid">
+      <div className="cb-form-grid">
         <label>Tarif journalier (DH) *<input name="dailyPriceDh" type="number" required min="0.01" step="0.01" defaultValue={vehicle?.dailyPriceDh ?? ''}/></label>
         <label>Franchise assurance (DH) *<input name="securityDepositDh" type="number" required min="0.01" step="0.01" defaultValue={vehicle?.securityDepositDh ?? ''}/></label>
         <label>Kilométrage inclus (km) *<input name="includedKm" type="number" required min="0" step="1" defaultValue={vehicle?.includedKm ?? 0}/></label>
@@ -295,7 +295,7 @@ function VehicleForm({ vehicle, saving, error, onSave, onCancel }: {
     </fieldset>
     <fieldset disabled={saving}>
       <legend>Caractéristiques</legend>
-      <div className="admin-edit-grid">
+      <div className="cb-form-grid">
         <label>Transmission *<select name="transmission" required defaultValue={vehicle?.transmission ?? 'manual'}>
           <option value="manual">Manuelle</option><option value="automatic">Automatique</option>
         </select></label>
@@ -305,16 +305,16 @@ function VehicleForm({ vehicle, saving, error, onSave, onCancel }: {
         <label>Nombre de places *<input name="seats" type="number" required min="1" max="9" step="1" defaultValue={vehicle?.seats ?? 5}/></label>
         <label>Nombre de portes *<input name="doors" type="number" required min="2" max="6" step="1" defaultValue={vehicle?.doors ?? 5}/></label>
         <label>Capacité des bagages *<input name="luggage" type="number" required min="0" max="10" step="1" defaultValue={vehicle?.luggage ?? 0}/></label>
-        <label className="admin-vehicle-checkbox"><input name="airConditioning" type="checkbox" defaultChecked={vehicle?.airConditioning ?? true}/>Climatisation</label>
+        <label className="cb-checkline"><input name="airConditioning" type="checkbox" defaultChecked={vehicle?.airConditioning ?? true}/>Climatisation</label>
       </div>
     </fieldset>
     <fieldset disabled={saving}>
       <legend>Photo et présentation</legend>
-      <div className="admin-edit-grid">
-        <label className="admin-vehicle-full">URL de l’image<input name="imageUrl" type="url" placeholder="https://…" defaultValue={vehicle?.imageUrl ?? ''} aria-describedby="vehicle-image-hint"/></label>
+      <div className="cb-form-grid">
+        <label className="cb-full">URL de l’image<input name="imageUrl" type="url" placeholder="https://…" defaultValue={vehicle?.imageUrl ?? ''} aria-describedby="vehicle-image-hint"/></label>
       </div>
-      <p className="admin-hint" id="vehicle-image-hint">Renseignez l’URL d’une image déjà hébergée.</p>
-      <div className="admin-edit-grid">
+      <p className="cb-help" id="vehicle-image-hint">Renseignez l’URL d’une image déjà hébergée.</p>
+      <div className="cb-form-grid">
         <label>Description en français<textarea name="descriptionFr" rows={4} defaultValue={vehicle?.descriptionFr ?? ''}/></label>
         <label>Description en anglais<textarea name="descriptionEn" lang="en" rows={4} defaultValue={vehicle?.descriptionEn ?? ''}/></label>
         <label>Conditions en français<textarea name="conditionsFr" rows={4} defaultValue={vehicle?.conditionsFr ?? ''}/></label>
@@ -322,9 +322,9 @@ function VehicleForm({ vehicle, saving, error, onSave, onCancel }: {
       </div>
     </fieldset>
     {error && <AdminMessage>{error}</AdminMessage>}
-    <div className="admin-vehicle-actions">
-      <button className="btn btn-red" type="submit" disabled={saving}>{saving ? 'Enregistrement…' : vehicle ? 'Enregistrer les modifications' : 'Ajouter le véhicule'}</button>
-      <button className="admin-row-button" type="button" onClick={onCancel} disabled={saving}>Annuler</button>
+    <div className="cb-actions">
+      <button className="cb-button cb-button-primary" type="submit" disabled={saving}>{saving ? 'Enregistrement…' : vehicle ? 'Enregistrer les modifications' : 'Ajouter le véhicule'}</button>
+      <button className="cb-row-action" type="button" onClick={onCancel} disabled={saving}>Annuler</button>
     </div>
   </form>
 }
@@ -368,22 +368,22 @@ export function AdminVehicles() {
   return <>
     <AdminHeading eyebrow="FLOTTE" title="Véhicules"
       description={owner ? 'Gérez les véhicules, leurs tarifs et leur état opérationnel.' : 'Consultez les véhicules et leur état actuel.'}
-      action={owner && <button className="btn btn-red" type="button" onClick={() => openForm()} disabled={saving || Boolean(editor)}>Ajouter un véhicule</button>}/>
+      action={owner && <button className="cb-button cb-button-primary" type="button" onClick={() => openForm()} disabled={saving || Boolean(editor)}>Ajouter un véhicule</button>}/>
     {error && <AdminMessage>{error}</AdminMessage>}
     {message && <AdminMessage kind="success">{message}</AdminMessage>}
-    {owner && editor && <div className="admin-card admin-detail" ref={formTarget.ref} tabIndex={-1} role="region" aria-label="Formulaire véhicule">
+    {owner && editor && <div className="cb-panel cb-detail" ref={formTarget.ref} tabIndex={-1} role="region" aria-label="Formulaire véhicule">
       <VehicleForm key={editor.vehicle?.id ?? 'new'} vehicle={editor.vehicle} saving={saving} error={saveError} onSave={save} onCancel={() => setEditor(null)}/>
     </div>}
-    <div className="admin-card">
-      {loading ? <Loading/> : items.length === 0 ? <Empty text="Aucun véhicule enregistré."/> : <div className="admin-table-wrap">
-        <table className="admin-table">
+    <div className="cb-panel">
+      {loading ? <Loading/> : items.length === 0 ? <Empty text="Aucun véhicule enregistré."/> : <div className="cb-data-wrap">
+        <DataTable>
           <thead><tr><th>Véhicule</th><th>Immatriculation</th><th>Catégorie</th><th>Tarif / jour</th><th>État</th>{owner && <th>Actions</th>}</tr></thead>
           <tbody>{items.map(item => <tr key={item.id}>
             <td><strong>{item.brand} {item.model}</strong></td><td>{item.registration || '—'}</td><td>{item.category}</td><td>{moneyDh(item.dailyPriceDh)}</td>
             <td><Status value={item.status} label={vehicleStatusLabel[item.status]}/></td>
-            {owner && <td><button className="admin-row-button" type="button" onClick={() => openForm(item)} disabled={saving || Boolean(editor)} aria-label={`Modifier ${item.brand} ${item.model} (${item.registration})`}>Modifier</button></td>}
+            {owner && <td><button className="cb-row-action" type="button" onClick={() => openForm(item)} disabled={saving || Boolean(editor)} aria-label={`Modifier ${item.brand} ${item.model} (${item.registration})`}>Modifier</button></td>}
           </tr>)}</tbody>
-        </table>
+        </DataTable>
       </div>}
     </div>
   </>
