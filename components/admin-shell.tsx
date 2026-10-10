@@ -31,7 +31,7 @@ const links = [
   { href:'/gestion/operations/expense', label:'Dépenses', icon:CreditCard, ownerOnly:true },
   { href:'/gestion/rentabilite', label:'Rentabilité / exports', icon:LayoutDashboard, ownerOnly:true },
   { href:'/gestion/operations/invoice', label:'Factures', icon:CreditCard, ownerOnly:true },
-  { href:'/gestion/operations/extraPayment', label:'Frais de retour : règlements', icon:CreditCard, ownerOnly:true },
+  { href:'/gestion/operations/extraPayment', label:'Frais de retour : historique', icon:CreditCard, ownerOnly:true },
   { href:'/gestion/equipe', label:'Équipe', icon:Users, ownerOnly:true },
   { href:'/gestion/historique', label:'Historique sécurisé', icon:CalendarRange, ownerOnly:true },
 ]

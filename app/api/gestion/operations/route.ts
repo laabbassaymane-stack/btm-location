@@ -1,6 +1,6 @@
 import {BackendError,validOrigin} from '@/lib/admin-backend'
 import {cmsError} from '../content/route'
-import {operationsActor,requireOperationAccess,operationsCatalog,operationRecords,operationById,operationFiles,saveOperation,removeOperation,signedReservationIds,invoiceSettings,saveInvoiceSettings} from '@/lib/operations-store'
+import {operationsActor,requireOperationAccess,operationsCatalog,operationRecords,operationById,operationFiles,saveOperation,removeOperation,signedReservationIds,invoiceSettings,saveInvoiceSettings,workflowActions,workflowForSource,decideWorkflowAction,collectWorkflowAction} from '@/lib/operations-store'
 import {agencyAlerts,financeReport,isOperationKind,operationModules,csvCell,type Operation} from '@/lib/operations'
 import {saveContractDetails,preparedContractDetails} from '@/lib/contract-store'
 import {createAdminClient} from '@/lib/supabase/admin'
@@ -12,7 +12,7 @@ const headers={'Cache-Control':'private, no-store','Referrer-Policy':'no-referre
 export async function GET(request:Request){try{
  const actor=await operationsActor(),url=new URL(request.url),mode=url.searchParams.get('mode'),kind=url.searchParams.get('kind'),id=url.searchParams.get('id')
  if(mode==='invoiceSettings'){if(actor.role!=='owner')throw new BackendError('Accès réservé au propriétaire.',403);return Response.json(await invoiceSettings(),{headers})}
- if(id){const record=await operationById(id);requireOperationAccess(actor,record.kind);return Response.json({record:{...record,files:await operationFiles(id)}},{headers})}
+ if(id){const record=await operationById(id);requireOperationAccess(actor,record.kind);return Response.json({record:{...record,files:await operationFiles(id)},workflow:record.kind==='inspection'?await workflowForSource(id):undefined},{headers})}
  if(kind){if(!isOperationKind(kind))throw new BackendError('Module introuvable.',404);requireOperationAccess(actor,kind);return Response.json({items:await operationRecords(kind)},{headers})}
  const catalog=await operationsCatalog(),all=await operationRecords(),visible=all.filter(x=>!operationModules[x.kind].ownerOnly||actor.role==='owner')
  // Show the actual allocated partner car in operational screens without exposing partner costs.
@@ -30,11 +30,13 @@ export async function GET(request:Request){try{
   else throw new BackendError('Export inconnu.',400)
   return new Response('\ufeff'+matrix.map(row=>row.map(csvCell).join(';')).join('\r\n'),{headers:{...headers,'Content-Type':'text/csv; charset=utf-8','Content-Disposition':`attachment; filename="BTM-${scope}.csv"`}})
  }
- return Response.json({alerts:agencyAlerts(catalog,visible,await signedReservationIds())},{headers})
+ return Response.json({alerts:agencyAlerts(catalog,visible,await signedReservationIds(),new Date(),await workflowActions(),actor.role==='owner')},{headers})
 }catch(e){return cmsError(e)}}
 export async function PUT(request:Request){if(!validOrigin(request))return Response.json({message:'Origine non autorisée.'},{status:403});try{
  const actor=await operationsActor(),raw=await request.text();if(raw.length>500000)throw new BackendError('Dossier trop volumineux.',413);const body=JSON.parse(raw)
  if(!isOperationKind(body.kind))throw new BackendError('Module introuvable.',404);requireOperationAccess(actor,body.kind)
+ if(body.action==='decideReturnFees'){if(body.kind!=='inspection'||!['approved','rejected'].includes(body.decision))throw new BackendError('Décision invalide.',400);return Response.json({workflow:await decideWorkflowAction(actor,String(body.workflowId),body.decision,String(body.note??''))},{headers})}
+ if(body.action==='collectReturnFees'){if(body.kind!=='inspection')throw new BackendError('Action invalide.',400);return Response.json(await collectWorkflowAction(actor,String(body.workflowId),{method:body.method,reference:body.reference,confirmed:body.confirmed}),{headers})}
  if(body.action==='settings'){if(body.kind!=='invoice')throw new BackendError('Action invalide.',400);return Response.json(await saveInvoiceSettings(actor,body.data,body.revision),{headers})}
  if(body.action==='assignPartner'||body.action==='releasePartner'){
   if(body.kind!=='partner')throw new BackendError('Action invalide.',400)
