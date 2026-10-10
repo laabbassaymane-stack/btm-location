@@ -33,7 +33,7 @@ export async function invoiceDraft(reservationId:string,catalog?:OperationsCatal
  if(!reservation)throw new BackendError('Réservation introuvable.',404)
  if(reservation.status!=='completed')throw new BackendError('Terminez la réservation avant de préparer sa facture.',409)
  const records=await operationRecords(),existing=records.find(x=>x.kind==='invoice'&&x.data.reservationId===reservationId)
- if(existing)throw new BackendError('Une facture existe déjà pour cette réservation.',409)
+ if(existing)return{record:existing}
  const workflows=await workflowActions(),unresolved=workflows.find(x=>x.reservationId===reservationId&&['pending','approved'].includes(x.status))
  if(unresolved)throw new BackendError(unresolved.status==='pending'?'Décidez d’abord des frais de retour.':'Encaissez d’abord les frais de retour approuvés.',409)
  await query('CREATE TABLE IF NOT EXISTS rental_contract_preparation (reservation_id TEXT PRIMARY KEY, data TEXT NOT NULL)')

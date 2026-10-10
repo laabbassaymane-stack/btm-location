@@ -53,6 +53,7 @@ await api.query('CREATE TABLE IF NOT EXISTS rental_contract_preparation (reserva
 const draft=await api.invoiceDraft(rid,catalog);assert.equal(draft.data.billingName,'Client Test');assert.equal(draft.data.billingAddress,'Casablanca');assert.equal(draft.data.taxRate,'10');assert.equal(draft.summary.total,1300)
 const invoice=await save('invoice',draft.data)
 assert.equal(invoice.data.total,'1300.00');assert.equal(invoice.data.paid,'350.00');assert.equal(invoice.data.balance,'950.00')
+assert.equal((await api.invoiceDraft(rid,catalog)).record.id,invoice.id,'Le lien de préparation rouvre la facture existante')
 await assert.rejects(save('invoice',{...invoice.data,billingName:'Autre'},invoice),/figé/)
 await assert.rejects(api.removeOperation(owner,invoice.id,invoice.revision),/interdite/)
 const document=await save('document',{customerId:cid,category:'CIN',title:'TEST-CIN',retentionDate:'2027-10-02'})
