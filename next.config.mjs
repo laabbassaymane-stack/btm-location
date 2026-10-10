@@ -5,7 +5,7 @@ const nextConfig = {
   turbopack: { root: process.cwd() },
   outputFileTracingRoot: process.cwd(),
   images: {
-    unoptimized: true,
+    formats: ['image/avif', 'image/webp'],
   },
   async redirects() {
     return [

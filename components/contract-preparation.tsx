@@ -8,12 +8,13 @@ export function ContractPreparation({reservation,onSaved}:{reservation:string;on
  const [details,setDetails]=useState<ContractDetails>({}),[defaults,setDefaults]=useState<ContractDetails>({})
  const [loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[failed,setFailed]=useState(false)
  const [signedContract,setSignedContract]=useState<SignedContract|null>(null)
+ const [period,setPeriod]=useState<{pickupAt?:string;returnAt?:string}>({})
  const feedback=useContentReveal<HTMLParagraphElement>()
  const locked=Boolean(signedContract)
  async function refresh(){
   const r=await fetch(`/api/gestion/contracts?reservation=${encodeURIComponent(reservation)}&details=1`,{cache:'no-store'}),d=await r.json()
   if(!r.ok)throw new Error(d.message)
-  setDetails(d.details);setDefaults(d.defaults??{});setSignedContract(d.signedContract??null);setLoaded(true)
+  setPeriod({pickupAt:d.pickupAt,returnAt:d.returnAt});setDetails(d.details);setDefaults(d.defaults??{});setSignedContract(d.signedContract??null);setLoaded(true)
  }
  async function load(){
   setBusy(true);setMessage('');setFailed(false)
@@ -39,7 +40,7 @@ export function ContractPreparation({reservation,onSaved}:{reservation:string;on
   {signedContract&&<p className="admin-message info" role="status">Contrat signé — non modifiable. Signé le {new Date(signedContract.signedAt).toLocaleString('fr-MA',{timeZone:'Africa/Casablanca'})}. <a href={`/api/gestion/contracts?id=${encodeURIComponent(signedContract.id)}`} download>Télécharger le contrat signé en PDF</a></p>}
   {busy&&!loaded&&<p role="status">Chargement du contrat…</p>}
   {loaded&&<>
-   {!locked&&missingContractDetails(details).length>0&&<p className="admin-message info">À compléter avant la signature : {missingContractDetails(details).join(', ')}.</p>}
+   {!locked&&missingContractDetails(details,new Date(),period.returnAt,period.pickupAt).length>0&&<p className="admin-message info">À compléter avant la signature : {missingContractDetails(details,new Date(),period.returnAt,period.pickupAt).join(', ')}.</p>}
    <button className="btn btn-ghost" type="button" disabled={busy||locked} onClick={()=>setDetails({...details,...defaults})}>Reprendre les données du véhicule réservé</button>
    <div className="cms-grid">{Object.entries(contractFields).map(([key,label])=><label className="cms-field" key={key}>{label}{key.startsWith('partner')&&<small>Usage interne uniquement — absent du contrat client</small>}<input maxLength={500} disabled={busy||locked} value={String(details[key as keyof ContractDetails]??'')} onChange={e=>setDetails({...details,[key]:e.target.value})}/></label>)}</div>
    <h4>Documents et accessoires remis</h4>

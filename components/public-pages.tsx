@@ -1,6 +1,8 @@
 "use client";
 import Link from "next/link";
-import { useMemo, useRef, useState } from "react";
+import Image from "next/image";
+import {uiCopy} from "./ui-copy";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
   BadgeCheck,
@@ -9,7 +11,6 @@ import {
   CarFront,
   ChevronRight,
   CircleHelp,
-  Clock3,
   Fuel,
   Gauge,
   MapPin,
@@ -73,10 +74,20 @@ export function HomePage() {
               </span>
             </div>
           </div>
+          <div className="hero-car-stage">
+            <Image src="/fleet/touareg.jpeg" alt={locale==='ar'?'فولكس فاغن طوارق':locale==='en'?'Volkswagen Touareg':'Volkswagen Touareg'} width={1018} height={421} sizes="(max-width:768px) 90vw, 42vw" priority />
+            <div className="hero-car-caption"><span aria-hidden="true"/><span>BTM DRIVE · {agency.city}</span></div>
+          </div>
         </div>
       </section>
       <div className="container hero-search">
         <SearchForm />
+      </div>
+      <div className="container trust-strip">
+        <div><ShieldCheck aria-hidden="true"/><span>{uiCopy[locale].trustRequest}</span></div>
+        <div><BadgeCheck aria-hidden="true"/><span>{uiCopy[locale].trustExcess}</span></div>
+        <div><MapPin aria-hidden="true"/><span>{uiCopy[locale].trustAirport}</span></div>
+        <div><MessageCircle aria-hidden="true"/><span>{uiCopy[locale].trustSupport}</span></div>
       </div>
       <section className="section">
         <div className="container">
@@ -114,7 +125,8 @@ export function HomePage() {
                 key={category}
               >
                 <span className="category-number">0{i + 1}</span>
-                <CarFront size={34} />
+                <div className="category-art" aria-hidden="true"><Image src={vehicles.find(v=>v.category===category)?.image||'/icon.svg'} alt="" width={400} height={230} sizes="(max-width:600px) 44vw, 20vw" unoptimized={vehicles.find(v=>v.category===category)?.image.startsWith('http')}/></div>
+                <CarFront size={24} />
                 <h3>{categoryKeys[category] ? t(categoryKeys[category]) : category}</h3>
                 <ArrowRight size={20} />
               </Link>
@@ -243,6 +255,25 @@ export function CataloguePage({
     category: initialCategory,
   });
   const [open, setOpen] = useState(false);
+  useEffect(()=>{
+    if(!open||!window.matchMedia('(max-width:800px)').matches)return
+    const panel=document.getElementById('catalogue-filters')
+    const previous=document.activeElement as HTMLElement|null
+    const previousOverflow=document.body.style.overflow
+    document.body.style.overflow='hidden'
+    panel?.querySelector<HTMLButtonElement>('button')?.focus()
+    function trap(event:KeyboardEvent){
+      if(event.key==='Escape'){setOpen(false);return}
+      if(event.key!=='Tab'||!panel)return
+      const controls=[...panel.querySelectorAll<HTMLElement>('button,select,input,a[href]')].filter(node=>!node.hasAttribute('disabled'))
+      const first=controls[0],last=controls.at(-1)
+      if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus()}
+      else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus()}
+    }
+    document.addEventListener('keydown',trap)
+    return()=>{document.removeEventListener('keydown',trap);document.body.style.overflow=previousOverflow;previous?.focus()}
+  },[open])
+
   const filtered = useMemo(
     () =>
       vehicles
@@ -278,6 +309,7 @@ export function CataloguePage({
         <aside
           className={`filter-panel ${open ? "open" : ""}`}
           id="catalogue-filters"
+          onKeyDown={event=>{if(event.key==='Escape')setOpen(false)}}
         >
           <div className="filter-head">
             <h2>
@@ -366,7 +398,9 @@ export function CataloguePage({
             {t("reset")}
           </button>
         </aside>
+        {open&&<button className="catalogue-backdrop" type="button" aria-label={t('filterClose')} onClick={()=>setOpen(false)}/>}
         <div className="catalogue-main">
+          <h2 className="sr-only">{t('vehicles')}</h2>
           <div className="catalogue-toolbar">
             <button
               className="btn btn-dark mobile-only"
@@ -453,6 +487,8 @@ export function VehicleDetailPage({ vehicle }: { vehicle: Vehicle }) {
   const unavailable = availability?.[vehicle.slug] === false;
   const [imageIndex, setImageIndex] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
+  const galleryTouch = useRef<number|null>(null);
+  const gallerySwiped = useRef(false);
   const calc = estimate(vehicle, trip, [], content);
   const labels = carLabels(vehicle, t);
   const similar = vehicles
@@ -472,12 +508,17 @@ export function VehicleDetailPage({ vehicle }: { vehicle: Vehicle }) {
           <div className="detail-main-photo">
             <button
               type="button"
-              onClick={() => dialog.current?.showModal()}
+              onClick={() => {if(gallerySwiped.current){gallerySwiped.current=false;return}dialog.current?.showModal()}}
               aria-label={t("enlarge")}
+              onTouchStart={event=>{gallerySwiped.current=false;galleryTouch.current=event.changedTouches[0]?.clientX??null}}
+              onTouchEnd={event=>{const start=galleryTouch.current,end=event.changedTouches[0]?.clientX;galleryTouch.current=null;if(start!==null&&end!==undefined&&Math.abs(end-start)>45&&vehicle.gallery.length>1){gallerySwiped.current=true;setImageIndex(index=>(index+(end<start?1:-1)*(locale==='ar'?-1:1)+vehicle.gallery.length)%vehicle.gallery.length)}}}
             >
-              <img
-                src={vehicle.gallery[imageIndex]}
+              <Image
+                src={vehicle.gallery[imageIndex]||vehicle.image||'/icon.svg'}
                 alt={vehicleAlt(vehicle, locale)}
+                width={1100} height={690} priority
+                sizes="(max-width:800px) 92vw, 60vw"
+                unoptimized={(vehicle.gallery[imageIndex]||vehicle.image||'').startsWith('http')}
               />
               <span>{t("enlarge")}</span>
             </button>
@@ -488,10 +529,11 @@ export function VehicleDetailPage({ vehicle }: { vehicle: Vehicle }) {
                 key={src}
                 type="button"
                 className={i === imageIndex ? "active" : ""}
+                aria-pressed={i===imageIndex}
                 onClick={() => setImageIndex(i)}
                 aria-label={`${t("gallery")} ${i + 1}`}
               >
-                <img src={src} alt="" />
+                <Image src={src} alt="" width={140} height={95} sizes="100px" unoptimized={src.startsWith('http')}/>
               </button>
             ))}
           </div>
@@ -646,7 +688,7 @@ export function VehicleDetailPage({ vehicle }: { vehicle: Vehicle }) {
           <X />
         </button>
         <img
-          src={vehicle.gallery[imageIndex]}
+          src={vehicle.gallery[imageIndex]||vehicle.image||'/icon.svg'}
           alt={vehicleAlt(vehicle, locale)}
         />
       </dialog>

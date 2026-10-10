@@ -30,7 +30,7 @@ await assert.rejects(api.saveContractDetails(book.id,{insuranceExcess:'-1'}),/po
 await assert.rejects(api.saveContractDetails(book.id,{partnerAgency:'Partenaire'}),/Précisez/)
 const obsolete=await api.getContract(book.id,'signature-test-token',true)
 assert.equal((await api.contractPreparationState(book.id)).signedContract,null)
-await api.saveContractDetails(book.id,{vehicleName:'Renault Clio',registration:'PARTNER-123',insuranceExcess:'5000',partnerAgency:'Agence partenaire test',partnerContact:'CONTACT-INTERNE',partnerAuthorization:'AUT-123',driverIdentity:'CIN-TEST',driverLicense:'PERMIS-TEST',driverLicenseExpiry:'2030-10-02',fuel:'3/4',insurance:true,departureKm:'12000'})
+await api.saveContractDetails(book.id,{vehicleName:'Renault Clio',registration:'PARTNER-123',insuranceExcess:'5000',partnerAgency:'Agence partenaire test',partnerContact:'CONTACT-INTERNE',partnerAuthorization:'AUT-123',driverIdentity:'CIN-TEST',driverLicense:'PERMIS-TEST',driverLicenseDate:'2020-01-01',driverLicenseExpiry:'2030-10-02',fuel:'3/4',insurance:true,departureKm:'12000'})
 await assert.rejects(api.signContract(book.id,'signature-test-token',{id:obsolete.id,hash:api.signatureDigest(JSON.stringify(obsolete)),name:book.customer.full_name,image,consent:true}),/préparer|changé/)
 book.actual_vehicle={vehicleName:'Renault Clio',registration:'PARTNER-123',insuranceExcess:5000}
 const savedPartner=await api.preparedContractDetails(book.id)
@@ -49,6 +49,16 @@ const restoredDraft=await api.getContract(book.id,'signature-test-token',true)
 assert.equal(restoredDraft.vehicle.name,'Dacia Logan')
 assert.equal(restoredDraft.vehicle.registration,'TEST-001')
 book.actual_vehicle={vehicleName:'Renault Clio',registration:'PARTNER-123',insuranceExcess:5000}
+draft=await api.getContract(book.id,'signature-test-token',true)
+// A forged request cannot override the stored driver's licence policy.
+const preparedForPolicy=await api.preparedContractDetails(book.id)
+await api.saveContractDetails(book.id,{...preparedForPolicy,driverLicenseDate:'2026-01-01'})
+let policyDraft=await api.getContract(book.id,'signature-test-token',true)
+await assert.rejects(api.signContract(book.id,'signature-test-token',{id:policyDraft.id,hash:api.signatureDigest(JSON.stringify(policyDraft)),name:book.customer.full_name,image,consent:true,driverLicenseDate:'2000-01-01'}),/2 ans/)
+await api.saveContractDetails(book.id,{...preparedForPolicy,driverLicenseExpiry:'2026-11-03'})
+policyDraft=await api.getContract(book.id,'signature-test-token',true)
+await assert.rejects(api.signContract(book.id,'signature-test-token',{id:policyDraft.id,hash:api.signatureDigest(JSON.stringify(policyDraft)),name:book.customer.full_name,image,consent:true,driverLicenseExpiry:'2040-01-01'}),/date de retour/)
+await api.saveContractDetails(book.id,preparedForPolicy)
 draft=await api.getContract(book.id,'signature-test-token',true)
 const body={id:draft.id,hash:api.signatureDigest(JSON.stringify(draft)),name:book.customer.full_name,image,consent:true}
 await assert.rejects(api.signContract(book.id,'signature-test-token',{...body,consent:false}),/consentement/)
