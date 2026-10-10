@@ -1,0 +1,26 @@
+.public-surface .site-header{background:rgb(11 11 13 / 96%);border-bottom:1px solid #ffffff16}
+.public-surface .header-inner{height:88px;gap:28px}
+.public-surface #main-content{padding-top:88px}
+.public-surface .brand-logo{width:120px;height:65px;object-fit:contain}
+.public-surface .desktop-nav{gap:28px}
+.public-surface .desktop-nav a{min-height:44px;display:flex;align-items:center;position:relative;font-weight:500;font-size:13px}
+.public-surface .desktop-nav a.active:after{position:absolute;inset-inline:0;inset-block-end:0;margin:0;height:2px}
+.public-surface .header-actions{gap:10px}
+.public-surface .header-actions select{background:transparent;border-color:#ffffff29;border-radius:var(--ui-control-radius);padding-inline:12px;min-height:44px}
+.public-surface .header-actions option{background:var(--ui-black)}
+.public-surface .header-cta{display:inline-flex;min-height:44px;padding:12px 18px}
+.public-surface .header-whatsapp{display:grid;place-items:center;width:44px;height:44px;border:1px solid #ffffff29;border-radius:var(--ui-control-radius);color:white;transition:background .24s}
+.public-surface .header-whatsapp:hover{background:#ffffff12}
+.public-surface .site-footer{background:var(--ui-anthracite);padding-block:72px 0;color:#d6d6dc;border-top:1px solid #ffffff0d}
+.public-surface .footer-grid{grid-template-columns:1.5fr 1fr 1.3fr 1fr;gap:48px;padding-block-end:52px}
+.public-surface .footer-logo{width:110px;height:100px;object-fit:contain;margin-block-end:18px}
+.public-surface .site-footer h3{color:white;font-size:13px;margin-block-end:24px}
+.public-surface .site-footer .muted{color:#b7b7c2;font-size:13px}
+.public-surface .footer-grid a:not(.brand){min-height:44px;font-size:13px;display:flex;align-items:center;gap:10px}
+.public-surface .footer-grid a:hover{color:white}
+.public-surface .footer-bottom{border-top:1px solid #ffffff17;padding-block:24px;color:#b7b7c2;font-size:11px}
+.public-surface .mobile-menu-button{border-radius:var(--ui-control-radius)}
+@media(max-width:1100px){.public-surface .desktop-nav{gap:16px}.public-surface .header-inner{gap:14px}}
+@media(max-width:900px){.public-surface .desktop-nav{display:none}.public-surface .mobile-menu-button{display:flex}.public-surface .mobile-nav{display:flex;padding:18px 24px 28px;box-shadow:0 25px 40px #0005}.public-surface .mobile-nav a{min-height:48px}.public-surface .footer-grid{grid-template-columns:1fr 1fr;gap:36px}}
+@media(max-width:600px){.public-surface .header-inner{height:72px;gap:8px}.public-surface #main-content{padding-top:72px}.public-surface .brand-logo{width:84px;height:55px}.public-surface .header-actions{gap:6px}.public-surface .header-actions select{max-width:57px;padding-inline:8px}.public-surface .header-cta{display:none}.public-surface .header-whatsapp{width:44px}.public-surface .site-footer{padding-block-start:48px}.public-surface .footer-grid{grid-template-columns:1fr 1fr;gap:var(--ui-space-6)}.public-surface .footer-grid>div:first-child{grid-column:1/-1}.public-surface .footer-bottom{gap:12px;text-align:start}}
+@media print{.public-surface .site-header,.public-surface .site-footer{display:none!important}.public-surface #main-content{padding-top:0}}
