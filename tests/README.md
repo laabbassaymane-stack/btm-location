@@ -95,3 +95,24 @@ port 3107. All booking/session/contract reads are mocked; no remote data is chan
 It deliberately replaces browser Morocco timezone rules with UTC, then checks
 reservation list/details, dashboard, planning day grouping and contract preview.
 The fast application suite also checks October midnight rollover and Ramadan UTC.
+
+
+## Invoice and return-fee regressions
+
+`npm run test:operations` verifies rejection of generic manual return-fee writes,
+source-linked approved collection, history reads, concurrent retries, and invoice
+number rollback after an injected SQLite write failure.
+
+For the PostgreSQL SQL path, use the same isolated PGlite tooling as the partner
+DB suite (no Supabase server or remote database is needed):
+
+```powershell
+npm install --no-save --package-lock=false @electric-sql/pglite@0.5.8
+node tests/invoice-atomic.database.mjs
+```
+
+The latter creates only an in-memory PostgreSQL database and verifies that a
+failed invoice INSERT rolls back its counter, the retry gets the next expected
+number, and reopening an issued invoice does not allocate a number. If PGlite
+is installed outside the repository, `PGLITE_TEST_ROOT` can identify its parent
+project directory. No credentials or production database are used.

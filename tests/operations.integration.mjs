@@ -35,16 +35,23 @@ assert.equal(workflow.status,'pending','Les frais validés créent une décision
 assert.ok(api.agencyAlerts(catalog,await api.operationRecords(),[],new Date('2026-10-05T10:00:00Z'),[workflow],true).some(x=>x.title==='Frais de retour à approuver'))
 assert.ok(!api.agencyAlerts(catalog,await api.operationRecords(),[],new Date('2026-10-05T10:00:00Z'),[workflow],false).some(x=>x.title==='Frais de retour à approuver'),'La décision reste réservée au propriétaire')
 await assert.rejects(api.decideWorkflowAction(staff,workflow.id,'approved','Contrôle effectué'),/propriétaire/)
+await assert.rejects(api.collectWorkflowAction(staff,workflow.id,{method:'Espèces',confirmed:true}),/pas approuvés/)
 await api.decideWorkflowAction(owner,workflow.id,'approved','Photos et constat vérifiés')
 const payment={reservationId:rid,direction:'Encaissement',date:'2026-10-05',amount:'80',method:'Espèces',title:'Frais retour'}
-const payResults=await Promise.allSettled([save('extraPayment',payment),save('extraPayment',payment)])
-assert.equal(payResults.filter(x=>x.status==='fulfilled').length,1,'Les encaissements concurrents ne doivent pas dépasser les frais dus')
-await save('extraPayment',{...payment,amount:'20'});await assert.rejects(save('extraPayment',{...payment,amount:'1'}),/dépasse/)
-await assert.rejects(save('extraPayment',{...payment,amount:'110',direction:'Remboursement'}),/dépasse/)
-await save('extraPayment',{...payment,amount:'30',direction:'Remboursement'})
-const collected=await api.collectWorkflowAction(staff,workflow.id,{method:'Carte',reference:'TPE-TEST-001',confirmed:true})
-assert.equal(collected.action.status,'completed','La réception enregistre le solde approuvé depuis le dossier source')
-assert.equal(collected.payment.data.sourceId,returned.id,'Le règlement conserve son dossier source')
+// The generic module is an archive, even if a client forges source metadata.
+await assert.rejects(save('extraPayment',payment),/lecture seule/)
+await assert.rejects(save('extraPayment',{...payment,amount:'100',sourceId:returned.id,sourceKind:'inspection'}),/lecture seule/)
+await assert.rejects(save('extraPayment',{...payment,direction:'Remboursement'}),/lecture seule/)
+const payResults=await Promise.allSettled([
+ api.collectWorkflowAction(staff,workflow.id,{method:'Carte',reference:'TPE-TEST-001',confirmed:true}),
+ api.collectWorkflowAction(staff,workflow.id,{method:'Carte',reference:'TPE-TEST-001',confirmed:true}),
+])
+assert.equal(payResults.filter(x=>x.status==='fulfilled').length,1,'Concurrent collections produce one linked movement')
+const collected=payResults.find(x=>x.status==='fulfilled').value
+assert.equal(collected.action.status,'completed')
+assert.equal(collected.payment.data.sourceId,returned.id)
+assert.equal((await api.operationById(collected.payment.id)).data.amount,'100.00','Historical source movements remain readable')
+await assert.rejects(api.collectWorkflowAction(staff,workflow.id,{method:'Espèces',confirmed:true}),/déjà/)
 const partner={partnerAgency:'Agence A',partnerContact:'0600000001',vehicleName:'Clio',registration:'PART-1',partnerAuthorization:'AUT-1',insuranceReference:'POL-1',insuranceExpiry:'2027-10-02',insuranceExcess:'5000',startAt:'2026-10-02T10:00',endAt:'2026-10-05T10:00',amount:'300',status:'Confirmé'}
 const partners=await Promise.allSettled([save('partner',partner),save('partner',partner)]);assert.equal(partners.filter(x=>x.status==='fulfilled').length,1,'Double affectation partenaire refusée')
 catalog.reservations[0].status='completed'
@@ -54,6 +61,18 @@ const draft=await api.invoiceDraft(rid,catalog);assert.equal(draft.data.billingN
 const invoice=await save('invoice',draft.data)
 assert.equal(invoice.data.total,'1300.00');assert.equal(invoice.data.paid,'350.00');assert.equal(invoice.data.balance,'950.00')
 assert.equal((await api.invoiceDraft(rid,catalog)).record.id,invoice.id,'Le lien de préparation rouvre la facture existante')
+assert.equal(invoice.data.number,'BTM-2026-000001')
+// A failed INSERT must roll back the counter; the successful retry gets that number.
+const secondId=randomUUID();catalog.reservations.push({...catalog.reservations[0],id:secondId})
+await api.query("CREATE TRIGGER reject_invoice BEFORE INSERT ON agency_operations WHEN NEW.kind='invoice' AND NEW.data LIKE '%REJECT-INVOICE%' BEGIN SELECT RAISE(ABORT,'invoice write failed'); END")
+await assert.rejects(save('invoice',{...draft.data,reservationId:secondId,billingName:'REJECT-INVOICE'}),/invoice write failed/)
+assert.equal((await api.query('SELECT value FROM agency_invoice_counters WHERE year=$1',['2026']))[0].value,1)
+await api.query('DROP TRIGGER reject_invoice')
+const retryInvoice=await save('invoice',{...draft.data,reservationId:secondId})
+assert.equal(retryInvoice.data.number,'BTM-2026-000002')
+assert.equal(JSON.stringify(retryInvoice).includes('INVOICE-NUMBER-'),false)
+catalog.reservations.pop()
+
 await assert.rejects(save('invoice',{...invoice.data,billingName:'Autre'},invoice),/figé/)
 await assert.rejects(api.removeOperation(owner,invoice.id,invoice.revision),/interdite/)
 const document=await save('document',{customerId:cid,category:'CIN',title:'TEST-CIN',retentionDate:'2027-10-02'})
@@ -67,4 +86,5 @@ assert.equal(api.financeReport(catalog,records,'2026-11-01','2026-11-30').find(x
 catalog.reservations[0].status='confirmed'
 const alerts=api.agencyAlerts(catalog,records,[],new Date('2026-10-02T10:00:00Z'));assert.ok(alerts.some(x=>x.title==='Contrat non signé'));assert.ok(alerts.some(x=>x.title==='Solde à encaisser'))
 assert.equal(api.csvCell('=SUM(1;2)'),`"'=SUM(1;2)"`)
+const legacyId=randomUUID();await api.query('INSERT INTO agency_operations(id,kind,data,revision,created_at,updated_at,created_by,immutable) VALUES($1,$2,$3,1,$4,$5,$6,1)',[legacyId,'extraPayment',JSON.stringify({data:{reservationId:randomUUID(),amount:'20',title:'Mouvement historique sans source'}}),'2025-01-01','2025-01-01',owner.id]);assert.equal((await api.operationById(legacyId)).data.title,'Mouvement historique sans source');assert.ok((await api.operationRecords('extraPayment')).some(x=>x.id===legacyId));
 console.log('PASS opérations : autorisations, validations, conflits de versions, états des lieux signés/figés, pièces privées, règlements concurrents, partenaires, factures, purge et rentabilité sans paiements simulés.')
