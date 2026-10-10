@@ -3,7 +3,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { Bell, CalendarDays, CalendarRange, CarFront, CreditCard, LayoutDashboard, LogOut, Settings2, Users, UserRound, ChevronRight, PanelLeftClose, PanelLeftOpen, Plus, Search, Sun, Moon, MoreHorizontal, ArrowUpRight } from 'lucide-react'
+import { Bell, CalendarDays, CalendarRange, CarFront, CreditCard, LayoutDashboard, LogOut, Settings2, Users, UserRound, ChevronRight, PanelLeftClose, PanelLeftOpen, Plus, Search, Sun, Moon, MoreHorizontal, ArrowUpRight, AlertTriangle, CheckCircle2, Info } from 'lucide-react'
 import { adminClient, AdminRequestError } from '@/lib/admin-client'
 import type { StaffUser } from '@/lib/admin-types'
 import { useContentReveal } from '@/lib/use-content-reveal'
@@ -117,9 +117,10 @@ function AdminShellContent({ children }: { children: ReactNode }) {
 }
 
 export function AdminHeading({ eyebrow, title, description, action }: { eyebrow:string; title:string; description?:string; action?:ReactNode }) {
-  return <div className="admin-heading"><div><span className="admin-eyebrow">{eyebrow}</span><h1>{title}</h1>{description&&<p>{description}</p>}</div>{action}</div>
+  return <div className="cb-page-heading"><div><span className="cb-eyebrow">{eyebrow}</span><h1>{title}</h1>{description&&<p>{description}</p>}</div>{action}</div>
 }
 
 export function AdminMessage({ children, kind='error' }: { children:ReactNode; kind?:'error'|'info'|'success' }) {
-  return <p className={`admin-message ${kind}`} role={kind==='error'?'alert':'status'}>{children}</p>
+  const Icon=kind==='error'?AlertTriangle:kind==='success'?CheckCircle2:Info
+  return <div className={`cb-screen-message ${kind}`} role={kind==='error'?'alert':'status'}><Icon size={18} aria-hidden="true"/><div>{children}</div></div>
 }
