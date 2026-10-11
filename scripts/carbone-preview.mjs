@@ -97,6 +97,32 @@ if(process.argv.includes('--serve')){console.log(`${base}/gestion — real compo
   }
   for(const archiveRole of ['owner','receptionist']){role=archiveRole;mode='populated';for(const width of [390,1440]){await page.setViewportSize({width,height:900});await page.goto(base+'/gestion/operations/extraPayment');if(archiveRole==='owner')await page.locator('.cb-operation-workspace').waitFor();else await page.getByText('Accès réservé au propriétaire.',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Ajouter un dossier',exact:true}).count(),0,'Return-fee archive must not offer manual creation');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)}results.push({check:'return-fee archive / no manual creation / desktop and mobile',role:archiveRole,result:'PASS'})}
   if(process.argv.includes('--inspection')){role='owner';mode='populated';await page.goto(base+'/gestion/operations/inspection');await page.getByRole('button',{name:'Ajouter un dossier',exact:true}).click();await page.locator('.cb-inspection-section').first().waitFor();assert.equal(await page.locator('.cb-inspection-sections label').count(),15);for(const [width,height] of [[360,800],[390,844],[430,932],[768,1024],[1024,768],[1440,1000]]){await page.setViewportSize({width,height});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);const scan=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();assert.deepEqual(scan.violations.map(v=>v.id),[],`inspection form ${width}`);if(width===390||width===1440)await page.screenshot({path:resolve(out,`inspection-form-${width}.png`),fullPage:true})}results.push({check:'inspection / collapsible sections / all 15 fields / responsive / WCAG AA',result:'PASS'})}
+  if(process.argv.includes('--dossier')){
+   role='owner';mode='populated'
+   for(const width of [360,390,430,768,1024,1440]){
+    await page.setViewportSize({width,height:844});await page.goto(base+'/gestion/reservations')
+    const fab=page.locator('.cb-fab')
+    assert.equal(await fab.isVisible(),width<1024)
+    await page.getByRole('button',{name:'Ouvrir',exact:true}).first().click()
+    const dossier=page.getByRole('region',{name:'Dossier TEST-CARBONE',exact:true})
+    await dossier.waitFor();assert.equal(await fab.isVisible(),false)
+    assert.equal(await dossier.locator('.cb-reservation-top').evaluate(el=>getComputedStyle(el).position),width<1024?'static':'sticky')
+    await page.locator('.cb-page').evaluate(el=>{el.scrollTop=el.scrollHeight})
+    for(const label of ['Statut de la réservation','Note interne']){
+     const field=dossier.getByLabel(label)
+     await field.scrollIntoViewIfNeeded()
+     assert.equal(await field.evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return hit===el||el.contains(hit)}),true,`${label} must be uncovered at ${width}px`)
+    }
+    await dossier.getByLabel('Statut de la réservation').selectOption('requested')
+    await dossier.getByLabel('Note interne').fill('Local layout test - do not save')
+    const save=dossier.getByRole('button',{name:'Enregistrer les modifications',exact:true})
+    await save.scrollIntoViewIfNeeded();assert.equal(await save.evaluate(el=>{const r=el.getBoundingClientRect();return document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.closest('button')===el}),true,`Save must be uncovered at ${width}px`)
+    if(width===390||width===1440)await page.screenshot({path:resolve(out,`dossier-bottom-${width}.png`),fullPage:false})
+    await dossier.getByRole('button',{name:'Fermer',exact:true}).click()
+    assert.equal(await dossier.count(),0);assert.equal(await fab.isVisible(),width<1024)
+    results.push({check:'dossier bottom / status and notes usable / save uncovered / FAB restored on close',width,result:'PASS'})
+   }
+  }
   mode='error';await page.goto(base+'/gestion');await page.getByText('Chargement impossible.').first().waitFor();assert.ok(await page.locator('.cb-stat').nth(2).textContent().then(t=>t.includes('—')))
   mode='empty';await page.goto(base+'/print');await page.locator('.operation-document').waitFor();await page.emulateMedia({media:'print'});assert.equal(await page.locator('.cb-topbar').isVisible(),false);assert.equal(await page.locator('.cb-bottom-nav').isVisible(),false);assert.equal(await page.locator('.operation-document').evaluate(el=>getComputedStyle(el).color),'rgb(0, 0, 0)');await page.pdf({path:resolve(out,'print-qa.pdf'),format:'A4',printBackground:true});results.push({check:'real OperationPrint / white paper / black text / no navigation',result:'PASS'})
   assert.deepEqual(errors,[]);assert.equal(writes,0);results.push({check:'errors / no browser error / no writes',result:'PASS'})
