@@ -1,4 +1,8 @@
 'use client'
+import {FilterSheet} from './carbone/filter-sheet'
+import {ContactAction} from './carbone/contact-action'
+import {DataTable} from './carbone/data-table'
+import {PlanningRail} from './carbone/planning-rail'
 import { AgencyAlerts } from './agency-dashboard'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -13,6 +17,7 @@ import { useContentReveal } from '@/lib/use-content-reveal'
 import { AdminReservationCreate } from './admin-reservation-create'
 import { AdminReservationAmend } from './admin-reservation-amend'
 import { FranchiseAssurancePanel } from './franchise-assurance-panel'
+import { Badge, Card, EmptyState, StatCard, Table } from './carbone/ui'
 
 function useAdminList<T>(load: () => Promise<T[]>, enabled = true) {
   const [items,setItems]=useState<T[]>([])
@@ -28,9 +33,9 @@ function useAdminList<T>(load: () => Promise<T[]>, enabled = true) {
   return { items,setItems,loading,error,refresh }
 }
 
-function Status({ value, label }: { value:string; label:string }) { return <span className={`admin-status status-${value}`}>{label}</span> }
-function Empty({ text }: { text:string }) { return <div className="admin-empty">{text}</div> }
-function Loading(){return <div className="admin-empty" role="status">Chargement des données…</div>}
+function Status({ value, label }: { value:string; label:string }) { return <Badge tone={['unpaid','failed','rejected'].includes(value)?'danger':['paid','completed','available'].includes(value)?'success':['requested','partial','pending','maintenance'].includes(value)?'warning':['confirmed','active','rented','reserved'].includes(value)?'info':'neutral'}>{label}</Badge> }
+function Empty({ text }: { text:string }) { return <EmptyState>{text}</EmptyState> }
+function Loading(){return <div className="cb-empty-screen" role="status">Chargement des données…</div>}
 
 export function AdminLogin() {
   const router=useRouter()
@@ -108,11 +113,31 @@ export function AdminDashboard() {
   const active=reservations.items.filter(item=>item.status==='active').length
   const balance=reservations.items.filter(item=>['confirmed','active','completed'].includes(item.status)).reduce((sum,item)=>sum+Math.max(0,item.totalDh-item.paidDh),0)
   const latest=[...reservations.items].sort((a,b)=>new Date(b.startAt).getTime()-new Date(a.startAt).getTime()).slice(0,5)
-  return <><AdminHeading eyebrow="VUE D’ENSEMBLE" title={`Bonjour ${user?.name.split(' ')[0] ?? ''}.`} description="Retrouvez les opérations prioritaires de l’agence."/><div className="admin-stats"><Stat icon={<CalendarDays/>} label="Demandes à traiter" value={reservations.loading||reservations.error?'—':pending.toString()}/><Stat icon={<CarFront/>} label="Locations actives" value={reservations.loading||reservations.error?'—':active.toString()}/><Stat icon={<CreditCard/>} label="Soldes à encaisser" value={reservations.loading||reservations.error?'—':moneyDh(balance)}/><Stat icon={<Users/>} label="Véhicules" value={vehicles.loading||vehicles.error?'—':vehicles.items.length.toString()}/></div>{reservations.error&&<AdminMessage>{reservations.error}</AdminMessage>}{vehicles.error&&<AdminMessage>{vehicles.error}</AdminMessage>}<div className="admin-card"><div className="admin-card-head"><div><span className="admin-eyebrow">SUIVI</span><h2>Réservations récentes</h2></div><Link href="/gestion/reservations" className="admin-text-link">Tout voir <ArrowRight size={17}/></Link></div>{reservations.loading?<Loading/>:reservations.error?<Empty text="Réservations indisponibles pour le moment."/>:latest.length===0?<Empty text="Aucune réservation à afficher."/>:<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Référence</th><th>Client</th><th>Véhicule</th><th>Départ</th><th>Statut</th><th>Solde</th></tr></thead><tbody>{latest.map(item=><tr key={item.id}><td><strong>{item.reference}</strong></td><td>{item.clientName}</td><td>{item.vehicleName}</td><td>{item.startLabel}</td><td><Status value={item.status} label={bookingStatusLabel[item.status]}/></td><td>{moneyDh(Math.max(0,item.totalDh-item.paidDh))}</td></tr>)}</tbody></table></div>}</div><AgencyAlerts compact/><div className="admin-note"><ShieldCheck size={19}/><p>Une demande ne devient confirmée qu’après contrôle de disponibilité et validation par le serveur. Le statut du paiement est distinct de celui de la réservation.</p></div></>
+  return <div className="cb-dashboard">
+    <div className="cb-heading"><div><span className="cb-eyebrow">VUE D’ENSEMBLE</span><h1>{`Bonjour ${user?.name.split(' ')[0] ?? ''}.`}</h1><p>Retrouvez les opérations prioritaires de l’agence.</p></div><span className="cb-heading-decoration" aria-hidden="true"/></div>
+    <div className="cb-dashboard-stats">
+      <StatCard icon={<CalendarDays/>} label="Demandes à traiter" value={reservations.loading||reservations.error?'—':pending.toString()} loading={reservations.loading}/>
+      <StatCard icon={<CarFront/>} label="Locations actives" value={reservations.loading||reservations.error?'—':active.toString()} loading={reservations.loading}/>
+      <StatCard icon={<CreditCard/>} label="Soldes à encaisser" value={reservations.loading||reservations.error?'—':moneyDh(balance)} loading={reservations.loading}/>
+      <StatCard icon={<Users/>} label="Véhicules" value={vehicles.loading||vehicles.error?'—':vehicles.items.length.toString()} loading={vehicles.loading}/>
+    </div>
+    {reservations.error&&<AdminMessage>{reservations.error}</AdminMessage>}{vehicles.error&&<AdminMessage>{vehicles.error}</AdminMessage>}
+    <div className="cb-quick-actions"><Link className="cb-button cb-button-secondary" href="/gestion/reservations"><CalendarDays size={16}/>Réservations<ArrowRight size={14}/></Link><Link className="cb-button cb-button-secondary" href="/gestion/paiements"><CreditCard size={16}/>Encaisser<ArrowRight size={14}/></Link><Link className="cb-button cb-button-secondary" href="/gestion/planning"><CalendarDays size={16}/>Planning<ArrowRight size={14}/></Link></div>
+    <div className="cb-dashboard-body">
+      <Card className="cb-dashboard-latest"><div className="cb-card-head"><div><span className="cb-eyebrow">SUIVI</span><h2>Réservations récentes</h2></div><Link href="/gestion/reservations" className="cb-text-link">Tout voir <ArrowRight size={15}/></Link></div>
+        {reservations.loading?<EmptyState>Chargement des données…</EmptyState>:reservations.error?<EmptyState>Réservations indisponibles pour le moment.</EmptyState>:latest.length===0?<EmptyState icon={<CalendarDays size={24}/>}>Aucune réservation à afficher.</EmptyState>:<>
+          <div className="cb-desktop-table"><Table><thead><tr><th>Référence</th><th>Client</th><th>Véhicule</th><th>Départ</th><th>Statut</th><th>Solde</th></tr></thead><tbody>{latest.map(item=><tr key={item.id}><td><strong>{item.reference}</strong></td><td>{item.clientName}</td><td>{item.vehicleName}</td><td>{item.startLabel}</td><td><DashboardStatus value={item.status} label={bookingStatusLabel[item.status]}/></td><td>{moneyDh(Math.max(0,item.totalDh-item.paidDh))}</td></tr>)}</tbody></Table></div>
+          <div className="cb-reservation-cards">{latest.map(item=><article className="cb-reservation-card" key={item.id}><div><strong>{item.reference}</strong><DashboardStatus value={item.status} label={bookingStatusLabel[item.status]}/></div><p>{item.clientName}</p><small>{item.vehicleName}</small><footer><small>{item.startLabel}</small><span><small>Solde</small><br/><strong className="cb-amount">{moneyDh(Math.max(0,item.totalDh-item.paidDh))}</strong></span></footer></article>)}</div>
+        </>}
+      </Card>
+      <div className="cb-dashboard-alerts"><AgencyAlerts compact/></div>
+    </div>
+    <div className="cb-note"><ShieldCheck size={17}/><p>Une demande ne devient confirmée qu’après contrôle de disponibilité et validation par le serveur. Le statut du paiement est distinct de celui de la réservation.</p></div>
+  </div>
 
 }
 
-function Stat({icon,label,value}:{icon:React.ReactNode;label:string;value:string}){return <div className="admin-stat"><span>{icon}</span><small>{label}</small><strong>{value}</strong></div>}
+function DashboardStatus({value,label}:{value:string;label:string}){return <Badge tone={value==='completed'?'success':value==='active'?'info':value==='requested'?'warning':'neutral'}>{label}</Badge>}
 
 function casablancaDay(value: string | Date) {
   const date = new Date(value)
@@ -135,28 +160,28 @@ export function AdminPlanning() {
   const days = firstDay ? Array.from({ length:7 }, (_, index) => moveDay(firstDay, index)) : []
 
   return <>
-    <AdminHeading eyebrow="EXPLOITATION" title="Planning des départs et retours" description="Suivez les mouvements prévus sur sept jours." action={<Link className="admin-text-link" href="/gestion/reservations">Voir les réservations <ArrowRight size={17}/></Link>}/>
+    <AdminHeading eyebrow="EXPLOITATION" title="Planning des départs et retours" description="Suivez les mouvements prévus sur sept jours." action={<Link className="cb-text-link" href="/gestion/reservations">Voir les réservations <ArrowRight size={17}/></Link>}/>
     {error && <AdminMessage>{error}</AdminMessage>}
-    <div className="admin-card">
-      <div className="admin-planning-controls">
-        <button className="admin-row-button" type="button" disabled={!firstDay} onClick={() => setFirstDay(moveDay(firstDay, -7))}>← Semaine précédente</button>
-        <label className="admin-filter">À partir du <input type="date" value={firstDay} onChange={event => setFirstDay(event.target.value)}/></label>
-        <button className="admin-row-button" type="button" disabled={!firstDay} onClick={() => setFirstDay(moveDay(firstDay, 7))}>Semaine suivante →</button>
+    <div className="cb-panel">
+      <div className="cb-planning-controls">
+        <button className="cb-row-action" type="button" disabled={!firstDay} onClick={() => setFirstDay(moveDay(firstDay, -7))}>← Semaine précédente</button>
+        <FilterSheet label="À partir du"><label className="cb-filter">À partir du <input type="date" value={firstDay} onChange={event => setFirstDay(event.target.value)}/></label></FilterSheet>
+        <button className="cb-row-action" type="button" disabled={!firstDay} onClick={() => setFirstDay(moveDay(firstDay, 7))}>Semaine suivante →</button>
       </div>
       {loading ? <Loading/> : error ? <Empty text="Planning indisponible pour le moment."/> : !firstDay ? <Empty text="Choisissez une date de départ pour afficher le planning."/> :
-        <div className="admin-planning-days">{days.map(day => {
+        <PlanningRail>{days.map(day => {
           const events = items.flatMap(item => [
             ...(item.startDay === day ? [{ type:'Départ', at:item.startAt, item }] : []),
             ...(item.endDay === day ? [{ type:'Retour', at:item.endAt, item }] : []),
           ]).sort((a,b) => new Date(a.at).getTime() - new Date(b.at).getTime())
           const label = new Intl.DateTimeFormat('fr-MA', { weekday:'long', day:'numeric', month:'long', timeZone:'UTC' }).format(new Date(`${day}T12:00:00Z`))
-          return <section className="admin-planning-day" key={day}>
+          return <section className="cb-planning-day" key={day}>
             <h2>{label}<small>{events.length} mouvement(s)</small></h2>
-            {events.length === 0 ? <p>Aucun départ ni retour prévu.</p> : <ul>{events.map((event, index) => <li key={`${event.item.id}-${event.type}-${index}`}><span className="admin-planning-type">{event.type}</span><strong>{event.item.reference} · {event.item.vehicleName}</strong><span>{event.item.clientName} · {event.type === 'Départ' ? event.item.startLabel : event.item.endLabel}</span><Status value={event.item.status} label={bookingStatusLabel[event.item.status] ?? event.item.status}/></li>)}</ul>}
+            {events.length === 0 ? <p>Aucun départ ni retour prévu.</p> : <ul>{events.map((event, index) => <li key={`${event.item.id}-${event.type}-${index}`}><span className="cb-planning-type">{event.type}</span><strong>{event.item.reference} · {event.item.vehicleName}</strong><span>{event.item.clientName} · {event.type === 'Départ' ? event.item.startLabel : event.item.endLabel}</span><Status value={event.item.status} label={bookingStatusLabel[event.item.status] ?? event.item.status}/></li>)}</ul>}
           </section>
-        })}</div>}
+        })}</PlanningRail>}
     </div>
-    <div className="admin-note"><ShieldCheck size={19}/><p>Ce planning reprend les départs et retours des réservations transmis par l’API. Le backend doit contrôler la disponibilité et les conflits avant toute confirmation.</p></div>
+    <div className="cb-note"><ShieldCheck size={19}/><p>Ce planning reprend les départs et retours des réservations transmis par l’API. Le backend doit contrôler la disponibilité et les conflits avant toute confirmation.</p></div>
   </>
 }
 
@@ -166,7 +191,7 @@ export function AdminReservations() {
   const [createdId,setCreatedId]=useState<string|null>(null)
   return <>
     {creationMessage&&<AdminMessage kind="success">{creationMessage}</AdminMessage>}
-    {!creating&&<div className="admin-card-head"><span/><button className="btn btn-red" type="button" onClick={()=>{setCreationMessage('');setCreating(true)}}>Créer une réservation</button></div>}
+    {!creating&&<div className="cb-panel-head"><span/><button className="cb-button cb-button-primary" type="button" onClick={()=>{setCreationMessage('');setCreating(true)}}>Créer une réservation</button></div>}
     {creating?<AdminReservationCreate onCancel={()=>setCreating(false)} onCreated={async(id,reference)=>{setCreatedId(id);setCreationMessage(`Réservation ${reference} créée. Aucun paiement enregistré.`);setCreating(false)}}/>:<ReservationList key={createdId??'initial'} createdId={createdId}/>}
   </>
 }
@@ -195,7 +220,7 @@ function ReservationList({createdId}:{createdId:string|null}) {
   const filtered=useMemo(()=>items.filter(item=>(filter==='all'||item.status===filter)&&`${item.reference} ${item.clientName} ${item.vehicleName}`.toLocaleLowerCase().includes(query.toLocaleLowerCase())),[items,query,filter])
   function select(item:StaffReservation){setSelectedId(item.id);setStatus(item.status);setNotes(item.notes||'');setMessage('');detail.reveal()}
   async function save(){if(!selected)return;setSaving(true);setMessage('');try{await adminClient.updateReservation(selected.id,{status,notes});await refresh();window.dispatchEvent(new CustomEvent('btm:reservation-updated',{detail:{reservationId:selected.id}}));setMessage('Réservation mise à jour.')}catch(cause){setMessage(cause instanceof Error?cause.message:'Mise à jour impossible.')}finally{setSaving(false)}}
-return <><AdminHeading eyebrow="EXPLOITATION" title="Réservations" description="Traitez les demandes, suivez les locations et vérifiez les soldes."/>{error&&<AdminMessage>{error}</AdminMessage>}<div className="admin-card"><div className="admin-toolbar"><label className="admin-search"><Search size={18}/><span className="sr-only">Rechercher une réservation</span><input value={query} onChange={event=>setQuery(event.target.value)} placeholder="Référence, client, véhicule…"/></label><label className="admin-filter">Statut<select value={filter} onChange={event=>setFilter(event.target.value)}><option value="all">Tous</option>{Object.entries(bookingStatusLabel).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label><span className="admin-count">{filtered.length} résultat(s)</span></div>{loading?<Loading/>:filtered.length===0?<Empty text="Aucune réservation ne correspond à votre recherche."/>:<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Référence</th><th>Client</th><th>Véhicule</th><th>Période</th><th>Statut</th><th>Paiement</th><th></th></tr></thead><tbody>{filtered.map(item=><tr key={item.id}><td><strong>{item.reference}</strong></td><td>{item.clientName}</td><td>{item.vehicleName}</td><td>{item.startLabel}<small>→ {item.endLabel}</small></td><td><Status value={item.status} label={bookingStatusLabel[item.status]}/></td><td><Status value={item.paymentStatus} label={paymentStatusLabel[item.paymentStatus]}/></td><td><button className="admin-row-button" type="button" onClick={()=>select(item)}>Ouvrir</button></td></tr>)}</tbody></table></div>}</div>{selected&&editing&&<AdminReservationAmend key={selected.id} id={selected.id} onCancel={()=>setEditing(false)} onSaved={async()=>{await refresh();setEditing(false);setMessage('Réservation modifiée. Paiements inchangés.')}}/>}{selected&&!editing&&<div className="admin-card admin-detail" id="reservation-detail" ref={detail.ref} tabIndex={-1} role="region" aria-label={`Dossier ${selected.reference}`}><div className="admin-card-head"><div><span className="admin-eyebrow">DOSSIER {selected.reference}</span><h2>{selected.clientName}</h2></div><button className="admin-row-button" type="button" onClick={()=>setSelectedId(null)}>Fermer</button></div><div className="admin-detail-grid"><div><small>Téléphone</small><a href={`tel:${selected.clientPhone}`}>{selected.clientPhone}</a></div><div><small>Véhicule</small><strong>{selected.vehicleName}</strong></div><div><small>Départ</small><strong>{selected.startLabel}</strong></div><div><small>Retour</small><strong>{selected.endLabel}</strong></div><div><small>Prise en charge</small><strong>{selected.pickupLocation}</strong></div><div><small>Restitution</small><strong>{selected.returnLocation}</strong></div><div><small>Total</small><strong>{moneyDh(selected.totalDh)}</strong></div><div><small>Payé</small><strong>{moneyDh(selected.paidDh)}</strong></div><div><small>Solde restant</small><strong>{moneyDh(Math.max(0,selected.totalDh-selected.paidDh))}</strong></div><div><small>Paiement</small><Status value={selected.paymentStatus} label={paymentStatusLabel[selected.paymentStatus]}/></div></div>{['requested','confirmed'].includes(selected.status)&&new Date(selected.startAt).getTime()>Date.now()&&<button className="btn btn-dark" type="button" onClick={()=>{setMessage('');setEditing(true)}}>Modifier la réservation</button>}<FranchiseAssurancePanel key={`guarantee-${selected.id}`} reservationId={selected.id} /><ContractLink key={selected.id} reservation={selected.id}/><div className="cms-inline" style={{marginBottom:18}}><Link className="btn btn-ghost" href="/gestion/operations/inspection">État des lieux départ / retour</Link><Link className="btn btn-ghost" href="/gestion/operations/incident">Accident / amende</Link></div><div className="admin-edit-grid"><label>Statut de la réservation<select value={status} onChange={event=>setStatus(event.target.value as BookingStatus)}>{Object.entries(bookingStatusLabel).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label><label>Note interne<textarea value={notes} onChange={event=>setNotes(event.target.value)} rows={3}/></label></div><p className="admin-hint">La confirmation réserve le véhicule. Avant la remise (En location), le solde de location et la franchise assurance doivent être intégralement reçus et vérifiés. Le serveur contrôle ces conditions.</p>{message&&<AdminMessage kind={message.startsWith('Réservation')?'success':'error'}>{message}</AdminMessage>}<button className="btn btn-red" type="button" onClick={save} disabled={saving}>{saving?'Enregistrement…':'Enregistrer les modifications'}</button></div>}</>
+return <><AdminHeading eyebrow="EXPLOITATION" title="Réservations" description="Traitez les demandes, suivez les locations et vérifiez les soldes."/>{error&&<AdminMessage>{error}</AdminMessage>}<div className="cb-panel"><div className="cb-toolbar"><label className="cb-search"><Search size={18}/><span className="sr-only">Rechercher une réservation</span><input value={query} onChange={event=>setQuery(event.target.value)} placeholder="Référence, client, véhicule…"/></label><FilterSheet label="Statut"><label className="cb-filter">Statut<select value={filter} onChange={event=>setFilter(event.target.value)}><option value="all">Tous</option>{Object.entries(bookingStatusLabel).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label></FilterSheet><span className="cb-count">{filtered.length} résultat(s)</span></div>{loading?<Loading/>:filtered.length===0?<Empty text="Aucune réservation ne correspond à votre recherche."/>:<div className="cb-data-wrap"><DataTable><thead><tr><th>Référence</th><th>Client</th><th>Véhicule</th><th>Période</th><th>Statut</th><th>Paiement</th><th></th></tr></thead><tbody>{filtered.map(item=><tr key={item.id}><td><strong>{item.reference}</strong></td><td>{item.clientName}</td><td>{item.vehicleName}</td><td>{item.startLabel}<small>→ {item.endLabel}</small></td><td><Status value={item.status} label={bookingStatusLabel[item.status]}/></td><td><Status value={item.paymentStatus} label={paymentStatusLabel[item.paymentStatus]}/></td><td><button className="cb-row-action" type="button" onClick={()=>select(item)}>Ouvrir</button></td></tr>)}</tbody></DataTable></div>}</div>{selected&&editing&&<AdminReservationAmend key={selected.id} id={selected.id} onCancel={()=>setEditing(false)} onSaved={async()=>{await refresh();setEditing(false);setMessage('Réservation modifiée. Paiements inchangés.')}}/>}{selected&&!editing&&<div className="cb-panel cb-detail" id="reservation-detail" ref={detail.ref} tabIndex={-1} role="region" aria-label={`Dossier ${selected.reference}`}><div className="cb-reservation-top"><div><span className="cb-eyebrow">DOSSIER {selected.reference}</span><h2>{selected.clientName}</h2></div><button className="cb-row-action" type="button" onClick={()=>setSelectedId(null)}>Fermer</button></div><div className="cb-detail-grid"><div><small>Téléphone</small><a href={`tel:${selected.clientPhone}`}>{selected.clientPhone}</a><ContactAction phone={selected.clientPhone}/></div><div><small>Véhicule</small><strong>{selected.vehicleName}</strong></div><div><small>Départ</small><strong>{selected.startLabel}</strong></div><div><small>Retour</small><strong>{selected.endLabel}</strong></div><div><small>Prise en charge</small><strong>{selected.pickupLocation}</strong></div><div><small>Restitution</small><strong>{selected.returnLocation}</strong></div><div><small>Total</small><strong>{moneyDh(selected.totalDh)}</strong></div><div><small>Payé</small><strong>{moneyDh(selected.paidDh)}</strong></div><div><small>Solde restant</small><strong>{moneyDh(Math.max(0,selected.totalDh-selected.paidDh))}</strong></div><div><small>Paiement</small><Status value={selected.paymentStatus} label={paymentStatusLabel[selected.paymentStatus]}/></div></div>{['requested','confirmed'].includes(selected.status)&&new Date(selected.startAt).getTime()>Date.now()&&<button className="cb-button cb-button-secondary" type="button" onClick={()=>{setMessage('');setEditing(true)}}>Modifier la réservation</button>}<details className="cb-accordion" open><summary>Franchise assurance</summary><div className="cb-accordion-content"><FranchiseAssurancePanel key={`guarantee-${selected.id}`} reservationId={selected.id} /></div></details><details className="cb-accordion" open><summary>Contrat et signature du client</summary><div className="cb-accordion-content"><ContractLink key={selected.id} reservation={selected.id}/></div></details><div className="cb-inline" style={{marginBottom:18}}><Link className="cb-button cb-button-ghost" href="/gestion/operations/inspection">État des lieux départ / retour</Link><Link className="cb-button cb-button-ghost" href="/gestion/operations/incident">Accident / amende</Link></div><div className="cb-form-grid"><label>Statut de la réservation<select value={status} onChange={event=>setStatus(event.target.value as BookingStatus)}>{Object.entries(bookingStatusLabel).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label><label>Note interne<textarea value={notes} onChange={event=>setNotes(event.target.value)} rows={3}/></label></div><p className="cb-help">La confirmation réserve le véhicule. Avant la remise (En location), le solde de location et la franchise assurance doivent être intégralement reçus et vérifiés. Le serveur contrôle ces conditions.</p>{message&&<AdminMessage kind={message.startsWith('Réservation')?'success':'error'}>{message}</AdminMessage>}<button className="cb-button cb-button-primary" type="button" onClick={save} disabled={saving}>{saving?'Enregistrement…':'Enregistrer les modifications'}</button></div>}</>
 
 }
 
@@ -240,15 +265,15 @@ function VehicleForm({ vehicle, saving, error, onSave, onCancel }: {
     void onSave(input)
   }
 
-  return <form className="admin-vehicle-form" onSubmit={submit} aria-busy={saving} aria-labelledby="vehicle-form-title">
-    <div className="admin-card-head">
+  return <form className="cb-form" onSubmit={submit} aria-busy={saving} aria-labelledby="vehicle-form-title">
+    <div className="cb-panel-head">
       <h2 id="vehicle-form-title">{vehicle ? `Modifier ${vehicle.brand} ${vehicle.model}` : 'Ajouter un véhicule'}</h2>
-      <button className="admin-row-button" type="button" onClick={onCancel} disabled={saving}>Annuler</button>
+      <button className="cb-row-action" type="button" onClick={onCancel} disabled={saving}>Annuler</button>
     </div>
-    <p className="admin-hint">Les champs marqués d’un astérisque (*) sont obligatoires.</p>
+    <p className="cb-help">Les champs marqués d’un astérisque (*) sont obligatoires.</p>
     <fieldset disabled={saving}>
       <legend>Identification</legend>
-      <div className="admin-edit-grid">
+      <div className="cb-form-grid">
         <label>Marque *<input name="brand" required pattern=".*\S.*" title="Indiquez la marque du véhicule." defaultValue={vehicle?.brand ?? ''} autoFocus/></label>
         <label>Modèle *<input name="model" required pattern=".*\S.*" title="Indiquez le modèle du véhicule." defaultValue={vehicle?.model ?? ''}/></label>
         <label>Immatriculation *<input name="registration" required pattern=".*\S.*" title="Indiquez l’immatriculation du véhicule." defaultValue={vehicle?.registration ?? ''}/></label>
@@ -259,11 +284,11 @@ function VehicleForm({ vehicle, saving, error, onSave, onCancel }: {
           <option value="active">Actif</option><option value="maintenance">Maintenance</option><option value="inactive">Inactif</option>
         </select></label>
       </div>
-      <p className="admin-hint" id="vehicle-status-hint">La disponibilité affichée (disponible, réservé ou loué) est calculée à partir des réservations.</p>
+      <p className="cb-help" id="vehicle-status-hint">La disponibilité affichée (disponible, réservé ou loué) est calculée à partir des réservations.</p>
     </fieldset>
     <fieldset disabled={saving}>
       <legend>Tarifs et kilométrage</legend>
-      <div className="admin-edit-grid">
+      <div className="cb-form-grid">
         <label>Tarif journalier (DH) *<input name="dailyPriceDh" type="number" required min="0.01" step="0.01" defaultValue={vehicle?.dailyPriceDh ?? ''}/></label>
         <label>Franchise assurance (DH) *<input name="securityDepositDh" type="number" required min="0.01" step="0.01" defaultValue={vehicle?.securityDepositDh ?? ''}/></label>
         <label>Kilométrage inclus (km) *<input name="includedKm" type="number" required min="0" step="1" defaultValue={vehicle?.includedKm ?? 0}/></label>
@@ -272,7 +297,7 @@ function VehicleForm({ vehicle, saving, error, onSave, onCancel }: {
     </fieldset>
     <fieldset disabled={saving}>
       <legend>Caractéristiques</legend>
-      <div className="admin-edit-grid">
+      <div className="cb-form-grid">
         <label>Transmission *<select name="transmission" required defaultValue={vehicle?.transmission ?? 'manual'}>
           <option value="manual">Manuelle</option><option value="automatic">Automatique</option>
         </select></label>
@@ -282,16 +307,16 @@ function VehicleForm({ vehicle, saving, error, onSave, onCancel }: {
         <label>Nombre de places *<input name="seats" type="number" required min="1" max="9" step="1" defaultValue={vehicle?.seats ?? 5}/></label>
         <label>Nombre de portes *<input name="doors" type="number" required min="2" max="6" step="1" defaultValue={vehicle?.doors ?? 5}/></label>
         <label>Capacité des bagages *<input name="luggage" type="number" required min="0" max="10" step="1" defaultValue={vehicle?.luggage ?? 0}/></label>
-        <label className="admin-vehicle-checkbox"><input name="airConditioning" type="checkbox" defaultChecked={vehicle?.airConditioning ?? true}/>Climatisation</label>
+        <label className="cb-checkline"><input name="airConditioning" type="checkbox" defaultChecked={vehicle?.airConditioning ?? true}/>Climatisation</label>
       </div>
     </fieldset>
     <fieldset disabled={saving}>
       <legend>Photo et présentation</legend>
-      <div className="admin-edit-grid">
-        <label className="admin-vehicle-full">URL de l’image<input name="imageUrl" type="url" placeholder="https://…" defaultValue={vehicle?.imageUrl ?? ''} aria-describedby="vehicle-image-hint"/></label>
+      <div className="cb-form-grid">
+        <label className="cb-full">URL de l’image<input name="imageUrl" type="url" placeholder="https://…" defaultValue={vehicle?.imageUrl ?? ''} aria-describedby="vehicle-image-hint"/></label>
       </div>
-      <p className="admin-hint" id="vehicle-image-hint">Renseignez l’URL d’une image déjà hébergée.</p>
-      <div className="admin-edit-grid">
+      <p className="cb-help" id="vehicle-image-hint">Renseignez l’URL d’une image déjà hébergée.</p>
+      <div className="cb-form-grid">
         <label>Description en français<textarea name="descriptionFr" rows={4} defaultValue={vehicle?.descriptionFr ?? ''}/></label>
         <label>Description en anglais<textarea name="descriptionEn" lang="en" rows={4} defaultValue={vehicle?.descriptionEn ?? ''}/></label>
         <label>Conditions en français<textarea name="conditionsFr" rows={4} defaultValue={vehicle?.conditionsFr ?? ''}/></label>
@@ -299,9 +324,9 @@ function VehicleForm({ vehicle, saving, error, onSave, onCancel }: {
       </div>
     </fieldset>
     {error && <AdminMessage>{error}</AdminMessage>}
-    <div className="admin-vehicle-actions">
-      <button className="btn btn-red" type="submit" disabled={saving}>{saving ? 'Enregistrement…' : vehicle ? 'Enregistrer les modifications' : 'Ajouter le véhicule'}</button>
-      <button className="admin-row-button" type="button" onClick={onCancel} disabled={saving}>Annuler</button>
+    <div className="cb-actions">
+      <button className="cb-button cb-button-primary" type="submit" disabled={saving}>{saving ? 'Enregistrement…' : vehicle ? 'Enregistrer les modifications' : 'Ajouter le véhicule'}</button>
+      <button className="cb-row-action" type="button" onClick={onCancel} disabled={saving}>Annuler</button>
     </div>
   </form>
 }
@@ -345,28 +370,28 @@ export function AdminVehicles() {
   return <>
     <AdminHeading eyebrow="FLOTTE" title="Véhicules"
       description={owner ? 'Gérez les véhicules, leurs tarifs et leur état opérationnel.' : 'Consultez les véhicules et leur état actuel.'}
-      action={owner && <button className="btn btn-red" type="button" onClick={() => openForm()} disabled={saving || Boolean(editor)}>Ajouter un véhicule</button>}/>
+      action={owner && <button className="cb-button cb-button-primary" type="button" onClick={() => openForm()} disabled={saving || Boolean(editor)}>Ajouter un véhicule</button>}/>
     {error && <AdminMessage>{error}</AdminMessage>}
     {message && <AdminMessage kind="success">{message}</AdminMessage>}
-    {owner && editor && <div className="admin-card admin-detail" ref={formTarget.ref} tabIndex={-1} role="region" aria-label="Formulaire véhicule">
+    {owner && editor && <div className="cb-panel cb-detail" ref={formTarget.ref} tabIndex={-1} role="region" aria-label="Formulaire véhicule">
       <VehicleForm key={editor.vehicle?.id ?? 'new'} vehicle={editor.vehicle} saving={saving} error={saveError} onSave={save} onCancel={() => setEditor(null)}/>
     </div>}
-    <div className="admin-card">
-      {loading ? <Loading/> : items.length === 0 ? <Empty text="Aucun véhicule enregistré."/> : <div className="admin-table-wrap">
-        <table className="admin-table">
+    <div className="cb-panel">
+      {loading ? <Loading/> : items.length === 0 ? <Empty text="Aucun véhicule enregistré."/> : <div className="cb-data-wrap">
+        <DataTable>
           <thead><tr><th>Véhicule</th><th>Immatriculation</th><th>Catégorie</th><th>Tarif / jour</th><th>État</th>{owner && <th>Actions</th>}</tr></thead>
           <tbody>{items.map(item => <tr key={item.id}>
             <td><strong>{item.brand} {item.model}</strong></td><td>{item.registration || '—'}</td><td>{item.category}</td><td>{moneyDh(item.dailyPriceDh)}</td>
             <td><Status value={item.status} label={vehicleStatusLabel[item.status]}/></td>
-            {owner && <td><button className="admin-row-button" type="button" onClick={() => openForm(item)} disabled={saving || Boolean(editor)} aria-label={`Modifier ${item.brand} ${item.model} (${item.registration})`}>Modifier</button></td>}
+            {owner && <td><button className="cb-row-action" type="button" onClick={() => openForm(item)} disabled={saving || Boolean(editor)} aria-label={`Modifier ${item.brand} ${item.model} (${item.registration})`}>Modifier</button></td>}
           </tr>)}</tbody>
-        </table>
+        </DataTable>
       </div>}
     </div>
   </>
 }
 
-export function AdminClients(){const {items,loading,error}=useAdminList(adminClient.clients);const [query,setQuery]=useState('');const filtered=items.filter(item=>`${item.name} ${item.phone} ${item.email??''}`.toLowerCase().includes(query.toLowerCase()));return <><AdminHeading eyebrow="RELATION CLIENT" title="Clients" description="Coordonnées et historique de location, selon vos autorisations."/>{error&&<AdminMessage>{error}</AdminMessage>}<div className="admin-card"><div className="admin-toolbar"><label className="admin-search"><Search size={18}/><span className="sr-only">Rechercher un client</span><input value={query} onChange={event=>setQuery(event.target.value)} placeholder="Nom, téléphone, email…"/></label><span className="admin-count">{filtered.length} client(s)</span></div>{loading?<Loading/>:filtered.length===0?<Empty text="Aucun client à afficher."/>:<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Nom</th><th>Téléphone</th><th>Email</th><th>Locations</th></tr></thead><tbody>{filtered.map(item=><tr key={item.id}><td><strong>{item.name}</strong></td><td><a href={`tel:${item.phone}`}>{item.phone}</a></td><td>{item.email||'—'}</td><td>{item.reservationCount}</td></tr>)}</tbody></table></div>}</div></>}
+export function AdminClients(){const {items,loading,error}=useAdminList(adminClient.clients);const [query,setQuery]=useState('');const filtered=items.filter(item=>`${item.name} ${item.phone} ${item.email??''}`.toLowerCase().includes(query.toLowerCase()));return <><AdminHeading eyebrow="RELATION CLIENT" title="Clients" description="Coordonnées et historique de location, selon vos autorisations."/>{error&&<AdminMessage>{error}</AdminMessage>}<div className="cb-panel"><div className="cb-toolbar"><label className="cb-search"><Search size={18}/><span className="sr-only">Rechercher un client</span><input value={query} onChange={event=>setQuery(event.target.value)} placeholder="Nom, téléphone, email…"/></label><span className="cb-count">{filtered.length} client(s)</span></div>{loading?<Loading/>:filtered.length===0?<Empty text="Aucun client à afficher."/>:<div className="cb-data-wrap"><DataTable><thead><tr><th>Nom</th><th>Téléphone</th><th>Email</th><th>Locations</th></tr></thead><tbody>{filtered.map(item=><tr key={item.id}><td><strong>{item.name}</strong></td><td><a href={`tel:${item.phone}`}>{item.phone}</a></td><td>{item.email||'—'}</td><td>{item.reservationCount}</td></tr>)}</tbody></DataTable></div>}</div></>}
 
 
 export function AdminTeam(){
@@ -420,5 +445,5 @@ export function AdminTeam(){
   const labels:Record<StaffAccount['status'],string>={invited:'Invité',active:'Actif',suspended:'Suspendu',expired:'Invitation expirée',revoked:'Invitation révoquée'}
   const statusClass:Record<StaffAccount['status'],string>={invited:'pending',active:'available',suspended:'cancelled',expired:'refused',revoked:'cancelled'}
 
-  return <><AdminHeading eyebrow="ADMINISTRATION" title="Équipe" description="Invitez les réceptionnistes et contrôlez leurs accès." action={<button className="btn btn-red" type="button" onClick={()=>{setShowForm(!showForm);if(!showForm)invitation.reveal()}} disabled={pending}>{showForm?'Annuler':'Ajouter un membre'}</button>}/>{error&&<AdminMessage>{error}</AdminMessage>}{message&&<AdminMessage kind={messageKind}>{message}</AdminMessage>}{setupUrl&&<div className="admin-card admin-team-link" ref={invitationLink.ref} tabIndex={-1} role="region" aria-label="Lien d’activation"><label>Lien personnel à usage unique<input readOnly value={setupUrl} onFocus={event=>event.currentTarget.select()}/></label><button className="btn btn-red" type="button" onClick={copySetupLink}>Copier le lien</button><p className="admin-hint">Ce lien donne accès au compte. Ne le publiez pas et ne l’envoyez qu’au membre concerné.</p></div>}{showForm&&<div className="admin-card" ref={invitation.ref} tabIndex={-1} role="region" aria-label="Inviter un réceptionniste"><div className="admin-card-head"><h2>Inviter un réceptionniste</h2></div><form className="admin-payment-form" onSubmit={invite}><label>Nom complet<input required minLength={2} maxLength={120} value={name} onChange={event=>setName(event.target.value)}/></label><label>Adresse email<input required type="email" autoComplete="off" value={email} onChange={event=>setEmail(event.target.value)}/></label><button className="btn btn-red" type="submit" disabled={pending}>{pending?'Création…':'Créer l’invitation'}</button></form><p className="admin-hint">Le compte reste bloqué jusqu’à ce que le membre choisisse son mot de passe avec le lien sécurisé.</p></div>}<div className="admin-card">{loading?<Loading/>:items.length===0?<Empty text="Aucun membre de l’équipe à afficher."/>:<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Nom</th><th>Connexion</th><th>Rôle</th><th>Compte</th><th>Actions</th></tr></thead><tbody>{items.map(item=><tr key={item.id}><td><strong>{item.name}</strong></td><td>{item.email}</td><td>{item.role==='owner'?'Propriétaire':'Réceptionniste'}</td><td><Status value={statusClass[item.status]} label={labels[item.status]}/>{item.invitationExpiresAt&&item.status==='invited'&&<small>Expire le {dateTime(item.invitationExpiresAt)}</small>}</td><td className="admin-team-actions">{item.status==='active'&&item.id!==user.id&&<button className="admin-row-button" type="button" disabled={pending} onClick={()=>void act(item,'suspend')}>Suspendre</button>}{item.status==='suspended'&&<button className="admin-row-button" type="button" disabled={pending} onClick={()=>void act(item,'reactivate')}>Réactiver</button>}{item.status==='invited'&&<button className="admin-row-button" type="button" disabled={pending} onClick={()=>void act(item,'revoke_invitation')}>Révoquer</button>}{(item.status==='expired'||item.status==='revoked')&&<button className="admin-row-button" type="button" disabled={pending} onClick={()=>void act(item,'renew_invitation')}>Nouveau lien</button>}{item.status==='active'&&<button className="admin-row-button" type="button" disabled={pending} onClick={()=>void act(item,'reset_access')}>Réinitialiser l’accès</button>}</td></tr>)}</tbody></table></div>}</div><div className="admin-note"><ShieldCheck size={19}/><p>Les comptes sont activés par un lien personnel, les suspensions sont appliquées côté serveur et toutes les modifications sont auditées. Aucun mot de passe n’est visible par l’agence.</p></div></>
+  return <><AdminHeading eyebrow="ADMINISTRATION" title="Équipe" description="Invitez les réceptionnistes et contrôlez leurs accès." action={<button className="cb-button cb-button-primary" type="button" onClick={()=>{setShowForm(!showForm);if(!showForm)invitation.reveal()}} disabled={pending}>{showForm?'Annuler':'Ajouter un membre'}</button>}/>{error&&<AdminMessage>{error}</AdminMessage>}{message&&<AdminMessage kind={messageKind}>{message}</AdminMessage>}{setupUrl&&<div className="cb-panel cb-panel-link" ref={invitationLink.ref} tabIndex={-1} role="region" aria-label="Lien d’activation"><label>Lien personnel à usage unique<input readOnly value={setupUrl} onFocus={event=>event.currentTarget.select()}/></label><button className="cb-button cb-button-primary" type="button" onClick={copySetupLink}>Copier le lien</button><p className="cb-help">Ce lien donne accès au compte. Ne le publiez pas et ne l’envoyez qu’au membre concerné.</p></div>}{showForm&&<div className="cb-panel" ref={invitation.ref} tabIndex={-1} role="region" aria-label="Inviter un réceptionniste"><div className="cb-panel-head"><h2>Inviter un réceptionniste</h2></div><form className="cb-form" onSubmit={invite}><label>Nom complet<input required minLength={2} maxLength={120} value={name} onChange={event=>setName(event.target.value)}/></label><label>Adresse email<input required type="email" autoComplete="off" value={email} onChange={event=>setEmail(event.target.value)}/></label><button className="cb-button cb-button-primary" type="submit" disabled={pending}>{pending?'Création…':'Créer l’invitation'}</button></form><p className="cb-help">Le compte reste bloqué jusqu’à ce que le membre choisisse son mot de passe avec le lien sécurisé.</p></div>}<div className="cb-panel">{loading?<Loading/>:items.length===0?<Empty text="Aucun membre de l’équipe à afficher."/>:<div className="cb-data-wrap"><DataTable><thead><tr><th>Nom</th><th>Connexion</th><th>Rôle</th><th>Compte</th><th>Actions</th></tr></thead><tbody>{items.map(item=><tr key={item.id}><td><strong>{item.name}</strong></td><td>{item.email}</td><td>{item.role==='owner'?'Propriétaire':'Réceptionniste'}</td><td><Status value={statusClass[item.status]} label={labels[item.status]}/>{item.invitationExpiresAt&&item.status==='invited'&&<small>Expire le {dateTime(item.invitationExpiresAt)}</small>}</td><td className="cb-inline">{item.status==='active'&&item.id!==user.id&&<button className="cb-row-action" type="button" disabled={pending} onClick={()=>void act(item,'suspend')}>Suspendre</button>}{item.status==='suspended'&&<button className="cb-row-action" type="button" disabled={pending} onClick={()=>void act(item,'reactivate')}>Réactiver</button>}{item.status==='invited'&&<button className="cb-row-action" type="button" disabled={pending} onClick={()=>void act(item,'revoke_invitation')}>Révoquer</button>}{(item.status==='expired'||item.status==='revoked')&&<button className="cb-row-action" type="button" disabled={pending} onClick={()=>void act(item,'renew_invitation')}>Nouveau lien</button>}{item.status==='active'&&<button className="cb-row-action" type="button" disabled={pending} onClick={()=>void act(item,'reset_access')}>Réinitialiser l’accès</button>}</td></tr>)}</tbody></DataTable></div>}</div><div className="cb-note"><ShieldCheck size={19}/><p>Les comptes sont activés par un lien personnel, les suspensions sont appliquées côté serveur et toutes les modifications sont auditées. Aucun mot de passe n’est visible par l’agence.</p></div></>
 }

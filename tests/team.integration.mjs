@@ -358,7 +358,7 @@ test('team lifecycle through real Auth and HTTP endpoints on local Supabase',
         await collectionForm.getByRole('checkbox').check()
         await collectionForm.getByRole('button',{name:'Enregistrer le paiement reçu',exact:true}).click()
         await page.getByText('Paiement enregistré. Le reçu est disponible dans l’historique.',{exact:true}).waitFor()
-        await page.locator('.admin-card').first().screenshot({path:'tmp/payments-receptionist-test.png'})
+        await page.locator('.cb-panel').first().screenshot({path:'tmp/payments-receptionist-test.png'})
         const adjustmentForm=page.getByRole('button',{name:'Soumettre au propriétaire',exact:true}).locator('xpath=ancestor::form')
         await adjustmentForm.getByLabel('Paiement encaissé').selectOption(retries[0].body.id)
         await adjustmentForm.getByLabel('Montant (DH)',{exact:true}).fill('1')
