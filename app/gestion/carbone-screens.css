@@ -14,3 +14,9 @@
 .cb-operational-alert .cb-alert-description{flex:1;min-width:0;overflow-wrap:anywhere}.cb-operational-alert .cb-badge{align-self:start}@media(max-width:767px){.cb-operational-alert{display:grid;grid-template-columns:minmax(0,1fr) auto;padding:16px;gap:14px}.cb-operational-alert>.cb-badge{grid-column:1/-1}}
 .cb-inspection-sections{display:grid;gap:18px}.cb-inspection-section{border:1px solid var(--cb-border);border-radius:12px;background:var(--cb-panel);padding:0 18px 18px}.cb-inspection-section>summary{display:flex;align-items:center;gap:12px;min-height:58px;font-weight:600;font-size:13px;cursor:pointer}.cb-inspection-section>summary>span{display:grid;place-items:center;width:26px;height:26px;border:1px solid var(--cb-border);border-radius:8px;color:var(--cb-secondary);font-size:11px}.cb-inspection-section:not([open]){padding-bottom:0}.cb-inspection-section>summary:focus-visible{outline:2px solid var(--cb-bright);outline-offset:3px}@media(max-width:767px){.cb-inspection-section{padding-inline:14px}}
 .cb-page{scroll-margin-top:96px!important}.cb-detail,#reservation-detail,#cms-section-panel,.cb-operation-workspace>.cb-panel[tabindex="-1"]{scroll-margin-top:96px!important}@media(max-width:1023px){.cb-detail,#reservation-detail,#cms-section-panel,.cb-operation-workspace>.cb-panel[tabindex="-1"]{scroll-margin-top:24px!important}}
+/* Keep the dossier header in flow inside the mobile page scroller. */
+@media(max-width:1023px){
+ #reservation-detail>.cb-reservation-top{position:static}
+ .cb-app:has(#reservation-detail) .cb-fab{display:none}
+ .cb-content:has(#reservation-detail) .cb-page{margin-bottom:calc(76px + env(safe-area-inset-bottom))}
+}
