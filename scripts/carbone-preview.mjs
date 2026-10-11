@@ -7,6 +7,7 @@ import {execFileSync} from 'node:child_process'
 import assert from 'node:assert/strict'
 import {chromium} from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
+import {checkOnboarding} from './onboarding-checks.mjs'
 
 const root=process.cwd(),out=resolve(root,'output/carbone');mkdirSync(out,{recursive:true})
 const entry=`import OwnerGuidePage from './app/gestion/guide/page';import React from 'react';import {createRoot} from 'react-dom/client';import {AdminShell} from './components/admin-shell';import {AdminDashboard,AdminReservations,AdminPlanning,AdminVehicles,AdminClients,AdminTeam} from './components/admin-views';import {PaymentsView} from './components/admin-payments';import {AgencyAlerts,AgencyFinance} from './components/agency-dashboard';import {FinancialNotifications} from './components/financial-notifications';import {SiteEditor} from './components/site-editor';import {SignatureEditor} from './components/signature-editor';import {AdminHistory} from './components/admin-history';import {AdminArchiveExport,AdminArchiveShortcut} from './components/admin-archive-export';import {OperationsPage} from './components/operations-page';import {OperationPrint} from './components/operation-print';const pages={'/gestion/guide':<OwnerGuidePage/>,'/gestion':<AdminDashboard/>,'/gestion/reservations':<AdminReservations/>,'/gestion/paiements':<PaymentsView/>,'/gestion/planning':<AdminPlanning/>,'/gestion/alertes':<AgencyAlerts/>,'/gestion/notifications-financieres':<FinancialNotifications/>,'/gestion/vehicules':<AdminVehicles/>,'/gestion/clients':<AdminClients/>,'/gestion/equipe':<AdminTeam/>,'/gestion/contenu':<SiteEditor/>,'/gestion/signature':<SignatureEditor/>,'/gestion/historique':<AdminHistory/>,'/gestion/sauvegardes':<AdminArchiveExport/>,'/gestion/rentabilite':<><AgencyFinance/><AdminArchiveShortcut/></>,'/print':<OperationPrint id="qa-document"/>};const path=location.pathname;createRoot(document.getElementById('root')).render(<div className="admin-root"><AdminShell>{pages[path]??(path.startsWith('/gestion/operations/')?<OperationsPage kind={path.split('/').at(-1)}/>:<AdminDashboard/>)}</AdminShell></div>);`
@@ -16,7 +17,7 @@ const bundle=await build({stdin:{contents:entry,resolveDir:root,loader:'tsx'},bu
 }}]})
 const defaults=await build({entryPoints:['lib/site-content.ts'],bundle:true,write:false,platform:'node',format:'esm'})
 const {defaultSiteContent}=await import('data:text/javascript;base64,'+Buffer.from(defaults.outputFiles[0].text).toString('base64'))
-const css=['admin.css','carbone.css','carbone-screens.css'].map(name=>readFileSync(resolve(root,'app/gestion',name),'utf8')).join('\n')
+const css=['admin.css','carbone.css','carbone-screens.css'].map(name=>readFileSync(resolve(root,'app/gestion',name),'utf8')).join('\n') + readFileSync(resolve(root,'components/admin-onboarding.css'),'utf8')
 const html=`<!doctype html><html lang="fr"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>BTM DRIVE — aperçu Carbone isolé</title><style>@font-face{font-family:Inter;src:url('/inter.woff2')}@font-face{font-family:Manrope;src:url('/manrope.woff2');font-weight:800}body{margin:0}html{--font-body:Inter;--font-display:Manrope}*{box-sizing:border-box}button{font:inherit}a{text-decoration:none;color:inherit}${css}</style></head><body><main id="main-content"><div id="root"></div></main><script src="/bundle.js"></script></body></html>`
 let role='owner',mode='empty',writes=0
 const fixture={id:'qa-reservation',reference:'TEST-CARBONE',clientName:'Client de test',clientPhone:'0600000000',vehicleName:'Volkswagen Golf',startAt:'2026-10-10T10:00:00Z',endAt:'2026-10-13T10:00:00Z',startLabel:'10/10/2026 11:00',endLabel:'13/10/2026 11:00',startDay:'2026-10-10',endDay:'2026-10-13',pickupLocation:'Agence',returnLocation:'Agence',status:'active',paymentStatus:'partial',totalDh:1470,paidDh:1000,notes:''}
@@ -49,6 +50,13 @@ if(process.argv.includes('--serve')){console.log(`${base}/gestion — real compo
   browser=await chromium.launch({channel:'msedge',headless:true})
   const context=await browser.newContext({reducedMotion:'reduce'}),page=await context.newPage(),errors=[]
   page.on('pageerror',e=>errors.push(e.message))
+  if(process.argv.includes('--onboarding')) {
+   await checkOnboarding({browser,base,setRole:value=>{role=value},out,resolve})
+   assert.equal(writes,0,'Tutorial must not write agency data')
+   await browser.close();server.close();process.exit(0)
+  }
+  // Existing workflow checks do not exercise first-visit help.
+  await context.addInitScript(()=>{const original=Storage.prototype.getItem;Storage.prototype.getItem=function(key){return key.startsWith('btm:first-steps:')?'seen':original.call(this,key)}})
   const baseline=execFileSync('git',['show','ed08685:components/admin-shell.tsx'],{encoding:'utf8',cwd:root})
   const links=[...baseline.matchAll(/href:'([^']+)', label:'([^']+)'[^\n]+/g)].map(m=>({href:m[1],owner:m[0].includes('ownerOnly:true')}))
   links.push({href:'/gestion/guide',owner:true})

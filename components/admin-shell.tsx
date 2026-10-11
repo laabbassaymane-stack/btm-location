@@ -9,6 +9,7 @@ import type { StaffUser } from '@/lib/admin-types'
 import { useContentReveal } from '@/lib/use-content-reveal'
 import { Avatar, BottomNav, BottomSheet, Button, CommandPalette, CountsProvider, Drawer, FloatingActionButton, Skeleton, useCarboneCounts } from './carbone/ui'
 import { AdminReservationCreate } from './admin-reservation-create'
+import { AdminOnboarding } from './admin-onboarding'
 
 type AdminContextValue = { user: StaffUser | null; loading: boolean; error: string; refresh: () => Promise<void> }
 const AdminContext = createContext<AdminContextValue | null>(null)
@@ -107,7 +108,7 @@ function AdminShellContent({ children }: { children: ReactNode }) {
       </aside>
       <div className="cb-content">
         <header className="cb-topbar"><nav className="cb-breadcrumb" aria-label="Fil d’Ariane"><Link href="/gestion">Gestion</Link><ChevronRight size={13}/><span>{current}</span></nav><span className="cb-topbar-title">{current}</span><div className="cb-header-tools"><Button variant="ghost" className="cb-icon-button cb-search-button" aria-label="Rechercher une page" onClick={()=>setCommandOpen(true)}><Search size={18}/><span className="cb-search-label">Rechercher<kbd>⌘ K</kbd></span></Button>{canCreate&&<Button variant="primary" className="cb-header-create" onClick={()=>setCreateOpen(true)}><Plus size={15}/>Nouvelle réservation</Button>}{visibleLinks.some(link=>link.href==='/gestion/alertes')&&<Link className="cb-button cb-button-ghost cb-icon-button cb-bell" href="/gestion/alertes" aria-label={`Alertes${counts.alerts!==undefined?` : ${counts.alerts}`:''}`}><Bell size={18}/>{counts.alerts!==undefined&&counts.alerts>0&&<span className="cb-count-dot">{counts.alerts}</span>}</Link>}<Button variant="ghost" className="cb-icon-button" onClick={toggleTheme} aria-label="Mode clair" aria-pressed={theme==='light'}>{theme==='dark'?<Sun size={18}/>:<Moon size={18}/>}</Button><span className="cb-profile-copy">{user.name}<small>{user.role==='owner'?'Propriétaire':'Réceptionniste'}</small></span><Avatar name={user.name} role={user.role}/></div></header>
-        <div className="cb-page" ref={pageTarget.ref} tabIndex={-1} role="region" aria-label="Page de gestion">{children}</div>
+        <div className="cb-page" ref={pageTarget.ref} tabIndex={-1} role="region" aria-label="Page de gestion"><AdminOnboarding key={`${user.id}:${pathname}`} user={user} pathname={pathname} pages={visibleLinks}/>{children}</div>
       </div>
       <BottomNav aria-label="Navigation mobile">{visibleLinks.filter(link=>mobileHrefs.includes(link.href)).sort((a,b)=>mobileHrefs.indexOf(a.href)-mobileHrefs.indexOf(b.href)).map(({href,label,icon:Icon})=><Link href={href} key={href} aria-current={pathname===href?'page':undefined}><Icon aria-hidden="true"/><span>{href==='/gestion'?'Accueil':label}</span></Link>)}<button type="button" onClick={()=>setMenuOpen(true)} aria-expanded={menuOpen}><MoreHorizontal/><span>Plus</span></button></BottomNav>
       {canCreate&&<FloatingActionButton onClick={()=>setCreateOpen(true)}><Plus size={18}/>Nouvelle réservation</FloatingActionButton>}
