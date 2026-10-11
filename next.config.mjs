@@ -4,6 +4,9 @@ const nextConfig = {
   ...(process.env.BTM_TEAM_TEST === '1' ? { distDir: '.next/team-tests' } : {}),
   turbopack: { root: process.cwd() },
   outputFileTracingRoot: process.cwd(),
+  outputFileTracingIncludes: {
+    '/api/gestion/guide': ['./private/owner-guide/guide-proprietaire.pdf'],
+  },
   images: {
     formats: ['image/avif', 'image/webp'],
   },
