@@ -3,7 +3,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { Bell, CalendarDays, CalendarRange, CarFront, CreditCard, LayoutDashboard, LogOut, Settings2, Users, UserRound, ChevronRight, PanelLeftClose, PanelLeftOpen, Plus, Search, Sun, Moon, MoreHorizontal, ArrowUpRight, AlertTriangle, CheckCircle2, Info } from 'lucide-react'
+import { Bell, CalendarDays, CalendarRange, CarFront, CreditCard, LayoutDashboard, LogOut, Settings2, Users, UserRound, ChevronRight, PanelLeftClose, PanelLeftOpen, Plus, Search, Sun, Moon, MoreHorizontal, ArrowUpRight, AlertTriangle, CheckCircle2, Info, BookOpen } from 'lucide-react'
 import { adminClient, AdminRequestError } from '@/lib/admin-client'
 import type { StaffUser } from '@/lib/admin-types'
 import { useContentReveal } from '@/lib/use-content-reveal'
@@ -36,6 +36,7 @@ const links = [
   { href:'/gestion/operations/extraPayment', label:'Frais de retour : historique', icon:CreditCard, ownerOnly:true },
   { href:'/gestion/equipe', label:'Équipe', icon:Users, ownerOnly:true },
   { href:'/gestion/historique', label:'Historique sécurisé', icon:CalendarRange, ownerOnly:true },
+  { href:'/gestion/guide', label:'Guide du propriétaire', icon:BookOpen, ownerOnly:true },
 ]
 
 export function AdminShell({ children }: { children: ReactNode }) {
@@ -90,7 +91,7 @@ function AdminShellContent({ children }: { children: ReactNode }) {
     {title:'Exploitation',hrefs:['/gestion','/gestion/reservations','/gestion/planning','/gestion/alertes','/gestion/operations/inspection','/gestion/operations/incident']},
     {title:'Finances',hrefs:['/gestion/paiements','/gestion/notifications-financieres','/gestion/operations/invoice','/gestion/operations/extraPayment','/gestion/operations/expense','/gestion/rentabilite']},
     {title:'Parc',hrefs:['/gestion/vehicules','/gestion/clients','/gestion/operations/maintenance','/gestion/operations/partner','/gestion/operations/document']},
-    {title:'Administration',hrefs:['/gestion/contenu','/gestion/signature','/gestion/equipe','/gestion/historique']},
+    {title:'Administration',hrefs:['/gestion/contenu','/gestion/signature','/gestion/equipe','/gestion/historique','/gestion/guide']},
   ]
   const mobileHrefs=['/gestion','/gestion/reservations','/gestion/planning','/gestion/paiements']
   const canCreate=visibleLinks.some(link=>link.href==='/gestion/reservations')
