@@ -1,0 +1,18 @@
+import {mkdirSync,writeFileSync} from 'node:fs'
+import {DatabaseSync} from 'node:sqlite'
+import {PDFDocument,StandardFonts} from 'pdf-lib'
+import {defaultSiteContent} from '../lib/site-content'
+import {dictionary} from '../lib/i18n'
+import {contractConsent,type Contract} from '../lib/contract-types'
+const content=structuredClone(defaultSiteContent)
+const ids={contract:'11111111-1111-4111-8111-111111111111',receipt:'22222222-2222-4222-8222-222222222222',refunded:'33333333-3333-4333-8333-333333333333',noPayment:'44444444-4444-4444-8444-444444444444',invalid:'99999999-9999-4999-8999-999999999999'}
+const token='qa-private-document-token',hash='a'.repeat(64)
+const signatureImage='data:image/svg+xml;base64,'+Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="220" height="70"><path d="M10 50 Q60 5 100 45 T210 20" fill="none" stroke="#18202b" stroke-width="3"/></svg>').toString('base64')
+const contract:Contract={templateVersion:2,id:'qa-contract-document',reservationId:ids.contract,reference:'QA-CONTRACT-0042',createdAt:'2026-10-01T09:00:00Z',expiresAt:'2030-05-15T09:00:00Z',bookingHash:'b'.repeat(64),agency:{name:'QA Agency',address:'QA agency address',phone:'0600000000',email:'qa-agency@example.test'},customer:{name:'QA Renter',phone:'0612345678',email:'qa-renter@example.test'},vehicle:{name:'QA Vehicle',registration:'QA-123',deposit:9999,includedKm:200,extraKm:2},pickupAt:'2030-05-01T09:00:00Z',returnAt:'2030-05-08T09:00:00Z',pickupLocation:'agency',returnLocation:'airport',dailyRate:390,total:2730,terms:'1. Documents du conducteur\nTexte de recette conservé sans modification.\n\n2. Assurance et restitution\nLes clauses proviennent du document serveur.\n\n3. Conditions particulières\nFin du texte de recette.\n',details:{driverIdentity:'QA-identity',driverLicense:'QA-license',driverLicenseExpiry:'2035-12-31',driverLicenseDate:'2020-01-01',insuranceExcess:'4500'},agencySignature:{name:'QA Agent',role:'QA Representative',image:signatureImage,revision:1},clientSignature:null}
+const dateLabels=Object.fromEntries([contract.pickupAt,contract.returnAt,contract.expiresAt,'2026-10-12T09:00:00Z'].map(value=>[value,new Intl.DateTimeFormat('fr-MA',{dateStyle:'long',timeStyle:'short',timeZone:'Africa/Casablanca'}).format(new Date(value))]))
+const bookings=[ids.receipt,ids.refunded,ids.noPayment].map(id=>({id,booking_reference:'QA-RECEIPT-0042',pickup_at:'2026-02-20T10:30:00Z',return_at:'2026-02-27T10:30:00Z',total_amount:1200,status:'confirmed',customer:{full_name:'QA Renter'},vehicle:{brand:'QA',model:'Vehicle'}}))
+const payments=[{amount:200,direction:'refund',status:'completed',external_reference:'QA-REFUND-001',received_at:'2026-10-11T09:00:00Z',provider:'manual'},{amount:900,direction:'payment',status:'completed',external_reference:'QA-PAYMENT-001',received_at:'2026-10-10T09:00:00Z',provider:'manual'}]
+mkdirSync('tmp/document-local',{recursive:true})
+const db=new DatabaseSync('tmp/document-local/btm-content.sqlite');db.exec('CREATE TABLE IF NOT EXISTS cms_content(id INTEGER PRIMARY KEY,data TEXT NOT NULL,revision INTEGER NOT NULL,updated_at TEXT NOT NULL)');db.prepare('INSERT OR REPLACE INTO cms_content VALUES (1,?,1,?)').run(JSON.stringify(content),new Date().toISOString());db.close()
+const pdf=await PDFDocument.create(),page=pdf.addPage([500,700]),font=await pdf.embedFont(StandardFonts.Helvetica);page.drawText('LOCAL QA PDF FIXTURE',{x:50,y:620,size:20,font});page.drawText('Isolated presentation test only.',{x:50,y:580,size:12,font});writeFileSync('tmp/document-fixture.pdf',await pdf.save())
+writeFileSync('tmp/document-fixtures.json',JSON.stringify({dictionary,vehicles:content.vehicles,content,ids,token,hash,contract,dateLabels,contractConsent,bookings,payments}))

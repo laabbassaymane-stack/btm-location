@@ -13,11 +13,28 @@
   --ui-space:8px; --ui-space-3:12px; --ui-space-4:16px; --ui-space-6:24px; --ui-space-8:32px; --ui-space-12:48px; --ui-content:1320px; --ui-transition:240ms;
 }
 .public-surface {
+  --client-primary:#d91e2a; --client-primary-hover:#a8141e; --client-on-primary:#fff;
+  --client-background:#f5f5f7; --client-surface:#fff; --client-chrome:#0b0b0d;
+  --client-text:#0b0b0d; --client-muted:#626976; --client-border:#e4e5e9; --client-control-border:#818896;
+  --client-success:#15803d; --client-success-surface:#edf8f0;
+  --client-warning:#795712; --client-warning-surface:#fff8eb;
+  --client-error:#9f1239; --client-error-surface:#fff1f5; --client-focus:#a8141e;
+  --client-radius-control:12px; --client-radius-card:16px; --client-radius-sheet:24px;
+  --client-space-1:4px; --client-space-2:8px; --client-space-3:12px; --client-space-4:16px;
+  --client-space-6:24px; --client-space-8:32px; --client-space-12:48px;
+  --client-font-body:var(--font-body),"Segoe UI",sans-serif;
+  --client-font-display:var(--font-display),var(--font-body),sans-serif;
+  --client-text-body:16px; --client-text-secondary:14px; --client-text-nav:12px;
+  --client-touch-target:44px; --client-header-height:64px; --client-tab-height:64px;
+  --client-header-offset:calc(var(--client-header-height) + env(safe-area-inset-top,0px));
+  --client-tab-offset:calc(var(--client-tab-height) + env(safe-area-inset-bottom,0px));
+  --client-motion:180ms;
   --red:var(--ui-red); --red-hover:var(--ui-red-hover); --black:var(--ui-black);
   --anthracite:var(--ui-anthracite); --white:var(--ui-white); --muted:var(--ui-muted);
   --soft:var(--ui-pearl); --line:var(--ui-border); --radius:var(--ui-radius); --shadow:var(--ui-shadow);
   font-family:var(--font-body),"Segoe UI",sans-serif; color:var(--ui-black); background:var(--ui-white);
 }
+[dir=rtl] .public-surface{--client-font-body:var(--font-arabic),sans-serif;--client-font-display:var(--font-arabic),sans-serif}
 .public-surface :is(h1,h2,h3,h4,.big-price,.vehicle-price strong) {font-family:var(--font-display),var(--font-body),sans-serif; font-weight:800;letter-spacing:-.045em;text-wrap:balance}
 [dir=rtl] .public-surface,[dir=rtl] .public-surface :is(h1,h2,h3,h4,.big-price,.vehicle-price strong){font-family:var(--font-arabic),sans-serif;letter-spacing:0}
 .public-surface .container{width:min(calc(100% - 64px),var(--ui-content))}

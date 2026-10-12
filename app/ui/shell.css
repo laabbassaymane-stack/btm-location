@@ -24,3 +24,46 @@
 @media(max-width:900px){.public-surface .desktop-nav{display:none}.public-surface .mobile-menu-button{display:flex}.public-surface .mobile-nav{display:flex;padding:18px 24px 28px;box-shadow:0 25px 40px #0005}.public-surface .mobile-nav a{min-height:48px}.public-surface .footer-grid{grid-template-columns:1fr 1fr;gap:36px}}
 @media(max-width:600px){.public-surface .header-inner{height:72px;gap:8px}.public-surface #main-content{padding-top:72px}.public-surface .brand-logo{width:84px;height:55px}.public-surface .header-actions{gap:6px}.public-surface .header-actions select{max-width:57px;padding-inline:8px}.public-surface .header-cta{display:none}.public-surface .header-whatsapp{width:44px}.public-surface .site-footer{padding-block-start:48px}.public-surface .footer-grid{grid-template-columns:1fr 1fr;gap:var(--ui-space-6)}.public-surface .footer-grid>div:first-child{grid-column:1/-1}.public-surface .footer-bottom{gap:12px;text-align:start}}
 @media print{.public-surface .site-header,.public-surface .site-footer{display:none!important}.public-surface #main-content{padding-top:0}}
+
+/* Client shell only: the legacy header and management surfaces keep their styles. */
+.public-surface .client-header{padding-block-start:env(safe-area-inset-top,0px);background:var(--client-chrome)}
+.public-surface .client-header .header-inner{height:var(--client-header-height);gap:var(--client-space-4);width:min(calc(100% - 32px),var(--ui-content))}
+.public-surface .client-header .brand{min-height:var(--client-touch-target);flex-shrink:0}
+.public-surface .client-header .brand-logo{width:92px;height:48px;object-fit:contain}
+.public-surface .client-header .header-actions{gap:var(--client-space-2);margin-inline-start:auto}
+.public-surface .client-header .header-actions select{font:600 var(--client-text-secondary)/1.5 var(--client-font-body);width:76px;max-width:none;min-height:var(--client-touch-target);border:1px solid #818896;border-radius:var(--client-radius-control);padding-inline:8px;color:white}
+.public-surface .client-header .header-whatsapp{width:var(--client-touch-target);height:var(--client-touch-target);border-color:#818896;border-radius:var(--client-radius-control)}
+.public-surface .client-header .client-desktop-nav{display:none}
+.public-surface .client-tab-bar{position:fixed;inset-inline:0;inset-block-end:0;z-index:85;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));min-height:var(--client-tab-offset);padding-block:0 env(safe-area-inset-bottom,0px);padding-inline:max(4px,env(safe-area-inset-left,0px)) max(4px,env(safe-area-inset-right,0px));background:var(--client-surface);border-block-start:1px solid var(--client-border);box-shadow:0 -4px 24px #0b0b0d0a}
+.public-surface .client-tab-bar a{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;min-width:0;min-height:var(--client-tab-height);padding:8px 2px;color:var(--client-muted);font:600 var(--client-text-nav)/1.5 var(--client-font-body);text-align:center;text-decoration:none;border-radius:var(--client-radius-control);transition:color var(--client-motion),background var(--client-motion)}
+.public-surface .client-tab-bar a span{overflow-wrap:anywhere}
+.public-surface .client-tab-bar a[aria-current=page]{color:var(--client-primary-hover);background:#fff1f2;box-shadow:inset 0 3px 0 var(--client-primary)}
+.public-surface .client-tab-bar a:hover{background:var(--client-background)}
+.public-surface .client-tab-bar a:focus-visible{outline:3px solid var(--client-focus);outline-offset:-4px}
+.public-surface .client-header :is(a,select):focus-visible{outline:3px solid white;outline-offset:3px}
+.public-surface:has(>.client-tab-bar){padding-block-end:var(--client-tab-offset);scroll-padding-block:calc(var(--client-header-offset) + 16px) calc(var(--client-tab-offset) + 16px)}
+.public-surface:has(>.client-tab-bar) #main-content{padding-block-start:var(--client-header-offset)}
+.public-surface:has(>.client-tab-bar) #main-content :is(input,select,textarea,button,a,[tabindex]){scroll-margin-block:calc(var(--client-header-offset) + 16px) calc(var(--client-tab-offset) + 16px)}
+/* Reserve the new tab bar below the existing vehicle CTA without changing its content. */
+.public-surface:has(>.client-tab-bar) .mobile-booking-bar{inset-block-end:var(--client-tab-offset);padding-block:12px}
+.public-surface:has(>.client-tab-bar) .booking-side{top:calc(var(--client-header-offset) + 8px)}
+.public-surface .skip-link{min-height:var(--client-touch-target);display:flex;align-items:center;font:600 var(--client-text-secondary)/1.5 var(--client-font-body);inset-block-start:calc(env(safe-area-inset-top,0px) + 8px)}
+@media(min-width:1024px){
+ .public-surface{--client-header-height:80px;--client-tab-offset:0px}
+ .public-surface .client-header .brand-logo{width:120px;height:56px}
+ .public-surface .client-header .client-desktop-nav{display:flex;gap:var(--client-space-6);margin-inline:auto}
+ .public-surface .client-header .client-desktop-nav a{min-height:var(--client-touch-target);padding-inline:8px;font:600 var(--client-text-secondary)/1.5 var(--client-font-body)}
+ .public-surface .client-header .client-desktop-nav a[aria-current=page]{color:white}
+ .public-surface .client-header .client-desktop-nav a.active:after{background:var(--client-primary);height:3px}
+ .public-surface .client-header .header-actions{margin-inline-start:0}
+ .public-surface .client-tab-bar{display:none}
+}
+@media(prefers-reduced-motion:reduce){.public-surface .client-tab-bar a{transition:none}}
+@media print{.public-surface .client-tab-bar{display:none!important}.public-surface:has(>.client-tab-bar){padding-block-end:0}.public-surface:has(>.client-tab-bar) #main-content{padding-block-start:0}}
+
+.public-surface .client-network-notice { margin:calc(var(--client-header-offset) + 16px) 16px 16px; padding:12px 16px; border:1px solid #795712; border-radius:12px; background:#fff8eb; color:#795712; font-size:14px; }
+.public-surface:has(>.client-network-notice) #main-content { padding-block-start:0; }
+.public-surface .client-install-help { margin:16px auto; padding:0 16px; max-width:1320px; font-size:14px; }
+.public-surface .client-install-help button,.public-surface .client-install-help summary { min-height:44px; padding:10px 14px; color:var(--client-text,#0b0b0d); background:#fff; border:1px solid #818896; border-radius:12px; cursor:pointer; }
+.public-surface .client-install-help p { margin-block:12px; }
+.public-surface .client-install-help :is(button,summary):focus-visible { outline:3px solid #a8141e; outline-offset:3px; }

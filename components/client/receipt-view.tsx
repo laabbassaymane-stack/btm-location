@@ -1,0 +1,9 @@
+'use client'
+import {useSite} from '../site-provider'
+
+export type ReceiptViewProps={refunded:boolean;reference:string;transaction:string;paymentDate:string;client:string;vehicle:string;pickupDate:string;returnDate:string;initialPaid:string;netPaid:string;rentalTotal:string;balance:string;agencyName:string;agencyPhone:string;generatedAt:string;pdfHref:string;contractHref:string}
+export function ReceiptView(props:ReceiptViewProps){
+ const {t}=useSite()
+ const fields=[['receiptBooking',props.reference],['receiptTransaction',props.transaction],['receiptPaymentDate',props.paymentDate],['receiptClient',props.client],['selectCar',props.vehicle],['receiptPeriod',props.pickupDate+' → '+props.returnDate],['receiptInitialPaid',props.initialPaid],['receiptNetPaid',props.netPaid],['receiptRentalTotal',props.rentalTotal],['receiptBalance',props.balance]] as const
+ return <section className="receipt-page client-document-page"><article className="receipt-document client-receipt"><header><div><span className="eyebrow">BTM DRIVE</span><h1>{t('receiptTitle')}</h1></div><strong>{t(props.refunded?'receiptRefunded':'receiptReceived')}</strong></header><p className="receipt-warning">{t('receiptWarning')}</p><div className="document-actions"><a className="btn btn-red receipt-print" href={props.pdfHref} download referrerPolicy="no-referrer">{t('receiptDownload')}</a><a className="btn btn-ghost" href={props.contractHref} referrerPolicy="no-referrer">{t('receiptContract')}</a></div><dl className="receipt-grid">{fields.map(([key,value])=><div key={key} data-receipt-field={key}><dt>{t(key)}</dt><dd><bdi>{value}</bdi></dd></div>)}</dl><footer><p>{props.agencyName} · Casablanca · <bdi>{props.agencyPhone}</bdi></p><p>{t('receiptGenerated').replace('{date}',props.generatedAt)}</p></footer></article></section>
+}

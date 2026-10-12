@@ -1,10 +1,12 @@
 import type { Metadata } from 'next'
+import {ReceiptView} from '@/components/client/receipt-view'
 import { notFound } from 'next/navigation'
 import { agency } from '@/lib/site-data'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 export const metadata: Metadata = {
   title: 'Justificatif de paiement',
+  referrer: 'no-referrer',
   robots: { index: false, follow: false },
 }
 
@@ -69,48 +71,23 @@ export default async function ReceiptPage({
   )
   const refunded = netPaid <= 0
 
-  return (
-    <main className="receipt-page">
-      <article className="receipt-document">
-        <header>
-          <div>
-            <span className="eyebrow">BTM DRIVE</span>
-            <h1>Justificatif de paiement</h1>
-          </div>
-          <strong>{refunded ? 'REMBOURSÉ' : 'PAIEMENT REÇU'}</strong>
-        </header>
-
-        <p className="receipt-warning">
-          Ce justificatif confirme le paiement. La réservation reste soumise à la confirmation de l’agence.
-        </p>
-
-        <dl className="receipt-grid">
-          <div><dt>Réservation</dt><dd>{booking.booking_reference}</dd></div>
-          <div><dt>Transaction</dt><dd>{payment.external_reference ?? '—'}</dd></div>
-          <div><dt>Date du paiement</dt><dd>{dateTime(payment.received_at)}</dd></div>
-          <div><dt>Client</dt><dd>{booking.customer?.full_name ?? '—'}</dd></div>
-          <div><dt>Véhicule</dt><dd>{booking.vehicle ? `${booking.vehicle.brand} ${booking.vehicle.model}` : '—'}</dd></div>
-          <div><dt>Période</dt><dd>{dateTime(booking.pickup_at)} → {dateTime(booking.return_at)}</dd></div>
-          <div><dt>Montant initialement payé</dt><dd>{money(payment.amount)}</dd></div>
-          <div><dt>Montant net payé</dt><dd>{money(Math.max(0, netPaid))}</dd></div>
-          <div><dt>Total de la location</dt><dd>{money(booking.total_amount)}</dd></div>
-          <div><dt>Solde indicatif</dt><dd>{money(Math.max(0, booking.total_amount - netPaid))}</dd></div>
-        </dl>
-
-        <footer>
-          <p>{agency.name} · Casablanca · {agency.phoneDisplay}</p>
-          <p>Document généré le {dateTime(new Date().toISOString())}</p>
-        </footer>
-
-        <a
-          className="btn btn-red receipt-print"
-          href={`/api/reservations/receipt?reservation=${encodeURIComponent(reservationId)}&token=${encodeURIComponent(token)}`}
-          download
-        >
-          Télécharger le PDF
-        </a>
-        <a className="btn btn-dark" href={`/reservation/contrat?reservation=${encodeURIComponent(reservationId)}&token=${encodeURIComponent(token)}`}>Consulter et signer le contrat de location</a>
-      </article>
-    </main>
-  )
+  return <ReceiptView
+    refunded={refunded}
+    reference={booking.booking_reference}
+    transaction={payment.external_reference ?? '—'}
+    paymentDate={dateTime(payment.received_at)}
+    client={booking.customer?.full_name ?? '—'}
+    vehicle={booking.vehicle ? `${booking.vehicle.brand} ${booking.vehicle.model}` : '—'}
+    pickupDate={dateTime(booking.pickup_at)}
+    returnDate={dateTime(booking.return_at)}
+    initialPaid={money(payment.amount)}
+    netPaid={money(Math.max(0, netPaid))}
+    rentalTotal={money(booking.total_amount)}
+    balance={money(Math.max(0, booking.total_amount - netPaid))}
+    agencyName={agency.name}
+    agencyPhone={agency.phoneDisplay}
+    generatedAt={dateTime(new Date().toISOString())}
+    pdfHref={`/api/reservations/receipt?reservation=${encodeURIComponent(reservationId)}&token=${encodeURIComponent(token)}`}
+    contractHref={`/reservation/contrat?reservation=${encodeURIComponent(reservationId)}&token=${encodeURIComponent(token)}`}
+  />
 }

@@ -1,9 +1,11 @@
 'use client'
 import Link from 'next/link'
 import Image from 'next/image'
-import {LicenceGuidance} from './licence-guidance'
+import {BottomSheet} from './client/bottom-sheet'
+import {BookingTripStep,BookingPlacesStep,BookingClientStep,BookingTerms,wizardStages,wizardErrorField} from './client/booking-steps'
+import {useBookingLeaveGuard,useBookingKeyboard} from './client/booking-behavior'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useContentReveal } from '@/lib/use-content-reveal'
+import { useContentReveal, revealContent } from '@/lib/use-content-reveal'
 import { ArrowLeft, ArrowRight, Check, Copy, MessageCircle, ShieldCheck } from 'lucide-react'
 import { vehicleAlt, vehicleSlugAliases } from '@/lib/site-data'
 import { estimate, initialClient, MIN_RENTAL_MS, money, validateClient, validateTrip, type Client } from '@/lib/rental'
@@ -13,22 +15,26 @@ import { PageIntro } from './public-pages'
 import type { TranslationKey } from '@/lib/i18n'
 export function BookingPage({vehicleSlug}:{vehicleSlug?:string}) {
   const {locale,t,trip,setTrip,vehicles,content}=useSite()
-  const {agency,pickupLocations,rentalOptions}=content
+  const {agency,pickupLocations}=content
   const requestedSlug=vehicleSlug?vehicleSlugAliases[vehicleSlug]??vehicleSlug:''
   const [slug,setSlug]=useState(vehicles.some(v=>v.slug===requestedSlug)?requestedSlug:'')
   const [step,setStep]=useState(0)
   const panel=useContentReveal()
   const previousStep=useRef(step)
-  useEffect(()=>{if(previousStep.current!==step){previousStep.current=step;panel.reveal()}},[step,panel.reveal])
   const [client,setClient]=useState<Client>(initialClient)
   const [optionIds,setOptionIds]=useState<string[]>([])
   const [error,setError]=useState<TranslationKey|null>(null)
+  useEffect(()=>{if(previousStep.current!==step){previousStep.current=step;if(!error)panel.reveal()}},[step,error,panel.reveal])
   const [notice,setNotice]=useState<TranslationKey|null>(null)
-  const [mode,setMode]=useState<'deposit'|'full'>(agency.payment.mode)
+  const [mode]=useState<'deposit'|'full'>(agency.payment.mode)
   const [accepted,setAccepted]=useState(false)
-  const [checkoutMethod,setCheckoutMethod]=useState<CheckoutMethod|'information'>('pay_later')
+  const checkoutMethod:CheckoutMethod='pay_later'
   const [availability,setAvailability]=useState<Record<string,boolean>|null>(null)
   const [checkingAvailability,setCheckingAvailability]=useState(false)
+  const [availabilityRetry,setAvailabilityRetry]=useState(0)
+  const [priceOpen,setPriceOpen]=useState(false)
+  const submitLock=useRef(false)
+  const keyboardOpen=useBookingKeyboard()
   const [processing,setProcessing]=useState(false)
   const [result,setResult]=useState<PaymentResult|null>(null)
   const [checkout,setCheckout]=useState<ReservationCheckout|null>(null)
@@ -37,18 +43,22 @@ export function BookingPage({vehicleSlug}:{vehicleSlug?:string}) {
   const vehicle=vehicles.find(v=>v.slug===slug)
   useEffect(()=>{if(requestedSlug&&vehicles.some(v=>v.slug===requestedSlug)&&!slug)setSlug(requestedSlug)},[requestedSlug,slug,vehicles])
   const calc=useMemo(()=>vehicle?estimate(vehicle,trip,optionIds,content):null,[vehicle,trip,optionIds,content])
-  const amount=calc?(mode==='deposit'?Math.ceil(calc.total*agency.payment.depositPercent/100):calc.total):0
   const locationName=(id:string)=>pickupLocations.find(p=>p.id===id)?.name[locale]??id
   const dateFormat=(value:string)=>value?new Date(value).toLocaleString(locale==='ar'?'ar-MA':locale==='en'?'en-GB':'fr-MA',{dateStyle:'medium',timeStyle:'short'}):'—'
-  const minimumReturn=(startValue:string)=>{const start=new Date(startValue);if(!Number.isFinite(start.getTime()))return '';const minimum=new Date(start.getTime()+MIN_RENTAL_MS);return new Date(minimum.getTime()-minimum.getTimezoneOffset()*60_000).toISOString().slice(0,16)}
-  const minReturn=minimumReturn(trip.start)
-  const durationTooShort=Boolean(trip.start&&trip.end&&new Date(trip.end).getTime()-new Date(trip.start).getTime()<MIN_RENTAL_MS)
-  useEffect(()=>{setCheckout(null);setResult(null)},[checkoutFingerprint])
-  function changeStart(value:string){const minimum=minimumReturn(value);setTrip({...trip,start:value,end:trip.end&&trip.end<minimum?minimum:trip.end})}
+  const dateIssue=validateTrip({...trip,pickup:'agency',dropoff:'agency',address:''})
+  useEffect(()=>{setCheckout(null);setResult(null);setAccepted(false);setError(null);setApiError('')},[checkoutFingerprint])
+  const dirty=step<4&&Object.values(client).some(value=>value.trim())
+  useBookingLeaveGuard(dirty,t('wizardLeave'))
   useEffect(()=>{
+    if(error){const frame=requestAnimationFrame(()=>revealContent(document.getElementById(wizardErrorField(error))));return()=>cancelAnimationFrame(frame)}
+  },[error,step])
+  useEffect(()=>{
+    setAvailability(null)
+    setCheckingAvailability(false)
     const start=new Date(trip.start)
     const end=new Date(trip.end)
     if(!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime())||end.getTime()-start.getTime()<MIN_RENTAL_MS){setAvailability(null);return}
+    setCheckingAvailability(true)
     const controller=new AbortController()
     const timer=window.setTimeout(async()=>{
       setCheckingAvailability(true)
@@ -57,24 +67,66 @@ export function BookingPage({vehicleSlug}:{vehicleSlug?:string}) {
       finally{if(!controller.signal.aborted)setCheckingAvailability(false)}
     },300)
     return()=>{controller.abort();window.clearTimeout(timer)}
-  },[trip.start,trip.end])
-  const summary=()=>{if(!vehicle||!calc)return '';return [`${agency.brand} — ${t('recap')}`,`${t('selectCar')}: ${vehicle.brand} ${vehicle.model}`,`${t('start')}: ${dateFormat(trip.start)} — ${locationName(trip.pickup)}`,`${t('end')}: ${dateFormat(trip.end)} — ${locationName(trip.dropoff)}`,trip.address?`${t('address')}: ${trip.address}`:'',`${t('duration')}: ${calc.days} ${t('days')}`,`${t('dailyPrice')}: ${calc.days} × ${money(vehicle.price)} = ${money(calc.base)}`,calc.discountDh>0?`${t('discount')}: -${money(calc.discountDh)} (${calc.discountPercent}%)`:'',...calc.options.map(o=>`${o.name[locale]}: ${money(o.total)}`),`${t('deliveryFees')}: ${money(calc.delivery)}`,`${t('total')}: ${money(calc.total)}`,`${t('deposit')}: ${money(calc.deposit)} (${t('depositNote')})`,`${t('fullName')}: ${client.name}`,`${t('phone')}: ${client.phone}`,client.email?`${t('email')}: ${client.email}`:'',client.flight?`${t('flight')}: ${client.flight}`:'',client.comment?`${t('comment')}: ${client.comment}`:'',t('estimateNote'),t('availability')].filter(Boolean).join('\n')}
-  function next(){let issue:TranslationKey|null=null;if(step===0){if(!vehicle) issue='errVehicle';else if(availability&&availability[vehicle.slug]===false)issue='errUnavailable';else issue=validateTrip(trip)}if(step===1)issue=validateClient(client);if(issue){setError(issue);return}setError(null);setStep(step+1);}
-  function back(){setError(null);setStep(Math.max(0,step-1));window.scrollTo({top:0,behavior:'smooth'})}
+  },[trip.start,trip.end,availabilityRetry])
+  const summary=()=>{if(!vehicle||!calc)return '';return [`${agency.brand} — ${t('recap')}`,`${t('selectCar')}: ${vehicle.brand} ${vehicle.model}`,`${t('start')}: ${dateFormat(trip.start)} — ${locationName(trip.pickup)}`,`${t('end')}: ${dateFormat(trip.end)} — ${locationName(trip.dropoff)}`,trip.address?`${t('address')}: ${trip.address}`:'',`${t('duration')}: ${calc.days} ${t('days')}`,`${t('dailyPrice')}: ${calc.days} × ${money(vehicle.price)} = ${money(calc.base)}`,calc.discountDh>0?`${t('discount')}: -${money(calc.discountDh)} (${calc.discountPercent}%)`:'',...calc.options.map(o=>`${o.name[locale]}: ${money(o.total)}`),`${t('deliveryFees')}: ${money(calc.delivery)}`,`${t('total')}: ${money(calc.total)}`,`${t('clientExcessTitle')}: ${money(calc.deposit)} (${t('clientExcessSeparate')})`,`${t('fullName')}: ${client.name}`,`${t('phone')}: ${client.phone}`,client.email?`${t('email')}: ${client.email}`:'',client.flight?`${t('flight')}: ${client.flight}`:'',client.comment?`${t('comment')}: ${client.comment}`:'',t('estimateNote'),t('availability')].filter(Boolean).join('\n')}
+  function reject(issue:TranslationKey,target:number){setError(issue);setStep(target);requestAnimationFrame(()=>revealContent(document.getElementById(wizardErrorField(issue))))}
+  function next(){
+    let issue:TranslationKey|null=null
+    if(step===0){if(!vehicle)issue='errVehicle';else if(availability?.[vehicle.slug]===false)issue='errUnavailable';else issue=validateTrip({...trip,pickup:'agency',dropoff:'agency',address:''})}
+    if(step===1)issue=validateTrip(trip)
+    if(step===2)issue=validateClient(client)
+    if(issue){reject(issue,step===1&&issue!=='errAddress'?0:step);return}
+    setError(null);setStep(step+1)
+  }
+  function edit(target:number){setError(null);setApiError('');setStep(target)}
+  function back(){edit(Math.max(0,step-1))}
   async function copy(){try{await navigator.clipboard.writeText(summary());setNotice('copied')}catch{setNotice('errCopy')}}
   function sendWhatsApp(){if(!agency.whatsapp){void copy();return}const url=`https://wa.me/${agency.whatsapp}?text=${encodeURIComponent(summary())}`;window.open(url,'_blank','noopener,noreferrer')}
-  async function pay(){if(checkoutMethod==='information'){sendWhatsApp();return}if(!checkoutMethodEnabled(checkoutMethod)){setApiError(t('onlineUnavailable'));return}if(!accepted){setError('errTerms');return}if(!vehicle)return;setError(null);setApiError('');setProcessing(true);try{let current=checkout;if(!current||current.checkoutMethod!==checkoutMethod){current=await createReservation({vehicleSlug:vehicle.slug,pickupAt:new Date(trip.start).toISOString(),returnAt:new Date(trip.end).toISOString(),pickupLocation:trip.pickup,returnLocation:trip.dropoff,deliveryAddress:trip.address,flightNumber:client.flight,locale,optionIds,paymentMode:mode,checkoutMethod,termsAccepted:true,customer:{name:client.name,phone:client.phone,email:client.email,message:client.comment}});setCheckout(current)}setResult(agencyPaymentResult(current));setStep(4)}catch(cause){setApiError(cause instanceof Error?cause.message:'Impossible de traiter la réservation.')}finally{setProcessing(false)}}
-  return <><PageIntro eyebrow={t('request')} title={t('bookingTitle')} text={t('bookingIntro')}/><div className="container booking-wrap"><ol className="booking-steps">{(['stageTrip','stageClient','stageReview','stagePayment','stageResult'] as const).map((key,i)=><li key={key} className={i===step?'current':i<step?'done':''} aria-current={i===step?'step':undefined}><span>{i<step?<Check size={17}/>:i+1}</span><small>{t(key)}</small></li>)}</ol><div className="booking-layout"><div className="booking-main"><div className="booking-panel" ref={panel.ref} tabIndex={-1} role="region" aria-label={t((['stageTrip','stageClient','stageReview','stagePayment','stageResult'] as const)[step])}>
-    {step===0&&<><div className="panel-title"><span className="eyebrow">01 / 05</span><h2>{t('stageTrip')}</h2></div><div className="form-grid"><label className="span-2">{t('selectCar')}<select value={slug} onChange={e=>setSlug(e.target.value)}><option value="">{t('chooseCar')}</option>{vehicles.map(v=><option key={v.slug} value={v.slug} disabled={availability?.[v.slug]===false}>{v.brand} {v.model} — {money(v.price)} / {t('perDay').replace('DH/','')}{availability?.[v.slug]===false?` · ${t('unavailableForDates')}`:''}</option>)}</select></label><label>{t('pickup')}<select value={trip.pickup} onChange={e=>setTrip({...trip,pickup:e.target.value})}>{pickupLocations.map(p=><option key={p.id} value={p.id}>{p.name[locale]}{p.fee?` · ${money(p.fee)}`:''}</option>)}</select></label><label>{t('returnPlace')}<select value={trip.dropoff} onChange={e=>setTrip({...trip,dropoff:e.target.value})}>{pickupLocations.map(p=><option key={p.id} value={p.id}>{p.name[locale]}{p.fee?` · ${money(p.fee)}`:''}</option>)}</select></label><label>{t('start')}<input type="datetime-local" value={trip.start} onChange={e=>changeStart(e.target.value)}/></label><label>{t('end')}<input type="datetime-local" min={minReturn||undefined} value={trip.end} onChange={e=>setTrip({...trip,end:e.target.value})}/></label>{(trip.pickup==='delivery'||trip.dropoff==='delivery')&&<label className="span-2">{t('address')}<input value={trip.address} onChange={e=>setTrip({...trip,address:e.target.value})}/></label>}</div><p className="micro muted">{t('calculatedRule')}</p><p className={`availability-note ${durationTooShort||slug&&availability?.[slug]===false?'unavailable':''}`} role="status">{durationTooShort?t('errMinDays'):checkingAvailability?t('availabilityChecking'):availability&&slug?(availability[slug]?t('availableForDates'):t('unavailableForDates')):t('chooseDatesFirst')}</p></>}
-    {step===1&&<><div className="panel-title"><span className="eyebrow">02 / 05</span><h2>{t('stageClient')}</h2></div><LicenceGuidance/><h3 className="subheading">{t('options')}</h3><div className="checkbox-list">{rentalOptions.map(option=><label className="check-option" key={option.id}><input type="checkbox" checked={optionIds.includes(option.id)} onChange={e=>setOptionIds(e.target.checked?[...optionIds,option.id]:optionIds.filter(id=>id!==option.id))}/><span><strong>{option.name[locale]}</strong><small>{money(option.price)} {option.unit==='day'?t('optionPerDay'):t('optionPerBooking')}</small></span></label>)}</div><h3 className="subheading">{t('clientDetails')}</h3><div className="form-grid"><label>{t('fullName')}<input autoComplete="name" value={client.name} onChange={e=>setClient({...client,name:e.target.value})}/></label><label>{t('phone')}<input type="tel" autoComplete="tel" value={client.phone} onChange={e=>setClient({...client,phone:e.target.value})}/></label><label>{t('email')}<input type="email" autoComplete="email" value={client.email} onChange={e=>setClient({...client,email:e.target.value})}/></label>{(trip.pickup==='airport'||trip.dropoff==='airport')&&<label>{t('flight')}<input value={client.flight} onChange={e=>setClient({...client,flight:e.target.value})}/></label>}<label className="span-2">{t('comment')}<textarea rows={4} value={client.comment} onChange={e=>setClient({...client,comment:e.target.value})}/></label></div></>}
-    {step===2&&<><div className="panel-title"><span className="eyebrow">03 / 05</span><h2>{t('recap')}</h2></div><Recap/><div className="review-contact"><h3>{t('clientDetails')}</h3><p>{client.name} · {client.phone}</p>{client.email&&<p>{client.email}</p>}</div><div className="booking-alt"><button className="btn btn-dark" type="button" onClick={sendWhatsApp}><MessageCircle size={17}/>{agency.whatsapp?t('sendWhatsapp'):t('copyRecap')}</button><button className="btn btn-ghost" type="button" onClick={copy}><Copy size={16}/>{t('copyRecap')}</button></div><p className="micro muted">{t('whatsappNote')}</p></>}
-    {step===3&&<><div className="panel-title"><span className="eyebrow">04 / 05</span><h2>{t('stagePayment')}</h2></div><Recap/><fieldset className="payment-modes checkout-methods"><legend>{t('stagePayment')}</legend><label className="payment-method-disabled"><input type="radio" name="checkout-method" checked={checkoutMethod==='online'} disabled/><span><strong>{t('onlineCard')} <em>{t('onlineSoon')}</em></strong><small>{t('onlineUnavailable')}</small></span></label><label><input type="radio" name="checkout-method" checked={checkoutMethod==='pay_later'} onChange={()=>{setCheckoutMethod('pay_later');setCheckout(null)}}/><span><strong>{t('payLater')}</strong><small>{t('payLaterText')}</small></span></label><label><input type="radio" name="checkout-method" checked={checkoutMethod==='information'} onChange={()=>{setCheckoutMethod('information');setCheckout(null)}}/><span><strong>{t('informationOnly')}</strong><small>{t('informationOnlyText')}</small></span></label></fieldset>{checkoutMethod==='pay_later'&&<><div className="payment-method-info"><ShieldCheck/><span>{t('payAtAgencyInstructions')}</span></div><div className="payment-summary"><div><span>{t('amountDueAtAgency')}</span><strong>{money(calc?.total??0)}</strong></div><div className="deposit-line"><span>{t('deposit')}</span><strong>{money(calc?.deposit??0)}</strong></div></div></>}{checkoutMethod==='information'&&<div className="payment-method-info"><MessageCircle/><span>{t('informationOnlyText')}</span></div>}{checkoutMethod!=='information'&&<label className="terms-check"><input type="checkbox" checked={accepted} onChange={e=>setAccepted(e.target.checked)}/><span>{t('acceptTerms')} <Link href="/conditions" target="_blank">{t('conditions')}</Link></span></label>}</>}
-    {step===4&&result&&<><div className="panel-title"><span className="eyebrow">05 / 05</span><h2>{t('stageResult')}</h2></div><div className={`result-box result-${result.status}`}><span className="result-icon"><ShieldCheck size={30}/></span><strong>{t('requestSent')}</strong><small>{t('requestPending')}</small></div><div className="status-grid"><div><span>{t('paymentStatus')}</span><strong>{t('noPaymentRecorded')}</strong></div><div><span>{t('bookingStatus')}</span><strong>{t('requestPending')}</strong></div></div><Recap/><div className="payment-summary"><div><span>{t('paidAmount')}</span><strong>{money(0)}</strong></div><div><span>{t('amountDueAtAgency')}</span><strong>{money(calc!.total)}</strong></div></div><p className="micro muted">{t('payAtAgencyNextSteps')}</p><div className="booking-alt"><button className="btn btn-dark" type="button" onClick={sendWhatsApp}><MessageCircle size={17}/>{t('sendWhatsapp')}</button></div>{checkout&&<Link className="btn btn-ghost" href={`/reservation/contrat?reservation=${encodeURIComponent(checkout.reservationId)}&token=${encodeURIComponent(checkout.publicToken)}`}>Contrat de location · après confirmation de l’agence</Link>}<div className="contact-confirm"><strong>{result.reference}</strong><a href={`tel:+${agency.phoneE164}`}>{agency.phoneDisplay}</a><a href={agency.mapsUrl} target="_blank" rel="noopener noreferrer">Casablanca · {t('map')}</a></div></>}
-    {error&&<p className="form-error" role="alert">{t(error)}</p>}{apiError&&<p className="form-error" role="alert">{apiError}</p>}{notice&&<p className="form-notice" role="status">{t(notice)}</p>}
-    {step<4&&<div className="form-actions">{step>0?<button type="button" className="btn btn-ghost" onClick={back}><ArrowLeft size={17}/>{t('back')}</button>:<Link className="btn btn-ghost" href="/vehicules"><ArrowLeft size={17}/>{t('vehicles')}</Link>}{step<3?<button className="btn btn-red" type="button" disabled={step===0&&(durationTooShort||checkingAvailability||Boolean(slug&&availability?.[slug]===false))} onClick={next}>{t('next')} <ArrowRight size={17}/></button>:<button className="btn btn-red" type="button" disabled={processing} onClick={pay}>{processing?t('processing'):checkoutMethod==='information'?t('informationOnly'):checkoutMethod==='pay_later'?t('submitRequest'):`${t('pay')} ${money(amount)}`} <ArrowRight size={17}/></button>}</div>}
-  </div></div><aside className="booking-side"><div className="booking-side-card">{vehicle&&<Image src={vehicle.image} alt={vehicleAlt(vehicle,locale)} width={600} height={350} sizes="350px" unoptimized={vehicle.image.startsWith('http')}/>}<h3>{vehicle?`${vehicle.brand} ${vehicle.model}`:t('chooseCar')}</h3>{calc&&<><div><span>{t('duration')}</span><strong>{calc.days} {t('days')}</strong></div><div><span>{t('dailyPrice')}</span><strong>{money(calc.base)}</strong></div>{calc.discountDh>0&&<div><span>{t('discount')}</span><strong>-{money(calc.discountDh)}</strong></div>}<div><span>{t('optionFees')}</span><strong>{money(calc.optionsTotal)}</strong></div><div><span>{t('deliveryFees')}</span><strong>{money(calc.delivery)}</strong></div><div className="side-total"><span>{t('total')}</span><strong>{money(calc.total)}</strong></div><p className="micro">{t('deposit')}: {money(calc.deposit)} · {t('depositNote')}</p></>}<p className="micro muted">{t('estimateNote')}</p></div></aside></div></div></>
+  async function pay(){
+    if(submitLock.current)return
+    if(!vehicle){reject('errVehicle',0);return}
+    const tripIssue=validateTrip(trip),clientIssue=validateClient(client)
+    if(tripIssue){reject(tripIssue,tripIssue==='errAddress'?1:0);return}
+    if(availability?.[vehicle.slug]===false){reject('errUnavailable',0);return}
+    if(clientIssue){reject(clientIssue,2);return}
+    if(!checkoutMethodEnabled(checkoutMethod)){setApiError(t('onlineUnavailable'));return}
+    if(!accepted){reject('errTerms',3);return}
+    submitLock.current=true;setError(null);setApiError('');setProcessing(true)
+    try{
+      let current=checkout
+      if(!current||current.checkoutMethod!==checkoutMethod){
+        current=await createReservation({vehicleSlug:vehicle.slug,pickupAt:new Date(trip.start).toISOString(),returnAt:new Date(trip.end).toISOString(),pickupLocation:trip.pickup,returnLocation:trip.dropoff,deliveryAddress:trip.address,flightNumber:client.flight,locale,optionIds,paymentMode:mode,checkoutMethod,termsAccepted:true,customer:{name:client.name,phone:client.phone,email:client.email,message:client.comment}})
+        setCheckout(current)
+      }
+      setResult(agencyPaymentResult(current));setStep(4)
+    }catch(cause){setApiError(cause instanceof Error?cause.message:t('wizardFailure'))}
+    finally{submitLock.current=false;setProcessing(false)}
+  }
+  const availabilityText=dateIssue?t(dateIssue):checkingAvailability?t('availabilityChecking'):slug&&availability?.[slug]===true?t('clientAvailableDates'):slug&&availability?.[slug]===false?t('unavailableForDates'):t('clientAvailabilityError')
+  const stageTitle=step<4?t(wizardStages[step]):t('stageResult')
+  return <><PageIntro eyebrow={t('request')} title={t('bookingTitle')} text={t('wizardIntro')}/><div className={`container booking-wrap booking-wizard ${keyboardOpen?'wizard-keyboard-open':''}`}>
+    {step<4&&<><p className="wizard-progress" role="status" aria-live="polite">{t('wizardProgress').replace('{step}',String(step+1))}</p><ol className="booking-steps">{wizardStages.map((key,i)=><li key={key} className={i===step?'current':i<step?'done':''} aria-current={i===step?'step':undefined}><span aria-hidden="true">{i<step?<Check size={17}/>:i+1}</span><small>{t(key)}</small></li>)}</ol></>}
+    <div className="booking-layout"><div className="booking-main"><div className="booking-panel" ref={panel.ref} tabIndex={-1} role="region" aria-label={stageTitle} aria-busy={processing}>
+      <div className="panel-title"><h2>{stageTitle}</h2></div>
+      <fieldset className="wizard-controls" disabled={processing}>
+      {step===0&&<BookingTripStep slug={slug} onSlug={setSlug} trip={trip} onTrip={setTrip} error={error} availability={availability} availabilityText={availabilityText} checking={checkingAvailability} onRetry={()=>setAvailabilityRetry(value=>value+1)}/>}
+      {step===1&&<BookingPlacesStep trip={trip} onTrip={setTrip} optionIds={optionIds} onOptions={setOptionIds} error={error}/>}
+      {step===2&&<BookingClientStep client={client} onClient={setClient} airport={trip.pickup==='airport'||trip.dropoff==='airport'} error={error}/>}
+      {step===3&&<><div className="wizard-edit-links">{wizardStages.slice(0,3).map((key,i)=><button className="btn btn-ghost" type="button" key={key} onClick={()=>edit(i)}>{t('wizardEdit')} · {t(key)}</button>)}</div><Recap/><ClientRecap/><p className="wizard-payment-note"><ShieldCheck size={20} aria-hidden="true"/>{t('wizardAgencyPayment')}</p><BookingTerms accepted={accepted} onAccepted={setAccepted} error={error}/><SecondaryActions/></>}
+      {step===4&&result&&<><div className="result-box result-pending"><span className="result-icon"><ShieldCheck size={30} aria-hidden="true"/></span><strong>{t('wizardSent')}</strong></div><div className="status-grid"><div><span>{t('paymentStatus')}</span><strong>{t('noPaymentRecorded')}</strong></div><div><span>{t('wizardReference')}</span><strong><bdi>{result.reference}</bdi></strong></div></div><Recap/><p>{t('payAtAgencyNextSteps')}</p><p>{t('wizardContractLater')}</p><SecondaryActions/><div className="contact-confirm"><a href={`tel:+${agency.phoneE164}`}>{agency.phoneDisplay}</a><a href={agency.mapsUrl} target="_blank" rel="noopener noreferrer">{agency.city} · {t('map')}</a></div></>}
+      {error&&<p className="form-error" role="alert">{t(error)}</p>}{apiError&&<p className="form-error" role="alert">{apiError}</p>}{notice&&<p className="form-notice" role="status">{t(notice)}</p>}
+      {step<4&&<div className="form-actions">{step>0?<button type="button" className="btn btn-ghost" onClick={back}><ArrowLeft size={17} aria-hidden="true"/>{t('back')}</button>:<Link className="btn btn-ghost" href="/vehicules"><ArrowLeft size={17} aria-hidden="true"/>{t('vehicles')}</Link>}{step<3?<button className="btn btn-red" type="button" disabled={step===0&&checkingAvailability} onClick={next}>{t('next')} <ArrowRight size={17} aria-hidden="true"/></button>:<button className="btn btn-red" type="button" disabled={processing||checkingAvailability} onClick={pay}>{processing?t('wizardSending'):t('submitRequest')} <ArrowRight size={17} aria-hidden="true"/></button>}</div>}
+      </fieldset>
+    </div></div><aside className="booking-side"><div className="booking-side-card">{vehicle&&<Image src={vehicle.image} alt={vehicleAlt(vehicle,locale)} width={600} height={350} sizes="350px" unoptimized={vehicle.image.startsWith('http')}/>}<h3>{vehicle?`${vehicle.brand} ${vehicle.model}`:t('chooseCar')}</h3><PriceLines/></div></aside></div>
+    <div className="wizard-price-bar"><div><span>{!dateIssue&&calc?t('clientTripEstimate'):t('clientDailyRate')}</span><strong>{vehicle?money(!dateIssue&&calc?calc.total:vehicle.price):'—'}</strong>{!dateIssue&&calc&&<small>{calc.days} {t('days')}</small>}</div><button className="btn btn-ghost" type="button" onClick={()=>setPriceOpen(true)}>{t('wizardPriceDetails')}</button></div>
+    <BottomSheet open={priceOpen} title={t('wizardPriceDetails')} onClose={()=>setPriceOpen(false)}><div className="wizard-price-sheet"><PriceLines/></div></BottomSheet>
+  </div></>
 
-  function Recap(){if(!vehicle||!calc)return null;return <div className="recap-lines"><div><span>{t('selectCar')}</span><strong>{vehicle.brand} {vehicle.model}</strong></div><div><span>{t('start')}</span><strong>{dateFormat(trip.start)} · {locationName(trip.pickup)}</strong></div><div><span>{t('end')}</span><strong>{dateFormat(trip.end)} · {locationName(trip.dropoff)}</strong></div>{trip.address&&<div><span>{t('address')}</span><strong>{trip.address}</strong></div>}<div><span>{t('duration')}</span><strong>{calc.days} {t('days')}</strong></div><div><span>{t('dailyPrice')}</span><strong>{calc.days} × {money(vehicle.price)} = {money(calc.base)}</strong></div>{calc.discountDh>0&&<div><span>{t('discount')}</span><strong>-{money(calc.discountDh)} ({calc.discountPercent}%)</strong></div>}{calc.options.map(o=><div key={o.id}><span>{o.name[locale]} ({o.unit==='day'?t('optionPerDay'):t('optionPerBooking')})</span><strong>{money(o.total)}</strong></div>)}<div><span>{t('deliveryFees')}</span><strong>{money(calc.delivery)}</strong></div><div className="recap-total"><span>{t('total')}</span><strong>{money(calc.total)}</strong></div><div className="recap-deposit"><span>{t('deposit')}</span><strong>{money(calc.deposit)}</strong></div><p className="micro muted">{t('depositNote')} {t('estimateNote')}</p></div>}
+  function SecondaryActions(){return <><div className="booking-alt"><button className="btn btn-ghost" type="button" onClick={sendWhatsApp}><MessageCircle size={17} aria-hidden="true"/>{agency.whatsapp?t('clientWhatsappNoBooking'):t('copyRecap')}</button><button className="btn btn-ghost" type="button" onClick={copy}><Copy size={16} aria-hidden="true"/>{t('copyRecap')}</button></div><p className="muted">{t('clientWhatsappInformationOnly')}</p></>}
+  function ClientRecap(){return <section className="review-contact"><h3>{t('wizardClient')}</h3><dl>{([['fullName',client.name],['phone',client.phone],['email',client.email],['flight',client.flight],['comment',client.comment]] as const).filter(([,value])=>value).map(([key,value])=><div key={key}><dt>{t(key)}</dt><dd>{value}</dd></div>)}</dl></section>}
+  function PriceLines(){return <>{calc&&!dateIssue&&<><div><span>{t('duration')}</span><strong>{calc.days} {t('days')}</strong></div><div><span>{t('dailyPrice')}</span><strong>{money(calc.base)}</strong></div>{calc.discountDh>0&&<div><span>{t('discount')}</span><strong>-{money(calc.discountDh)} ({calc.discountPercent}%)</strong></div>}<div><span>{t('optionFees')}</span><strong>{money(calc.optionsTotal)}</strong></div><div><span>{t('deliveryFees')}</span><strong>{money(calc.delivery)}</strong></div><div className="side-total"><span>{t('clientTripEstimate')}</span><strong>{money(calc.total)}</strong></div></>}{vehicle&&<div className="wizard-excess"><span>{t('clientExcessTitle')}</span><strong>{money(vehicle.deposit)}</strong></div>}<p className="muted">{t('clientExcessSeparate')}</p><p className="muted">{t('estimateNote')}</p></>}
+
+  function Recap(){if(!vehicle||!calc)return null;return <div className="recap-lines"><div><span>{t('selectCar')}</span><strong>{vehicle.brand} {vehicle.model}</strong></div><div><span>{t('start')}</span><strong>{dateFormat(trip.start)} · {locationName(trip.pickup)}</strong></div><div><span>{t('end')}</span><strong>{dateFormat(trip.end)} · {locationName(trip.dropoff)}</strong></div>{trip.address&&<div><span>{t('address')}</span><strong>{trip.address}</strong></div>}<div><span>{t('duration')}</span><strong>{calc.days} {t('days')}</strong></div><div><span>{t('dailyPrice')}</span><strong><bdi dir="ltr">{calc.days} × {money(vehicle.price)} = {money(calc.base)}</bdi></strong></div>{calc.discountDh>0&&<div><span>{t('discount')}</span><strong>-{money(calc.discountDh)} ({calc.discountPercent}%)</strong></div>}{calc.options.map(o=><div key={o.id}><span>{o.name[locale]} ({o.unit==='day'?t('optionPerDay'):t('optionPerBooking')})</span><strong>{money(o.total)}</strong></div>)}<div><span>{t('deliveryFees')}</span><strong>{money(calc.delivery)}</strong></div><div className="recap-total"><span>{t('clientTripEstimate')}</span><strong>{money(calc.total)}</strong></div><div className="recap-deposit"><span>{t('clientExcessTitle')}</span><strong>{money(calc.deposit)}</strong></div><p className="micro muted">{t('clientExcessSeparate')} {t('estimateNote')}</p></div>}
 }
 
 
