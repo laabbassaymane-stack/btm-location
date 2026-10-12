@@ -1,6 +1,6 @@
 import {createRequire} from 'node:module';
 import {resolve} from 'node:path';
-const require=createRequire(import.meta.url),paths=[process.cwd(),resolve('tmp/partner-db-review')];
+const require=createRequire(import.meta.url),paths=[process.cwd(),process.env.PGLITE_TEST_ROOT||resolve('tmp/partner-db-review')];
 const {PGlite}=require(require.resolve('@electric-sql/pglite',{paths}));
 const {btree_gist}=require(require.resolve('@electric-sql/pglite/contrib/btree_gist',{paths}));
 import {readFileSync,readdirSync} from 'node:fs';
@@ -98,6 +98,8 @@ await db.query("insert into public.vehicle_blocks(vehicle_id,starts_at,ends_at,r
 await assert.rejects(db.query("select public.staff_update_reservation($1,'in_progress',null)",[b4.id]),/rental_balance_required|franchise_assurance_required/);
 await db.query("insert into public.payments(reservation_id,direction,status,method,amount,recorded_by) values($1,'payment','completed','cash',300,$2)",[b4.id,owner]);
 await db.query("insert into public.guarantee_entries(reservation_id,request_key,request,kind,status,amount,method,reason,recorded_by,verified_at) values($1,$2,'{}','collection','completed',5000,'cash','TEST received',$3,now())",[b4.id,randomUUID(),owner]);
+// Trusted document fixtures isolate the partner/funds checks; complete server signing is covered by test:integrity.
+for(const kind of ['contract','departure_inspection'])await db.query("select public.record_handover_evidence(r.id,$2,$3,$4,public.handover_booking_binding(r),$5::jsonb) from public.reservations r where r.id=$1",[b4.id,kind,randomUUID(),'c'.repeat(64),JSON.stringify(kind==='contract'?{driverIssued:'2020-01-01',driverExpiry:'2099-01-01',hasSecond:false}:{})]);
 await db.query("select public.staff_update_reservation($1,'in_progress',null)",[b4.id]);
 await db.query("select public.staff_update_reservation($1,'completed',null)",[b4.id]);
 assert.equal((await db.query('select active from public.partner_vehicle_assignments where operation_id=$1',[op4])).rows[0].active,false);

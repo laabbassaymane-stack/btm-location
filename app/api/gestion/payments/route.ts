@@ -1,3 +1,4 @@
+import {isRealPayment} from '@/lib/real-payment'
 import { createClient } from '@/lib/supabase/server'
 import { validOrigin } from '@/lib/admin-backend'
 import { parseManualPayment } from '@/lib/manual-payment'
@@ -37,16 +38,16 @@ export async function GET(request:Request) {
       if(names.error)return fail('Historique indisponible.',503)
       return ok(result.data.map(row=>({id:row.id,action:row.action,at:row.changed_at,atLabel:dateTime(row.changed_at),actor:names.data?.find(p=>p.id===row.changed_by)?.full_name??row.changed_by??'Serveur',before:row.old_data,after:row.new_data})))
     }
-    const result=await actor.db.from('payments').select('id,reservation_id,amount,received_at,completed_at,method,status,direction,external_reference,notes,recorded_by,staff_request_key,receipt_snapshot').order('received_at',{ascending:false}).limit(1000)
+    const result=await actor.db.from('payments').select('id,reservation_id,amount,received_at,completed_at,method,status,direction,external_reference,notes,recorded_by,staff_request_key,receipt_snapshot,provider,metadata').order('received_at',{ascending:false}).limit(1000)
     if(result.error)return fail('Paiements indisponibles. Vérifiez la migration des encaissements.',503)
     const ids=[...new Set(result.data.map(p=>p.reservation_id))]
     const bookings=ids.length?await actor.db.from('reservations').select('id,booking_reference').in('id',ids):{data:[],error:null}
     const actors=[...new Set(result.data.map(p=>p.recorded_by).filter((id):id is string=>Boolean(id)))]
     const profiles=actors.length?await actor.db.from('profiles').select('id,full_name').in('id',actors):{data:[],error:null}
     if(bookings.error||profiles.error)return fail('Paiements indisponibles.',503)
-    return ok(result.data.map(p=>({id:p.id,reservationId:p.reservation_id,reservationReference:bookings.data?.find(r=>r.id===p.reservation_id)?.booking_reference??'—',amountDh:p.amount,date:p.received_at,dateLabel:dateTime(p.received_at),verifiedAt:p.completed_at,verifiedLabel:p.completed_at?dateTime(p.completed_at):null,method:p.method,direction:p.direction,
+    return ok(result.data.filter(isRealPayment).map(p=>({id:p.id,reservationId:p.reservation_id,reservationReference:bookings.data?.find(r=>r.id===p.reservation_id)?.booking_reference??'—',amountDh:p.amount,date:p.received_at,dateLabel:dateTime(p.received_at),verifiedAt:p.completed_at,verifiedLabel:p.completed_at?dateTime(p.completed_at):null,method:p.method,direction:p.direction,
       status:p.direction==='refund'&&p.status==='completed'?'refunded':p.status==='completed'?'validated':['failed','cancelled'].includes(p.status)?'refused':'pending',source:p.method==='online'?'online':'manual',reference:p.external_reference??'',notes:p.notes??'',recordedBy:profiles.data?.find(a=>a.id===p.recorded_by)?.full_name??'Serveur',
-      verifiable:p.method==='bank_transfer'&&p.status==='pending'&&Boolean(p.staff_request_key),isDemo:(p.external_reference??'').startsWith('DEMO-'),hasReceipt:p.status==='completed'&&p.direction==='payment'})))
+      verifiable:p.method==='bank_transfer'&&p.status==='pending'&&Boolean(p.staff_request_key),isDemo:!isRealPayment(p),hasReceipt:p.status==='completed'&&p.direction==='payment'})))
   }catch{return fail('Service de paiements indisponible.',503)}
 }
 export async function POST(request:Request) {

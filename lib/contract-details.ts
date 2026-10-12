@@ -44,7 +44,7 @@ export function validateContractDetails(value:unknown):ContractDetails {
 }
 
 export const MIN_LICENSE_YEARS = 2
-export function missingContractDetails(d:ContractDetails={},now=new Date(),returnAt?:string,pickupAt?:string):string[]{
+export function missingContractDetails(d:ContractDetails={},now=new Date(),returnAt?:string,pickupAt?:string,requireSecond=false):string[]{
  const missing:string[]=[],today=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Casablanca',year:'numeric',month:'2-digit',day:'2-digit'}).format(now)
  const returnDate=returnAt?new Date(returnAt):null
  const requiredThrough=returnDate&&Number.isFinite(returnDate.getTime())?new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Casablanca',year:'numeric',month:'2-digit',day:'2-digit'}).format(returnDate):today
@@ -71,6 +71,6 @@ export function missingContractDetails(d:ContractDetails={},now=new Date(),retur
  rentalExpiry(d.driverLicenseExpiry,'Expiration du permis du conducteur')
  licenceSeniority(d.driverLicenseDate,'Délivrance du permis du conducteur')
  if(d.insuranceExcess===undefined||d.insuranceExcess==='')missing.push('Montant de la franchise assurance')
- if(d.secondName){if(!d.secondIdentity&&!d.secondPassport)missing.push('CIN ou passeport du 2ème conducteur');if(!d.secondLicense)missing.push('Permis du 2ème conducteur');rentalExpiry(d.secondLicenseExpiry,'Expiration du permis du 2ème conducteur');licenceSeniority(d.secondLicenseDate,'Délivrance du permis du 2ème conducteur')}
+ if(requireSecond||d.secondName||d.secondLicense||d.secondLicenseDate||d.secondLicenseExpiry){if(!d.secondName)missing.push('Nom du 2ème conducteur');if(!d.secondIdentity&&!d.secondPassport)missing.push('CIN ou passeport du 2ème conducteur');if(!d.secondLicense)missing.push('Permis du 2ème conducteur');rentalExpiry(d.secondLicenseExpiry,'Expiration du permis du 2ème conducteur');licenceSeniority(d.secondLicenseDate,'Délivrance du permis du 2ème conducteur')}
  return missing
 }

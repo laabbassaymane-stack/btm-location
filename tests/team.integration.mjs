@@ -7,6 +7,37 @@ import { test } from 'node:test'
 import { createClient } from '@supabase/supabase-js'
 import { createServerClient } from '@supabase/ssr'
 import { chromium } from '@playwright/test'
+import {createRequire} from 'node:module'
+const UPNG=createRequire(import.meta.url)('@pdf-lib/upng').default
+
+function integrityInk(seed){
+  const pixels=new Uint8Array(400*120*4)
+  for(let x=20;x<380;x++){const y=Math.floor(60+25*Math.sin(x/17));for(let t=0;t<3;t++){const i=((y+t)*400+x)*4;pixels[i]=20+seed;pixels[i+1]=30;pixels[i+2]=45;pixels[i+3]=255}}
+  const bytes=Buffer.from(UPNG.encode([pixels.buffer],400,120,0))
+  return {bytes,image:'data:image/png;base64,'+bytes.toString('base64')}
+}
+async function prepareIntegrityDocuments(owner,session,id){
+  // Real authenticated HTTP paths and genuine local Auth, never trusted proof inserts.
+  const current=await request(owner,'/api/gestion/signature')
+  const setting=await request(owner,'/api/gestion/signature','PUT',{name:'TEST Agency',role:'Owner',image:integrityInk(11).image,reason:'TEST integrity setup',revision:current.body.signature?.revision??0,enabled:true,authorized:true,contractEnabled:true,contractTerms:'Conditions de location : documents du conducteur, deux ans de permis, validité au retour, état des lieux, règlement de la location et réception de la franchise assurance vérifiés avant remise.',termsApproved:true})
+  assert.equal(setting.status,200,JSON.stringify(setting.body))
+  const booking=(await admin.from('reservations').select('*').eq('id',id).single()).data
+  const inspected=await request(session,'/api/gestion/operations','PUT',{kind:'inspection',data:{reservationId:id,phase:'Départ',date:new Date(booking.pickup_at).toISOString().slice(0,16),mileage:'1000',fuel:'4/4',damages:'Aucun dommage',clientName:'TEST Guarantee Client',status:'Brouillon'}})
+  assert.equal(inspected.status,200,JSON.stringify(inspected.body))
+  const form=new FormData();form.append('recordId',inspected.body.record.id);form.append('file',new File([integrityInk(12).bytes],'TEST-departure.png',{type:'image/png'}))
+  const upload=await fetch(`${base}/api/gestion/operations/files`,{method:'POST',headers:{origin:base,cookie:[...session.cookies].map(([name,value])=>`${name}=${value}`).join('; ')},body:form})
+  assert.equal(upload.status,200,await upload.clone().text())
+  const opened=await request(session,'/api/gestion/operations?id='+inspected.body.record.id)
+  const validated=await request(session,'/api/gestion/operations','PUT',{kind:'inspection',id:opened.body.record.id,revision:opened.body.record.revision,data:{...opened.body.record.data,status:'Validé',clientApproved:true},signature:integrityInk(13).image})
+  assert.equal(validated.status,200,JSON.stringify(validated.body))
+  const preparation=await request(owner,'/api/gestion/contracts','PUT',{reservation:id,details:{driverIdentity:'TEST-ID',driverLicense:'TEST-LICENCE',driverLicenseDate:'2020-01-01',driverLicenseExpiry:'2099-01-01',insuranceExcess:String(booking.franchise_assurance_amount)}})
+  assert.equal(preparation.status,200,JSON.stringify(preparation.body))
+  const path=`/api/reservations/contract?reservation=${id}&token=${booking.public_token}`
+  const draft=await request(session,path)
+  assert.equal(draft.status,200,JSON.stringify(draft.body))
+  const signed=await request(session,path,'POST',{id:draft.body.contract.id,hash:draft.body.hash,name:'TEST Guarantee Client',image:integrityInk(14).image,consent:true})
+  assert.equal(signed.status,200,JSON.stringify(signed.body))
+}
 
 // Explicitly use CLI local status, never .env.local or a linked remote database.
 const config = JSON.parse(execFileSync(process.execPath,
@@ -461,6 +492,7 @@ test('team lifecycle through real Auth and HTTP endpoints on local Supabase',
       const receipt=await fetch(receiptUrl,{headers:{cookie:cookies}})
       assert.equal(receipt.status,200);assert.equal(receipt.headers.get('content-type'),'application/pdf')
       await writeFile('tmp/franchise-assurance-receipt-test.pdf',Buffer.from(await receipt.arrayBuffer()))
+      await prepareIntegrityDocuments(owner,session,id)
       const unpaidHandover=await request(session,`/api/gestion/data/reservations/${id}`,'PATCH',{status:'active'})
       assert.equal(unpaidHandover.status,409);assert.match(unpaidHandover.body.message,/solde de location/)
       const rentTransfer=await request(session,'/api/gestion/payments','POST',{reservationId:id,requestKey:randomUUID(),amountDh:300,method:'transfer',reference:`TEST-HANDOVER-RENT-${id}`})

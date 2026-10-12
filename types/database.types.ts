@@ -780,6 +780,7 @@ export type Database = {
       }
     }
     Functions: {
+      record_handover_evidence: {Args:{p_reservation:string;p_kind:string;p_document:string;p_hash:string;p_binding:Json;p_licences:Json};Returns:boolean}
       assign_partner_vehicle: {Args:{p_actor:string;p_operation:string;p_reservation:string;p_expected_updated_at:string;p_vehicle:Json};Returns:Json}
       release_partner_vehicle: {Args:{p_actor:string;p_operation:string};Returns:Json}
       collect_staff_payment: { Args: { p_request:Json }; Returns: string }

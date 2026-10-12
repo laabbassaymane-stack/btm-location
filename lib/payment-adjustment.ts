@@ -16,6 +16,7 @@ export function parsePaymentAdjustment(value:unknown):AdjustmentRequest|Adjustme
     const reason=note(input.reason,5,1000,'Le motif'),evidence=note(input.evidence,3,1000,'La preuve ou référence')
     const refundMethod=String(input.refundMethod??''),reference=typeof input.reference==='string'?input.reference.trim():''
     if(reference.length>120||/[\u0000-\u001f]/.test(reference))throw new Error('Référence invalide.')
+    if(reference.toUpperCase().startsWith('DEMO-'))throw new Error('Cette référence est réservée aux anciens paiements de démonstration.')
     if(input.kind==='refund'&&!['cash','transfer','terminal'].includes(refundMethod))throw new Error('Indiquez comment le remboursement a été exécuté.')
     if(input.kind==='refund'&&refundMethod!=='cash'&&reference.length<3)throw new Error('La référence du remboursement est obligatoire.')
     if(input.kind==='correction'&&(refundMethod||reference))throw new Error('Une correction comptable ne doit pas déclarer un remboursement au client.')

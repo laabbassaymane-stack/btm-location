@@ -9,6 +9,7 @@ mkdirSync('tmp',{recursive:true});process.env.CMS_DATA_DIR=mkdtempSync(resolve('
 await build({stdin:{contents:`export * from './lib/operations-store';export * from './lib/operations';export * from './lib/cms-store';`,resolveDir:process.cwd()},bundle:true,platform:'node',format:'cjs',packages:'external',outfile:'tmp/operations-test.cjs',plugins:[{name:'test',setup(b){b.onResolve({filter:/^server-only$/},()=>({path:'empty',namespace:'test'}));b.onResolve({filter:/supabase\/(server|admin)$/},()=>({path:'supabase',namespace:'test'}));b.onResolve({filter:/admin-backend$/},()=>({path:'error',namespace:'test'}));b.onLoad({filter:/.*/,namespace:'test'},a=>({contents:a.path==='empty'?'':a.path==='error'?`export class BackendError extends Error{constructor(message,status=500){super(message);this.status=status}}`:`export function createClient(){return globalThis.operationsDb}export function createAdminClient(){return globalThis.operationsDb}`}))}}]})
 const api=require(resolve('tmp/operations-test.cjs')),owner={id:randomUUID(),name:'Propriétaire',role:'owner'},staff={id:randomUUID(),name:'Réception',role:'receptionist'},vid=randomUUID(),cid=randomUUID(),rid=randomUUID()
 const catalog={vehicles:[{id:vid,brand:'Dacia',model:'Logan',registration_number:'123-A-6'}],customers:[{id:cid,full_name:'Client Test',phone:'0600000000'}],reservations:[{id:rid,booking_reference:'TEST-OPS',vehicle_id:vid,customer_id:cid,status:'confirmed',pickup_at:'2026-10-02T09:00:00Z',return_at:'2026-10-05T09:00:00Z',total_amount:1200,daily_rate_locked:400,customerName:'Client Test',vehicleName:'Dacia Logan',registration:'123-A-6',paid:250,simulated:500,payments:[{amount:300,direction:'payment',status:'completed',provider:'manual',received_at:'2026-10-02T10:00:00Z'},{amount:50,direction:'refund',status:'completed',provider:'manual',received_at:'2026-10-02T11:00:00Z'},{amount:500,direction:'payment',status:'completed',provider:'demo',received_at:'2026-10-02T10:00:00Z'}]}]}
+globalThis.operationsDb={async rpc(name){assert.equal(name,'record_handover_evidence');return {data:true,error:null}}}
 const save=(kind,data,record,more={})=>api.saveOperation(owner,kind,{id:record?.id||randomUUID(),revision:record?.revision,data,...more},catalog)
 assert.throws(()=>api.parseOperation('expense',{title:'Essai',date:'2026-10-02',amount:'-2',category:'Autre'}),/positif/)
 assert.throws(()=>api.parseOperation('document',{customerId:cid,category:'CIN',title:'A',retentionDate:'2026-02-31'}),/date invalide/)
@@ -26,10 +27,11 @@ departure=await save('inspection',{...departure.data,status:'Validé',clientAppr
 await assert.rejects(save('inspection',{...departure.data,mileage:'12001'},departure),/figé/)
 await assert.rejects(api.uploadOperationFile(owner,departure,new File([bytes],'autre.png')),/figé/)
 await assert.rejects(api.removePrivateFile(owner,(await api.operationFiles(departure.id))[0].id),/figées/)
+const returnPixels=pixels.slice();for(let i=0;i<returnPixels.length;i+=4)if(returnPixels[i+3])returnPixels[i]=21;const returnSignature='data:image/png;base64,'+Buffer.from(UPNG.encode([returnPixels.buffer],400,120,0)).toString('base64');
 let returned=await save('inspection',{reservationId:rid,phase:'Retour',date:'2026-10-05T10:00',mileage:'11999',fuel:'3/4',damages:'Rayure porte droite',damageFee:'100',clientName:'Client Test',status:'Brouillon'})
 await api.uploadOperationFile(owner,returned,new File([bytes],'retour.png'));returned=await api.operationById(returned.id)
-await assert.rejects(save('inspection',{...returned.data,status:'Validé',clientApproved:true},returned,{signature}),/kilométrage/)
-returned=await save('inspection',{...returned.data,mileage:'12500',status:'Validé',clientApproved:true},returned,{signature})
+await assert.rejects(save('inspection',{...returned.data,status:'Validé',clientApproved:true},returned,{signature:returnSignature}),/kilométrage/)
+returned=await save('inspection',{...returned.data,mileage:'12500',status:'Validé',clientApproved:true},returned,{signature:returnSignature})
 const workflow=(await api.workflowActions()).find(x=>x.sourceId===returned.id)
 assert.equal(workflow.status,'pending','Les frais validés créent une décision sans nouvelle saisie')
 assert.ok(api.agencyAlerts(catalog,await api.operationRecords(),[],new Date('2026-10-05T10:00:00Z'),[workflow],true).some(x=>x.title==='Frais de retour à approuver'))

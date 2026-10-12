@@ -1,3 +1,4 @@
+import {isRealPayment} from '@/lib/real-payment'
 import {partnerPublicVehicle} from '@/lib/partner-vehicle'
 import { createClient } from "@/lib/supabase/server"
 import { reservationTimeDisplay } from '@/lib/reservation-time-display'
@@ -62,7 +63,7 @@ type ReservationQueryRow = Pick<
     payments: Array<
       Pick<
         Database["public"]["Tables"]["payments"]["Row"],
-        "amount" | "direction" | "status"
+        "amount" | "direction" | "status" | "provider" | "metadata" | "external_reference"
       >
     >
   }
@@ -76,6 +77,9 @@ type PaymentQueryRow = Pick<
   | "method"
   | "status"
   | "direction"
+  | "provider"
+  | "metadata"
+  | "external_reference"
 >
 
 async function getAuthenticatedStaff() {
@@ -215,7 +219,7 @@ async function getPaymentsFromSupabase() {
   const { data, error } = await staff.supabase
     .from("payments")
     .select(
-      "id, reservation_id, amount, received_at, method, status, direction"
+      "id, reservation_id, amount, received_at, method, status, direction, provider, metadata, external_reference"
     )
     .order("received_at", { ascending: false })
 
@@ -227,7 +231,7 @@ async function getPaymentsFromSupabase() {
     )
   }
 
-  const payments = (data ?? []) as PaymentQueryRow[]
+  const payments = ((data ?? []) as PaymentQueryRow[]).filter(isRealPayment)
   const reservationIds = [
     ...new Set(payments.map((payment) => payment.reservation_id)),
   ]
@@ -264,9 +268,9 @@ async function getPaymentsFromSupabase() {
     date: payment.received_at,
     method: payment.method,
     status:
-      payment.direction === "refund" && payment.status === "completed"
+      payment.direction === "refund" && payment.status === "completed" && isRealPayment(payment)
         ? "refunded"
-        : payment.status === "completed"
+        : payment.status === "completed" && isRealPayment(payment)
           ? "validated"
           : payment.status === "failed"
             ? "refused"
@@ -313,7 +317,7 @@ async function getReservationsFromSupabase() {
   const { data, error } = await supabase
     .from("reservations")
     .select(
-      "id, booking_reference, pickup_at, return_at, pickup_location, return_location, status, total_amount, internal_notes, actual_vehicle, customer:customers!reservations_customer_id_fkey(full_name, phone), vehicle:vehicles!reservations_vehicle_id_fkey(brand, model), payments(amount, direction, status)"
+      "id, booking_reference, pickup_at, return_at, pickup_location, return_location, status, total_amount, internal_notes, actual_vehicle, customer:customers!reservations_customer_id_fkey(full_name, phone), vehicle:vehicles!reservations_vehicle_id_fkey(brand, model), payments(amount, direction, status, provider, metadata, external_reference)"
     )
     .order("created_at", { ascending: false })
 
@@ -343,7 +347,7 @@ async function getReservationsFromSupabase() {
   const result: StaffReservation[] = reservations.map((reservation) => {
     const partner=partnerPublicVehicle(reservation.actual_vehicle)
     const completedPayments = reservation.payments.filter(
-      (payment) => payment.status === "completed"
+      (payment) => payment.status === "completed" && isRealPayment(payment)
     )
     const paidAmount = completedPayments.reduce(
       (total, payment) =>
@@ -355,7 +359,7 @@ async function getReservationsFromSupabase() {
     )
     const paidDh = Math.max(0, paidAmount)
     const hasPendingPayment = reservation.payments.some(
-      (payment) => payment.status === "pending"
+      (payment) => payment.status === "pending" && isRealPayment(payment)
     )
     const hasCompletedRefund = completedPayments.some(
       (payment) => payment.direction === "refund"
@@ -529,6 +533,11 @@ async function updateReservationInSupabase(
         vehicle_unavailable: "Le véhicule est indisponible pour cette période.",
         advance_required: "L’avance requise doit être encaissée avant la confirmation.",
         franchise_assurance_required: "La franchise assurance doit être intégralement reçue et vérifiée avant la remise du véhicule.",
+        signed_contract_required: "Un contrat signé est obligatoire avant la remise du véhicule.",
+        validated_departure_required: "Un état des lieux de départ validé et signé est obligatoire avant la remise.",
+        driver_licence_required: "Le permis du conducteur doit avoir deux ans au départ et couvrir le retour.",
+        second_driver_licence_required: "Le permis du deuxième conducteur doit avoir deux ans au départ et couvrir le retour.",
+        handover_document_changed: "Les documents ne correspondent plus à la réservation. Faites vérifier et signer les documents à nouveau.",
         rental_balance_required: "Le solde de location doit être intégralement payé et vérifié avant la remise du véhicule. Un virement en attente ne compte pas comme payé.",
         franchise_assurance_not_configured: "Le montant de franchise assurance n’est pas configuré pour ce dossier. Contactez le propriétaire.",
       }

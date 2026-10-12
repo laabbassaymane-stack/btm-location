@@ -1,6 +1,7 @@
+import {isRealPayment} from './real-payment'
 export type OperationKind = 'inspection'|'maintenance'|'expense'|'partner'|'incident'|'document'|'invoice'|'extraPayment'
 export type Field = {key:string;label:string;type?:'text'|'textarea'|'number'|'date'|'datetime-local'|'vehicle'|'reservation'|'customer'|'select'|'checkbox';required?:boolean;options?:string[]}
-export type Operation = {id:string;kind:OperationKind;revision:number;data:Record<string,string|boolean>;createdAt:string;updatedAt:string;createdBy:string;assignmentLocked?:boolean;signature?:string;files?:PrivateFile[]}
+export type Operation = {id:string;kind:OperationKind;revision:number;data:Record<string,string|boolean>;createdAt:string;updatedAt:string;createdBy:string;assignmentLocked?:boolean;signature?:string;consent?:import('./inspection-consent').InspectionConsent;files?:PrivateFile[]}
 export type WorkflowAction = {id:string;sourceId:string;kind:'return_fees';reservationId:string;status:'pending'|'approved'|'rejected'|'completed';amountDh:number;createdAt:string;createdBy:string;decidedAt?:string;decidedBy?:string;decisionNote?:string;completedAt?:string;completedBy?:string}
 export type PrivateFile = {id:string;recordId:string;name:string;mime:string;size:number;createdAt:string}
 const f=(key:string,label:string,type:Field['type']='text',required=false,options?:string[]):Field=>({key,label,type,required,options})
@@ -56,7 +57,7 @@ export function parseOperation(kind:OperationKind,raw:unknown){
 export type OperationsCatalog = {
  vehicles:{id:string;brand:string;model:string;registration_number:string}[]
  customers:{id:string;full_name:string;phone:string}[]
- reservations:{id:string;booking_reference:string;customer_id:string;vehicle_id:string;partner_operation_id?:string|null;updated_at?:string;status:string;pickup_at:string;return_at:string;total_amount:number;daily_rate_locked:number;customerName:string;vehicleName:string;registration:string;paid:number;simulated:number;payments?:{amount:number;direction:string;status:string;provider:string|null;received_at:string}[]}[]
+ reservations:{id:string;booking_reference:string;customer_id:string;vehicle_id:string;partner_operation_id?:string|null;updated_at?:string;status:string;pickup_at:string;return_at:string;total_amount:number;daily_rate_locked:number;franchise_assurance_amount?:number;customerName:string;vehicleName:string;registration:string;paid:number;simulated:number;payments?:{amount:number;direction:string;status:string;provider:string|null;metadata?:unknown;external_reference?:string|null;received_at:string}[]}[]
 }
 export type AgencyAlert={id:string;severity:'urgent'|'warning'|'info';title:string;detail:string;href:string;action?:string}
 export function agencyAlerts(c:OperationsCatalog,records:Operation[],signedReservations:string[],now=new Date(),workflows:WorkflowAction[]=[],owner=false):AgencyAlert[]{
@@ -102,7 +103,7 @@ export function financeReport(c:OperationsCatalog,records:Operation[],from='',to
  const within=(v:string)=>Boolean(v)&&(!from||v.slice(0,10)>=from)&&(!to||v.slice(0,10)<=to)
  const rows=c.vehicles.map(v=>({id:v.id,name:`${v.brand} ${v.model}`,registration:v.registration_number,revenue:0,cost:0,cashCost:0,days:0}))
  rows.push({id:'partners',name:'Véhicules partenaires',registration:'',revenue:0,cost:0,cashCost:0,days:0},{id:'general',name:'Frais généraux',registration:'',revenue:0,cost:0,cashCost:0,days:0})
- for(const r of c.reservations){const partner=Boolean(r.partner_operation_id);const row=rows.find(x=>x.id===(partner?'partners':r.vehicle_id));if(!row)continue;row.revenue+=(r.payments?r.payments.filter(p=>p.status==='completed'&&p.provider!=='demo'&&within(p.received_at)).reduce((n,p)=>n+p.amount*(p.direction==='refund'?-1:1),0):within(r.pickup_at)?r.paid:0);if(!['cancelled','pending'].includes(r.status)&&within(r.pickup_at))row.days+=Math.max(1,Math.ceil((Date.parse(r.return_at)-Date.parse(r.pickup_at))/86400000))}
+ for(const r of c.reservations){const partner=Boolean(r.partner_operation_id);const row=rows.find(x=>x.id===(partner?'partners':r.vehicle_id));if(!row)continue;row.revenue+=(r.payments?r.payments.filter(p=>p.status==='completed'&&isRealPayment(p)&&within(p.received_at)).reduce((n,p)=>n+p.amount*(p.direction==='refund'?-1:1),0):within(r.pickup_at)?r.paid:0);if(!['cancelled','pending'].includes(r.status)&&within(r.pickup_at))row.days+=Math.max(1,Math.ceil((Date.parse(r.return_at)-Date.parse(r.pickup_at))/86400000))}
  for(const op of records){const d=op.data;if(['expense','maintenance'].includes(op.kind)&&d.status!=='Annulé'&&within(String(d.date))){const row=rows.find(x=>x.id===(d.vehicleId||'general'));if(row){row.cost+=Number(d.amount||0);if(d.paid)row.cashCost+=Number(d.amount||0)}}
   if(op.kind==='partner'&&d.status!=='Annulé'&&within(String(d.startAt))){const row=rows.find(x=>x.id==='partners')!;row.cost+=Number(d.amount||0);row.cashCost+=Number(d.paidAmount||0)}
   if(op.kind==='extraPayment'&&within(String(d.date))){const r=c.reservations.find(r=>r.id===d.reservationId),partner=Boolean(r?.partner_operation_id),row=rows.find(x=>x.id===(partner?'partners':r?.vehicle_id));if(row)row.revenue+=Number(d.amount)*(d.direction==='Remboursement'?-1:1)}
