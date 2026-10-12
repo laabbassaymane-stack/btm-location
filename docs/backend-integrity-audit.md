@@ -1,6 +1,6 @@
 # Backend handover integrity
 
-Base checked: `180c874cb4167f52c5580b0d9ca5e96ec32368fe`, latest `origin/codex/integrate-admin-vehicle` at checkout. PR #15 and #16 are included. No redesign files are included.
+Original audit base: `180c874cb4167f52c5580b0d9ca5e96ec32368fe`. The security change was rebased on integration commit `b1f6e43` (PR #22 included) on 12 October 2026. The PR changes backend integrity only; the existing tours and signed-contract reader are retained.
 
 ## Findings compared with the base
 
@@ -56,3 +56,13 @@ The regression suite applies every production migration, reproduces the original
 `test:team` now prepares/signs both documents through real HTTP endpoints when a local Supabase stack is available. The existing guarantee/handover SQL and partner database tests include trusted document fixtures so they continue to isolate their original ledger/partner assertions.
 
 Build, TypeScript, unit tests, isolated PostgreSQL/Route Handler regressions, operations/signatures/partner suites, and invoice PostgreSQL rollback checks are run locally. Full Docker-backed `test:db` and `test:team` cannot run on this machine because Docker/Podman is unavailable; run them before merge/deployment in a suitable environment.
+
+## Review validation — 12 October 2026
+
+- 57 application tests and 27 isolated PostgreSQL/Route Handler regressions passed on the integrated base.
+- Production webpack build including TypeScript passed. Operations, signatures, partner API/database and PostgreSQL invoice rollback suites passed.
+- `test:db` exited 1 before assertions: connection refused at `127.0.0.1:54322`.
+- `test:team` exited 1 before assertions: Supabase status reports Docker command not found, and Podman also not found. These are unavailable environment checks, not successful Docker tests.
+- Run `supabase start`, `supabase migration up --local`, `npm run test:db` and `npm run test:team` on a Docker-capable machine before merge. Do not point tests at a hosted project.
+- Dependency audit reports eight high-severity entries in the existing shadcn/tooling dependency tree. No dependency remediation is included in this business-integrity change; these alerts remain a separate review item.
+- No hosted data or migration was accessed or changed during validation. Completed TEST WEDN remains outside all test fixtures.
