@@ -1,4 +1,5 @@
 import 'server-only'
+import {isRealPayment} from './real-payment'
 import { createAdminClient } from './supabase/admin'
 import { publicContent } from './cms-store'
 import { freezeContractBooking, hasPreparedContract } from './contract-store'
@@ -38,11 +39,11 @@ export async function loadAmendment(request:Request) {
     const unavailable=new Set([...reservations.data.map(x=>({vehicle_id:x.fleet_vehicle_id})),...holds.data,...blocks.data].map(item=>item.vehicle_id))
     return Response.json({availability:Object.fromEntries(vehicles.data.map(v=>[v.id,v.status==='active'&&!unavailable.has(v.id)]))},{headers})
   }
-  const payments=await db.from('payments').select('amount,direction,status').eq('reservation_id',id)
+  const payments=await db.from('payments').select('amount,direction,status,provider,metadata,external_reference').eq('reservation_id',id)
   const vehicle=await db.from('vehicles').select('brand,model,registration_number').eq('id',booking.vehicle_id).single()
   if(vehicle.error)return response('Impossible de charger le véhicule réservé.',503)
   if(payments.error)return response('Paiements indisponibles.',503)
-  const paid=payments.data.filter(p=>p.status==='completed').reduce((sum,p)=>sum+(p.direction==='refund'?-p.amount:p.amount),0)
+  const paid=payments.data.filter(p=>p.status==='completed'&&isRealPayment(p)).reduce((sum,p)=>sum+(p.direction==='refund'?-p.amount:p.amount),0)
   return Response.json({current:{id,reference:booking.booking_reference,updatedAt:booking.updated_at,status:booking.status,
     vehicleId:booking.vehicle_id,vehicleLabel:`${vehicle.data.brand} ${vehicle.data.model} · ${vehicle.data.registration_number}`,pickupAt:booking.pickup_at,returnAt:booking.return_at,pickupLocation:booking.pickup_location,returnLocation:booking.return_location,
     deliveryAddress:booking.delivery_address??'',flightNumber:booking.flight_number??'',optionIds:(Array.isArray(booking.selected_options)?booking.selected_options:[]).flatMap(item=>item&&typeof item==='object'&&!Array.isArray(item)&&typeof item.id==='string'?[item.id]:[]),
@@ -86,12 +87,12 @@ export async function saveAmendment(request:Request,actor:string) {
     return response('Le dossier a changé. Fermez puis rouvrez la modification.')
   }
   const [content,vehicle,payments,holds]=await Promise.all([publicContent(),db.from('vehicles').select('daily_rate,security_deposit,status').eq('id',input.vehicleId).single(),
-    db.from('payments').select('amount,direction,status').eq('reservation_id',booking.id),
+    db.from('payments').select('amount,direction,status,provider,metadata,external_reference').eq('reservation_id',booking.id),
     db.from('reservation_holds').select('id').eq('reservation_id',booking.id).is('released_at',null).gt('expires_at',new Date().toISOString())])
   if(vehicle.error||vehicle.data.status!=='active')return response('Véhicule indisponible.')
   if(payments.error||holds.error)return response('Impossible de vérifier les paiements.',503)
   if(payments.data.some(p=>p.status==='pending')||(booking.status==='pending'&&holds.data.length))return response('Un paiement ou checkout est en cours. Terminez-le ou attendez son expiration avant de modifier.')
-  const paid=payments.data.filter(p=>p.status==='completed').reduce((sum,p)=>sum+(p.direction==='refund'?-p.amount:p.amount),0)
+  const paid=payments.data.filter(p=>p.status==='completed'&&isRealPayment(p)).reduce((sum,p)=>sum+(p.direction==='refund'?-p.amount:p.amount),0)
   let quote
   try{
     if(booking.payment_mode!==null&&!['deposit','full'].includes(booking.payment_mode))return response('Mode de paiement du dossier invalide.',409)

@@ -1,19 +1,23 @@
+import {isRealPayment} from '@/lib/real-payment'
 import {BackendError,validOrigin} from '@/lib/admin-backend'
 import {cmsError} from '../content/route'
-import {operationsActor,requireOperationAccess,operationsCatalog,operationRecords,operationById,operationFiles,saveOperation,removeOperation,signedReservationIds,invoiceSettings,saveInvoiceSettings,invoiceDraft,workflowActions,workflowForSource,decideWorkflowAction,collectWorkflowAction} from '@/lib/operations-store'
-import {agencyAlerts,financeReport,isOperationKind,operationModules,csvCell,type Operation} from '@/lib/operations'
+import {operationsActor,requireOperationAccess,operationsCatalog,operationRecords,operationById,operationFiles,saveOperation,syncDepartureInspectionEvidence,reconsentDepartureInspection,removeOperation,signedReservationIds,invoiceSettings,saveInvoiceSettings,invoiceDraft,workflowActions,workflowForSource,decideWorkflowAction,collectWorkflowAction} from '@/lib/operations-store'
+import {agencyAlerts,financeReport,isOperationKind,operationModules,csvCell} from '@/lib/operations'
 import {saveContractDetails,preparedContractDetails} from '@/lib/contract-store'
 import {createAdminClient} from '@/lib/supabase/admin'
 import {casablancaTimeToIso} from '@/lib/casablanca-time'
 import {assignPartnerVehicle,releasePartnerVehicle} from '@/lib/partner-assignment-store'
 import {randomUUID} from 'node:crypto'
+import {handoverBinding} from '@/lib/handover-evidence'
+import {inspectionDocumentHash} from '@/lib/inspection-consent'
+import {query} from '@/lib/cms-store'
 export const runtime='nodejs'
 const headers={'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'}
 export async function GET(request:Request){try{
  const actor=await operationsActor(),url=new URL(request.url),mode=url.searchParams.get('mode'),kind=url.searchParams.get('kind'),id=url.searchParams.get('id')
  if(mode==='invoiceSettings'){if(actor.role!=='owner')throw new BackendError('Accès réservé au propriétaire.',403);return Response.json(await invoiceSettings(),{headers})}
  if(mode==='invoiceDraft'){if(actor.role!=='owner')throw new BackendError('Accès réservé au propriétaire.',403);return Response.json(await invoiceDraft(url.searchParams.get('reservation')??''),{headers})}
- if(id){const record=await operationById(id);requireOperationAccess(actor,record.kind);return Response.json({record:{...record,files:await operationFiles(id)},workflow:record.kind==='inspection'?await workflowForSource(id):undefined},{headers})}
+ if(id){const record=await operationById(id);requireOperationAccess(actor,record.kind);const catalog=record.kind==='inspection'?await operationsCatalog():undefined;if(catalog)await syncDepartureInspectionEvidence(record,catalog);const reservation=catalog?.reservations.find(row=>row.id===record.data.reservationId);return Response.json({record:{...record,files:await operationFiles(id),...(record.kind==='inspection'?{documentHash:inspectionDocumentHash(record.data,await query('SELECT * FROM agency_private_files WHERE record_id=$1 ORDER BY id',[id]),reservation?handoverBinding({...reservation,franchise_assurance_amount:reservation.franchise_assurance_amount??0}):record.consent?.bookingBinding)}:{})},workflow:record.kind==='inspection'?await workflowForSource(id):undefined},{headers})}
  if(kind){if(!isOperationKind(kind))throw new BackendError('Module introuvable.',404);requireOperationAccess(actor,kind);return Response.json({items:await operationRecords(kind)},{headers})}
  const catalog=await operationsCatalog(),all=await operationRecords(),visible=all.filter(x=>!operationModules[x.kind].ownerOnly||actor.role==='owner')
  // Show the actual allocated partner car in operational screens without exposing partner costs.
@@ -26,7 +30,7 @@ export async function GET(request:Request){try{
   if(mode==='finance')return Response.json({rows,from,to},{headers})
   const scope=url.searchParams.get('scope')??'finance';let matrix:unknown[][]
   if(scope==='finance')matrix=[['Véhicule','Immatriculation','Encaissements réels DH','Coûts engagés DH','Coûts payés DH','Marge de suivi DH','Jours réservés'],...rows.map(r=>[r.name,r.registration,r.revenue,r.cost,r.cashCost,r.margin,r.days])]
-  else if(scope==='payments'){const db=createAdminClient(),p=await db.from('payments').select('id,reservation_id,received_at,amount,direction,status,method,provider');if(p.error)throw new BackendError('Export indisponible.',503);matrix=[['Référence','Date','Montant DH','Sens','Statut','Mode','Prestataire'],...p.data.filter(x=>x.provider!=='demo'&&(!from||x.received_at.slice(0,10)>=from)&&(!to||x.received_at.slice(0,10)<=to)).map(x=>[catalog.reservations.find(r=>r.id===x.reservation_id)?.booking_reference,x.received_at,x.amount,x.direction,x.status,x.method,x.provider])]}
+  else if(scope==='payments'){const db=createAdminClient(),p=await db.from('payments').select('id,reservation_id,received_at,amount,direction,status,method,provider,metadata');if(p.error)throw new BackendError('Export indisponible.',503);matrix=[['Référence','Date','Montant DH','Sens','Statut','Mode','Prestataire'],...p.data.filter(x=>isRealPayment(x)&&(!from||x.received_at.slice(0,10)>=from)&&(!to||x.received_at.slice(0,10)<=to)).map(x=>[catalog.reservations.find(r=>r.id===x.reservation_id)?.booking_reference,x.received_at,x.amount,x.direction,x.status,x.method,x.provider])]}
   else if(isOperationKind(scope)){requireOperationAccess(actor,scope);const fields=operationModules[scope].fields;matrix=[['Identifiant',...fields.map(f=>f.label),...(scope==='invoice'?['N° facture','Total DH','HT DH','Taxe DH']:[])],...all.filter(x=>x.kind===scope&&(!from||String(x.data.date||x.createdAt).slice(0,10)>=from)&&(!to||String(x.data.date||x.createdAt).slice(0,10)<=to)).map(x=>[x.id,...fields.map(f=>f.type==='reservation'?catalog.reservations.find(r=>r.id===x.data[f.key])?.booking_reference??x.data[f.key]:f.type==='vehicle'?catalog.vehicles.find(v=>v.id===x.data[f.key])?.registration_number??x.data[f.key]:x.data[f.key]),...(scope==='invoice'?[x.data.number,x.data.total,x.data.net,x.data.tax]:[])])]}
   else throw new BackendError('Export inconnu.',400)
   return new Response('\ufeff'+matrix.map(row=>row.map(csvCell).join(';')).join('\r\n'),{headers:{...headers,'Content-Type':'text/csv; charset=utf-8','Content-Disposition':`attachment; filename="BTM-${scope}.csv"`}})
@@ -36,6 +40,7 @@ export async function GET(request:Request){try{
 export async function PUT(request:Request){if(!validOrigin(request))return Response.json({message:'Origine non autorisée.'},{status:403});try{
  const actor=await operationsActor(),raw=await request.text();if(raw.length>500000)throw new BackendError('Dossier trop volumineux.',413);const body=JSON.parse(raw)
  if(!isOperationKind(body.kind))throw new BackendError('Module introuvable.',404);requireOperationAccess(actor,body.kind)
+ if(body.action==='reconsentDeparture'){if(body.kind!=='inspection')throw new BackendError('Action invalide.',400);return Response.json({record:await reconsentDepartureInspection(actor,body,await operationsCatalog())},{headers})}
  if(body.action==='decideReturnFees'){if(body.kind!=='inspection'||!['approved','rejected'].includes(body.decision))throw new BackendError('Décision invalide.',400);return Response.json({workflow:await decideWorkflowAction(actor,String(body.workflowId),body.decision,String(body.note??''))},{headers})}
  if(body.action==='collectReturnFees'){if(body.kind!=='inspection')throw new BackendError('Action invalide.',400);return Response.json(await collectWorkflowAction(actor,String(body.workflowId),{method:body.method,reference:body.reference,confirmed:body.confirmed}),{headers})}
  if(body.action==='settings'){if(body.kind!=='invoice')throw new BackendError('Action invalide.',400);return Response.json(await saveInvoiceSettings(actor,body.data,body.revision),{headers})}
@@ -54,7 +59,7 @@ export async function PUT(request:Request){if(!validOrigin(request))return Respo
   await saveContractDetails(reservation,{...saved,vehicleName:String(record.data.vehicleName),registration:String(record.data.registration),insuranceExcess:String(record.data.insuranceExcess),partnerAgency:String(record.data.partnerAgency),partnerContact:String(record.data.partnerContact),partnerAuthorization:String(record.data.partnerAuthorization)})
   return Response.json({message:'Véhicule partenaire repris dans le contrat BTM DRIVE.'},{headers})
  }
- body.id=typeof body.id==='string'?body.id:randomUUID();let record=await saveOperation(actor,body.kind,body,await operationsCatalog())
+ body.id=typeof body.id==='string'?body.id:randomUUID();const record=await saveOperation(actor,body.kind,body,await operationsCatalog())
  if(record.kind==='maintenance'){
   // Use the existing Supabase blocking calendar, so public bookings also see the immobilisation.
   const db=createAdminClient(),existing=await db.from('vehicle_blocks').select('*').eq('id',record.id).maybeSingle();if(existing.error)throw new BackendError('Dossier enregistré, mais calendrier des immobilisations indisponible. Réessayez.',503)

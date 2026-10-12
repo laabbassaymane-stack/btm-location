@@ -17,6 +17,9 @@ select is(has_table_privilege('authenticated','public.guarantee_entries','INSERT
 select is(has_table_privilege('authenticated','public.guarantee_entries','UPDATE'),false,'staff cannot directly overwrite funds');
 select is(has_table_privilege('authenticated','public.guarantee_entries','DELETE'),false,'staff cannot delete ledger history');
 select is(has_function_privilege('anon','public.manage_franchise_assurance(jsonb)','EXECUTE'),false,'public cannot manage guarantee funds');
+-- Trusted document fixtures isolate this ledger test; full authenticated signing is tested by test:integrity.
+select public.record_handover_evidence(r.id,'contract',gen_random_uuid(),repeat('d',64),public.handover_booking_binding(r),'{"driverIssued":"2020-01-01","driverExpiry":"2099-01-01","hasSecond":false}') from public.reservations r where r.id='74000000-0000-4000-8000-000000000001';
+select public.record_handover_evidence(r.id,'departure_inspection',gen_random_uuid(),repeat('e',64),public.handover_booking_binding(r),'{}') from public.reservations r where r.id='74000000-0000-4000-8000-000000000001';
 set local role authenticated;
 set local request.jwt.claim.sub='71000000-0000-4000-8000-000000000001';
 select lives_ok($$select pg_temp.guarantee_call(1,'collect',400)$$,'staff independently receives cash');

@@ -1,5 +1,15 @@
 # Backend contract tests
 
+`npm test` also runs `npm run test:integrity`: an in-memory PostgreSQL regression
+suite applying every migration and calling the authenticated handover RPCs and
+real server Route Handlers without the UI. It uses pinned dev-only PGlite and
+fresh disposable CMS data, never a remote Supabase project. Historical demo
+rows are seeded fixtures only; no simulated payment endpoint is executed.
+Apply `20261010220000_backend_handover_integrity.sql` locally before `test:db`
+and `test:team`. The latter prepares and signs the contract and departure via
+HTTP before checking handover funds. See `docs/backend-integrity-audit.md` for
+the split-database evidence protocol, legacy consent and rollout order.
+
 Run signature storage, immutability, concurrency, consent, changed-booking checks and PDF generation with:
 
 ```powershell

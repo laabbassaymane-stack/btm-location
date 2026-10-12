@@ -8,7 +8,12 @@ insert into public.customers(id,full_name,phone) values('83000000-0000-4000-8000
 insert into public.reservations(id,customer_id,vehicle_id,pickup_at,return_at,pickup_location,return_location,daily_rate_locked,total_amount,pricing_snapshot) values('84000000-0000-4000-8000-000000000001','83000000-0000-4000-8000-000000000001','82000000-0000-4000-8000-000000000001',now()+interval '10 days',now()+interval '13 days','agency','agency',100,300,'{"checkoutMethod":"pay_later"}');
 set local role authenticated;
 set local request.jwt.claim.sub='81000000-0000-4000-8000-000000000001';
-select lives_ok($$select public.staff_update_reservation('84000000-0000-4000-8000-000000000001','confirmed',null)$$,'staff can confirm pay-later booking before receiving money');
+select lives_ok($select public.staff_update_reservation('84000000-0000-4000-8000-000000000001','confirmed',null)$,'staff can confirm pay-later booking before receiving money');
+reset role;
+-- Trusted document fixtures isolate this ledger test; full authenticated signing is tested by test:integrity.
+select public.record_handover_evidence(r.id,'contract',gen_random_uuid(),repeat('d',64),public.handover_booking_binding(r),'{"driverIssued":"2020-01-01","driverExpiry":"2099-01-01","hasSecond":false}') from public.reservations r where r.id='84000000-0000-4000-8000-000000000001';
+select public.record_handover_evidence(r.id,'departure_inspection',gen_random_uuid(),repeat('e',64),public.handover_booking_binding(r),'{}') from public.reservations r where r.id='84000000-0000-4000-8000-000000000001';
+set local role authenticated;
 select throws_ok($$select public.staff_update_reservation('84000000-0000-4000-8000-000000000001','in_progress',null)$$,'P0001','franchise_assurance_required','handover requires guarantee first');
 select public.manage_franchise_assurance('{"reservationId":"84000000-0000-4000-8000-000000000001","requestKey":"85000000-0000-4000-8000-000000000001","action":"collect","amountDh":1000,"method":"cash","reason":"TEST full guarantee received"}');
 select throws_ok($$select public.staff_update_reservation('84000000-0000-4000-8000-000000000001','in_progress',null)$$,'P0001','rental_balance_required','full guarantee alone cannot unlock handover');

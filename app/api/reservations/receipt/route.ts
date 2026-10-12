@@ -1,3 +1,4 @@
+import {isRealPayment} from '@/lib/real-payment'
 import { PDFDocument, rgb } from 'pdf-lib'
 import * as fontkit from '@pdf-lib/fontkit'
 import { readFile } from 'node:fs/promises'
@@ -72,7 +73,7 @@ export async function GET(request: Request) {
 
   const { data: payments, error: paymentsError } = await supabase
     .from('payments')
-    .select('id, amount, direction, status, external_reference, received_at, completed_at, receipt_snapshot')
+    .select('id, amount, direction, status, external_reference, received_at, completed_at, receipt_snapshot, provider, metadata')
     .eq('reservation_id', booking.id)
     .eq('status', 'completed')
     .order('received_at', { ascending: false })
@@ -89,14 +90,14 @@ export async function GET(request: Request) {
     return Response.json({ message: 'Aucun paiement validé.' }, { status: 404 })
   }
 
-  const snapshot = payment.receipt_snapshot as (Partial<ReceiptReservation> & {paidDh?:number;requiredDh?:number;heldDh?:number}) | null
+  const snapshot = payment.receipt_snapshot as (Partial<ReceiptReservation> & {paidDh?:number;requiredDh?:number;heldDh?:number;realPaymentBalanceVersion?:number}) | null
   if (snapshot) booking = { ...booking, ...snapshot, id:booking.id }
-  const netPaid = snapshot?.paidDh ?? (payments ?? []).reduce(
+  const netPaid = snapshot?.realPaymentBalanceVersion===1&&snapshot.paidDh!==undefined?snapshot.paidDh:(payments??[]).filter(isRealPayment).filter(item=>!snapshot||Date.parse(item.completed_at??item.received_at)<=Date.parse(payment.completed_at??payment.received_at)).reduce(
     (sum, item) => sum + (item.direction === 'refund' ? -item.amount : item.amount),
     0
   )
   const refunded = netPaid <= 0
-  const demo = (payment.external_reference ?? '').startsWith('DEMO-')
+  const demo = !entry&&!isRealPayment(payments!.find(item=>item.id===payment.id)!)
 
   const document = await PDFDocument.create()
   document.registerFontkit(pdfFontkit)

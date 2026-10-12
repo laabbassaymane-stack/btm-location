@@ -9,6 +9,7 @@ export function parseManualPayment(value:unknown) {
   const reference = typeof input.reference === 'string' ? input.reference.trim() : ''
   const notes = typeof input.notes === 'string' ? input.notes.trim() : ''
   if (reference.length > 120 || notes.length > 1000 || /[\u0000-\u001f]/.test(reference)) throw new Error('Référence ou note invalide.')
+  if(reference.toUpperCase().startsWith('DEMO-'))throw new Error('Cette référence est réservée aux anciens paiements de démonstration.')
   if (input.method !== 'cash' && reference.length < 3) throw new Error('Une référence bancaire ou de terminal est obligatoire.')
   return { reservationId:String(input.reservationId), requestKey:String(input.requestKey), amountDh:amount, method:String(input.method), reference, notes }
 }
