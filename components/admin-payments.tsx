@@ -8,6 +8,7 @@ import { parseManualPayment, paymentMethods, type PaymentAudit } from '@/lib/man
 import { AdminHeading, AdminMessage, useAdmin } from './admin-shell'
 import { useContentReveal } from '@/lib/use-content-reveal'
 import { FranchiseAssurancePanel } from './franchise-assurance-panel'
+import {remainingAmountInput} from '@/lib/practical-prefill'
 import { PaymentAdjustmentsPanel } from './payment-adjustments-panel'
 
 type Draft={reservationId:string;amount:string;method:string;reference:string;notes:string;requestKey:string}
@@ -26,7 +27,7 @@ export function PaymentsView(){
   const [draft,setDraft]=useState<Draft|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[message,setMessage]=useState('')
   const [busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false),[query,setQuery]=useState(''),[confirmed,setConfirmed]=useState(false)
   const [selected,setSelected]=useState<StaffPayment|null>(null),[reason,setReason]=useState(''),[audit,setAudit]=useState<PaymentAudit[]>([])
-  const submitting=useRef(false)
+  const submitting=useRef(false),initialRentalApplied=useRef(false)
   const detail=useContentReveal<HTMLDivElement>()
   const auditId=useRef<string|null>(null)
   const storageKey=`btm-payment-attempt:${user?.id}`
@@ -38,8 +39,9 @@ export function PaymentsView(){
   }
   useEffect(()=>{if(!user)return;void refresh();try{const pending=sessionStorage.getItem(storageKey);if(pending){const restored=JSON.parse(pending);parseManualPayment({...restored,amountDh:Number(restored.amount)});setDraft(restored);setUncertain(true);setMessage('Une tentative précédente doit être vérifiée. Réessayez avec les mêmes informations : aucun doublon ne sera créé.')}else setDraft(fresh())}catch{setDraft(fresh())}},[user?.id])
   useEffect(()=>{const reservation=new URLSearchParams(window.location.search).get('reservation');if(reservation)setGuaranteeBooking(reservation)},[])
-  function edit(key:keyof Draft,value:string){if(draft&&!busy&&!uncertain){setDraft({...draft,[key]:value,requestKey:crypto.randomUUID()});setConfirmed(false);setMessage('')}}
+  function edit(key:keyof Draft,value:string){if(draft&&!busy&&!uncertain){const selected=key==='reservationId'?bookings.find(b=>b.id===value):undefined;setDraft({...draft,[key]:value,...(key==='reservationId'?{amount:selected?remainingAmountInput(selected.totalDh,selected.paidDh,pendingFor(selected.id)):'',reference:'',notes:''}:{}),requestKey:crypto.randomUUID()});setConfirmed(false);setMessage('')}}
   const pendingFor=(id:string)=>items.filter(p=>p.reservationId===id&&p.status==='pending').reduce((sum,p)=>sum+p.amountDh,0)
+  useEffect(()=>{if(initialRentalApplied.current)return;if(uncertain){initialRentalApplied.current=true;return}if(loading||!draft||error)return;const target=new URLSearchParams(window.location.search).get('reservation');if(!target)return;initialRentalApplied.current=true;if(draft.reservationId||draft.amount||draft.reference||draft.notes)return;const selected=bookings.find(b=>b.id===target&&b.status!=='cancelled');if(!selected)return;setDraft({...draft,reservationId:target,amount:remainingAmountInput(selected.totalDh,selected.paidDh,pendingFor(target)),requestKey:crypto.randomUUID()});setConfirmed(false)},[loading,draft,bookings,items,uncertain,error])
   const booking=bookings.find(b=>b.id===draft?.reservationId)
   const remaining=booking?Math.max(0,booking.totalDh-booking.paidDh):0
   const collectible=booking?Math.max(0,remaining-pendingFor(booking.id)):0
@@ -70,6 +72,7 @@ export function PaymentsView(){
         <label>Référence {draft.method==='cash'?'(facultative)':'(obligatoire)'}<input required={draft.method!=='cash'} minLength={draft.method==='cash'?undefined:3} maxLength={120} value={draft.reference} onChange={e=>edit('reference',e.target.value)}/></label>
         <label style={{gridColumn:'1 / -1'}}>Note (facultative)<textarea maxLength={1000} rows={2} value={draft.notes} onChange={e=>edit('notes',e.target.value)}/></label>
       </div><label><input type="checkbox" required checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>{draft.method==='transfer'?'Je confirme la référence annoncée. Ce virement reste à vérifier.':'Je confirme que ce montant a effectivement été reçu par l’agence.'}</label></fieldset>
+      {booking&&<p className="cb-help">Le montant est prérempli depuis le solde disponible. Modifiez-le pour un règlement partiel ; confirmez uniquement le montant réellement reçu ou annoncé.</p>}
       {booking&&<p>Total : {moneyDh(booking.totalDh)} · Payé : {moneyDh(booking.paidDh)} · En attente : {moneyDh(pendingFor(booking.id))} · Disponible à encaisser : {moneyDh(collectible)}</p>}
       <p className="cb-help">Un virement annoncé n’est pas un encaissement. Vérifiez sa réception sur le compte bancaire avant validation. La franchise assurance est séparée : ne la saisissez pas ici.</p>
       <button className="cb-button cb-button-primary" disabled={busy||loading||Boolean(error)||!draft.reservationId||(!uncertain&&Number(draft.amount)>collectible)}>{busy?'Enregistrement…':uncertain?'Réessayer la même tentative':draft.method==='transfer'?'Enregistrer le virement à vérifier':'Enregistrer le paiement reçu'}</button>

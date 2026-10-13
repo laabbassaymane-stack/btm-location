@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { adminClient, AdminRequestError } from '@/lib/admin-client'
 import { moneyDh } from '@/lib/admin-types'
 import { parseGuaranteeInput, type GuaranteeData, type GuaranteeInput, type GuaranteeAction } from '@/lib/franchise-assurance'
+import {remainingAmountInput} from '@/lib/practical-prefill'
 import { useAdmin } from './admin-shell'
 
 const actions:Record<GuaranteeAction,string>={collect:'Enregistrer la réception',return:'Enregistrer la restitution',verify:'Confirmer la réception bancaire',refuse:'Refuser le virement',request_deduction:'Demander une retenue au propriétaire',approve_deduction:'Approuver la retenue',reject_deduction:'Refuser la retenue'}
@@ -14,16 +15,17 @@ export function FranchiseAssurancePanel({reservationId,onChanged}:{reservationId
   const [data,setData]=useState<GuaranteeData|null>(null),[error,setError]=useState(''),[message,setMessage]=useState('')
   const [action,setAction]=useState<GuaranteeAction>('collect'),[target,setTarget]=useState(''),[amount,setAmount]=useState(''),[method,setMethod]=useState('cash'),[reference,setReference]=useState(''),[reason,setReason]=useState(''),[evidence,setEvidence]=useState(''),[confirmed,setConfirmed]=useState(false)
   const [busy,setBusy]=useState(false),[retry,setRetry]=useState<GuaranteeInput|null>(null)
-  const working=useRef(false),generation=useRef(0)
+  const working=useRef(false),generation=useRef(0),collectionPrefilled=useRef(false)
   const storageKey=`btm-guarantee-attempt:${user?.id}:${reservationId}`
   async function refresh(){const current=++generation.current;try{const next=await adminClient.franchiseAssurance(reservationId);if(current===generation.current){setData(next);setError('')}}catch(e){if(current===generation.current)setError((e as Error).message)}}
-  useEffect(()=>{setData(null);setError('');setRetry(null);setMessage('');void refresh();try{const stored=sessionStorage.getItem(storageKey);if(stored){const input=parseGuaranteeInput(JSON.parse(stored));if(input.reservationId===reservationId){setRetry(input);setMessage('Tentative à vérifier : réessayez les mêmes informations, sans doublon.')}}}catch{setError('La tentative sauvegardée est illisible. Vérifiez l’historique avant toute nouvelle saisie.')}return()=>{generation.current++}},[reservationId,user?.id])
+  useEffect(()=>{collectionPrefilled.current=false;setAmount('');setData(null);setError('');setRetry(null);setMessage('');void refresh();try{const stored=sessionStorage.getItem(storageKey);if(stored){const input=parseGuaranteeInput(JSON.parse(stored));if(input.reservationId===reservationId){setRetry(input);setMessage('Tentative à vérifier : réessayez les mêmes informations, sans doublon.')}}}catch{setError('La tentative sauvegardée est illisible. Vérifiez l’historique avant toute nouvelle saisie.')}return()=>{generation.current++}},[reservationId,user?.id])
   useEffect(()=>{const handle=(event:Event)=>{if((event as CustomEvent<{reservationId?:string}>).detail?.reservationId===reservationId)void refresh()};window.addEventListener('btm:reservation-updated',handle);return()=>window.removeEventListener('btm:reservation-updated',handle)},[reservationId])
-  function choose(next:GuaranteeAction,id=''){if(busy||retry)return;setAction(next);setTarget(id);setReason('');setEvidence('');setAmount('');setReference('');setMethod('cash');setConfirmed(false);setMessage('')}
+  function choose(next:GuaranteeAction,id=''){if(busy||retry)return;setAction(next);setTarget(id);setReason('');setEvidence('');setAmount(next==='collect'&&data?remainingAmountInput(data.requiredDh,data.receivedDh,data.pendingDh):'');setReference('');setMethod('cash');setConfirmed(false);setMessage('')}
+  useEffect(()=>{if(!data||busy)return;if(retry){collectionPrefilled.current=true;return}if(collectionPrefilled.current)return;collectionPrefilled.current=true;if(action==='collect'&&!amount)setAmount(remainingAmountInput(data.requiredDh,data.receivedDh,data.pendingDh))},[data,retry,busy,action,amount])
   async function submit(event:FormEvent){event.preventDefault();if(working.current)return;let input:GuaranteeInput
     try{input=retry??parseGuaranteeInput({reservationId,requestKey:crypto.randomUUID(),action,targetId:target,amountDh:action==='return'?data?.heldDh:Number(amount),method,reference,reason,evidence})}catch(e){setMessage((e as Error).message);return}
     working.current=true;setBusy(true);setMessage('')
-    try{sessionStorage.setItem(storageKey,JSON.stringify(input));setRetry(input);await adminClient.manageFranchiseAssurance(input);sessionStorage.removeItem(storageKey);setRetry(null);setReason('');setAmount('');setReference('');setEvidence('');setConfirmed(false);setTarget('');setAction('collect');setMessage('Opération enregistrée. Le solde de location est inchangé.');await refresh();onChanged?.()}
+    try{sessionStorage.setItem(storageKey,JSON.stringify(input));setRetry(input);await adminClient.manageFranchiseAssurance(input);sessionStorage.removeItem(storageKey);setRetry(null);collectionPrefilled.current=false;setReason('');setAmount('');setReference('');setEvidence('');setConfirmed(false);setTarget('');setAction('collect');setMessage('Opération enregistrée. Le solde de location est inchangé.');await refresh();onChanged?.()}
     catch(e){if(e instanceof AdminRequestError&&[400,403,404,409].includes(e.status)){sessionStorage.removeItem(storageKey);setRetry(null)}setMessage((e as Error).message)}finally{working.current=false;setBusy(false)}
   }
   const closed=data&&['completed','cancelled'].includes(data.bookingStatus)
