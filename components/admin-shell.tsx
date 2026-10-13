@@ -2,7 +2,7 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Bell, CalendarDays, CalendarRange, CarFront, CreditCard, LayoutDashboard, LogOut, Settings2, Users, UserRound, ChevronRight, PanelLeftClose, PanelLeftOpen, Plus, Search, Sun, Moon, MoreHorizontal, ArrowUpRight, AlertTriangle, CheckCircle2, Info, BookOpen } from 'lucide-react'
 import { adminClient, AdminRequestError } from '@/lib/admin-client'
 import type { StaffUser } from '@/lib/admin-types'
@@ -11,7 +11,7 @@ import { Avatar, BottomNav, BottomSheet, Button, CommandPalette, CountsProvider,
 import { AdminReservationCreate } from './admin-reservation-create'
 import { AdminOnboarding } from './admin-onboarding'
 
-type AdminContextValue = { user: StaffUser | null; loading: boolean; error: string; refresh: () => Promise<void> }
+type AdminContextValue = { user: StaffUser | null; loading: boolean; error: string; refresh: () => Promise<void>; acceptSession:(user:StaffUser)=>void }
 const AdminContext = createContext<AdminContextValue | null>(null)
 export function useAdmin() { const value = useContext(AdminContext); if (!value) throw new Error('AdminProvider manquant'); return value }
 
@@ -50,6 +50,8 @@ function AdminShellContent({ children }: { children: ReactNode }) {
   const [user,setUser] = useState<StaffUser | null>(null)
   const [loading,setLoading] = useState(true)
   const [error,setError] = useState('')
+  const sessionAttempt=useRef(0)
+  function acceptSession(next:StaffUser){sessionAttempt.current++;setUser(next);setError('');setLoading(false)}
   const [menuOpen,setMenuOpen] = useState(false)
   const [theme,setTheme] = useState<'dark'|'light'>('dark')
   const [collapsed,setCollapsed] = useState(false)
@@ -64,12 +66,14 @@ function AdminShellContent({ children }: { children: ReactNode }) {
   const pageTarget = useContentReveal()
   useEffect(() => { if (!loading && user) pageTarget.reveal() }, [pathname,loading,user,pageTarget.reveal])
   async function refresh() {
+    const attempt=++sessionAttempt.current
     setLoading(true)
-    try { const session = await adminClient.session(); setUser(session.user); setError('') }
+    try { const session = await adminClient.session(); if(attempt!==sessionAttempt.current)return;setUser(session.user); setError('') }
     catch (cause) {
+      if(attempt!==sessionAttempt.current)return
       setUser(null)
-      setError(cause instanceof AdminRequestError && cause.status === 503 ? cause.message : '')
-    } finally { setLoading(false) }
+      setError(cause instanceof AdminRequestError && [401,403].includes(cause.status) ? '' : cause instanceof Error?cause.message:'Session indisponible. Réessayez.')
+    } finally { if(attempt===sessionAttempt.current)setLoading(false) }
   }
   useEffect(() => {
     // An invited user is intentionally inactive. The management session check
@@ -77,7 +81,7 @@ function AdminShellContent({ children }: { children: ReactNode }) {
     if (pathname === '/gestion/activation') { setLoading(false); return }
     void refresh()
   }, [pathname])
-  useEffect(() => { if (!loading && !user && pathname !== '/gestion/connexion' && pathname !== '/gestion/activation') router.replace('/gestion/connexion') }, [loading,user,pathname,router])
+  useEffect(() => { if (!loading && !user && !error && pathname !== '/gestion/connexion' && pathname !== '/gestion/activation') router.replace('/gestion/connexion') }, [loading,user,error,pathname,router])
   useEffect(() => { setMenuOpen(false) }, [pathname])
 
   async function logout() {
@@ -98,8 +102,8 @@ function AdminShellContent({ children }: { children: ReactNode }) {
   const canCreate=visibleLinks.some(link=>link.href==='/gestion/reservations')
   function countFor(href:string){return href==='/gestion/alertes'?counts.alerts:href==='/gestion/notifications-financieres'?counts.financial:undefined}
   function navigation(mobile=false){return groups.map(group=>{const items=visibleLinks.filter(link=>group.hrefs.includes(link.href));return items.length?<div className={mobile?'cb-more-group':'cb-nav-group'} key={group.title}><h3>{group.title}</h3>{items.map(({href,label,icon:Icon})=><Link href={href} key={href} className="cb-nav-link" title={collapsed?label:undefined} aria-label={collapsed?label:undefined} aria-current={pathname===href?'page':undefined}><Icon size={17} aria-hidden="true"/><span className="cb-nav-label">{label}</span>{countFor(href)!==undefined&&<span className="cb-nav-count">{countFor(href)}</span>}</Link>)}</div>:null})}
-  return <AdminContext.Provider value={{ user, loading, error, refresh }}>
-    {isLogin ? children : loading ? <div className="cb-loading" role="status"><Skeleton/>Chargement de l’espace de gestion…</div> : !user ? <div className="cb-loading" role="status">Redirection vers la connexion…</div> :
+  return <AdminContext.Provider value={{ user, loading, error, refresh, acceptSession }}>
+    {isLogin ? children : loading ? <div className="cb-loading" role="status"><Skeleton/>Chargement de l’espace de gestion…</div> : !user ? <div className="cb-loading">{error?<><p role="alert">{error}</p><button className="cb-button cb-button-primary" type="button" onClick={()=>void refresh()}>Réessayer</button><Link href="/gestion/connexion">Revenir à la connexion</Link></>:<p role="status">Redirection vers la connexion…</p>}</div> :
     <div className="cb-app" data-carbone-theme={theme} data-collapsed={collapsed}>
       <aside className="cb-sidebar">
         <Link href="/gestion" className="cb-brand" aria-label="BTM DRIVE · Gestion"><Image src="/btm-drive-logo.jpg" alt="" width={40} height={40}/><span className="cb-brand-copy"><strong>BTM DRIVE</strong><small>ESPACE DE GESTION</small></span></Link>

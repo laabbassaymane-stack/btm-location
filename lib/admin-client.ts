@@ -1,3 +1,4 @@
+import { boundedJsonRequest } from './bounded-request'
 import type {
   StaffAccount,
   StaffClient,
@@ -24,7 +25,7 @@ async function request<T>(
   path: string,
   init?: RequestInit
 ): Promise<T> {
-  const response = await fetch(`/api/gestion/${path}`, {
+  const {response,body} = await boundedJsonRequest(`/api/gestion/${path}`, {
     ...init,
     credentials: 'same-origin',
     cache: 'no-store',
@@ -33,8 +34,6 @@ async function request<T>(
       ...init?.headers,
     },
   })
-
-  const body = await response.json().catch(() => ({}))
 
   if (!response.ok) {
     throw new AdminRequestError(
