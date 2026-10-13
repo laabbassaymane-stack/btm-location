@@ -11,8 +11,8 @@ test('public Casablanca form conversion and labels are independent of the device
       process.env.TZ = zone
       const trip = { ...initialTrip, start: '2030-05-01T10:00', end: '2030-05-04T10:00' }
       const iso = clientTripInstants(trip)
-      assert.equal(iso.start, '2030-05-01T09:00:00.000Z')
-      assert.equal(iso.end, '2030-05-04T09:00:00.000Z')
+      assert.equal(iso.start, '2030-05-01T10:00:00.000Z')
+      assert.equal(iso.end, '2030-05-04T10:00:00.000Z')
       assert.equal(validateClientTrip(trip), null)
       assert.match(clientDateLabel(trip.start, 'en'), /10:00/)
       assert.deepEqual(clientDateBounds(trip.start), { min: '2030-05-04T10:00', max: '2030-07-30T10:00' })

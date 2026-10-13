@@ -1,0 +1,4 @@
+export const MIN_RENTAL_DAYS = 3
+export const MAX_RENTAL_DAYS = 90
+export const MIN_RENTAL_MS = MIN_RENTAL_DAYS * 86_400_000
+export const MAX_RENTAL_MS = MAX_RENTAL_DAYS * 86_400_000

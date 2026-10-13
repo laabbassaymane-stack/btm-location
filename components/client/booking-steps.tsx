@@ -5,7 +5,7 @@ import {money, type Client, type Trip} from '@/lib/rental'
 import type {TranslationKey} from '@/lib/i18n'
 
 export const wizardStages = ['wizardTrip','wizardPlaces','wizardClient','wizardReview'] as const
-export const wizardErrorField = (error:TranslationKey|null) => ({errVehicle:'wizard-vehicle',errDates:'wizard-start',errPast:'wizard-start',errOrder:'wizard-end',errMinDays:'wizard-end',clientErrMaxDays:'wizard-end',clientErrClockTime:'wizard-start',errUnavailable:'wizard-vehicle',errAddress:'wizard-address',errName:'wizard-name',errPhone:'wizard-phone',errEmail:'wizard-email',errTerms:'wizard-terms'} as Record<string,string>)[error??'']
+export const wizardErrorField = (error:TranslationKey|null) => ({errVehicle:'wizard-vehicle',errDates:'wizard-start',errPast:'wizard-start',errOrder:'wizard-end',errMinDays:'wizard-end',clientErrMaxDays:'wizard-end',clientErrClockTime:'wizard-start',clientAvailabilityError:'wizard-vehicle',errUnavailable:'wizard-vehicle',errAddress:'wizard-address',errName:'wizard-name',errPhone:'wizard-phone',errEmail:'wizard-email',errTerms:'wizard-terms'} as Record<string,string>)[error??'']
 
 function FieldError({field,error}:{field:string;error:TranslationKey|null}){
  const {t}=useSite()
@@ -13,13 +13,13 @@ function FieldError({field,error}:{field:string;error:TranslationKey|null}){
 }
 function errorProps(field:string,error:TranslationKey|null){return {'aria-invalid':wizardErrorField(error)===field||undefined,'aria-describedby':wizardErrorField(error)===field?field+'-error':undefined}}
 
-export function BookingTripStep({slug,onSlug,trip,onTrip,error,availability,availabilityText,checking,onRetry}:{slug:string;onSlug:(slug:string)=>void;trip:Trip;onTrip:(trip:Trip)=>void;error:TranslationKey|null;availability:Record<string,boolean>|null;availabilityText:string;checking:boolean;onRetry:()=>void}){
+export function BookingTripStep({slug,onSlug,trip,onTrip,error,availability,availabilityText,checking,availabilityGood,canRetry,onRetry}:{slug:string;onSlug:(slug:string)=>void;trip:Trip;onTrip:(trip:Trip)=>void;error:TranslationKey|null;availability:Record<string,boolean>|null;availabilityText:string;checking:boolean;availabilityGood:boolean;canRetry:boolean;onRetry:()=>void}){
  const {t,vehicles}=useSite()
  return <><div className="form-grid">
   <label className="span-2" htmlFor="wizard-vehicle">{t('selectCar')}<select id="wizard-vehicle" value={slug} onChange={e=>onSlug(e.target.value)} {...errorProps('wizard-vehicle',error)}><option value="">{t('chooseCar')}</option>{vehicles.map(v=><option key={v.slug} value={v.slug}>{v.brand} {v.model} · {money(v.price)} / {t('clientPerDay')}{availability?.[v.slug]===false?' · '+t('unavailableForDates'):''}</option>)}</select><FieldError field="wizard-vehicle" error={error}/></label>
   <label htmlFor="wizard-start">{t('start')}<input id="wizard-start" type="datetime-local" value={trip.start} onChange={e=>onTrip({...trip,start:e.target.value})} {...errorProps('wizard-start',error)}/><FieldError field="wizard-start" error={error}/></label>
   <label htmlFor="wizard-end">{t('end')}<input id="wizard-end" type="datetime-local" value={trip.end} min={clientDateBounds(trip.start).min||undefined} max={clientDateBounds(trip.start).max||undefined} onChange={e=>onTrip({...trip,end:e.target.value})} {...errorProps('wizard-end',error)}/><FieldError field="wizard-end" error={error}/></label>
- </div><p className="muted">{t('clientDateRules')}</p><p className="availability-note" role="status">{availabilityText}</p>{!checking&&trip.start&&trip.end&&(availability===null||availability[slug]===undefined)&&<button type="button" className="btn btn-ghost" onClick={onRetry}>{t('clientRetryAvailability')}</button>}</>
+ </div><p className="muted">{t('clientDateRules')}</p><p className={`availability-note ${availabilityGood?'':'unavailable'}`} role="status">{availabilityText}</p>{!checking&&canRetry&&<button type="button" className="btn btn-ghost" onClick={onRetry}>{t('clientRetryAvailability')}</button>}</>
 }
 
 export function BookingPlacesStep({trip,onTrip,optionIds,onOptions,error}:{trip:Trip;onTrip:(trip:Trip)=>void;optionIds:string[];onOptions:(ids:string[])=>void;error:TranslationKey|null}){

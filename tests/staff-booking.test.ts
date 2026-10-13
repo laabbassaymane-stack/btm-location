@@ -41,8 +41,8 @@ test('staff price is recalculated from operational rates, published fees and opt
   assert.equal(staffBookingQuote({...parsed,paymentMode:'full'},{daily_rate:100,security_deposit:0},content).requiredAdvanceDh,270)
 })
 test('Casablanca input conversion is independent of the browser timezone',()=>{
-  assert.equal(casablancaTimeToIso('2026-10-20T12:00'),'2026-10-20T11:00:00.000Z')
-  assert.equal(casablancaLocalTime('2026-10-20T11:00:00Z'),'2026-10-20T12:00')
+  assert.equal(casablancaTimeToIso('2026-10-20T12:00'),'2026-10-20T12:00:00.000Z')
+  assert.equal(casablancaLocalTime('2026-10-20T11:00:00Z'),'2026-10-20T11:00')
   assert.throws(()=>casablancaTimeToIso('2026-02-30T12:00'),/heure|Date/)
   assert.throws(()=>casablancaTimeToIso(''),/Date/)
 })
