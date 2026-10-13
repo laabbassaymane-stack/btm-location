@@ -7,8 +7,10 @@ import { pdfFontBytes } from './pdf-font'
 import { receiptTextRuns } from './receipt-text'
 import { signatureDigest } from './agency-signature'
 import type { Contract } from './contract-types'
+import {paperSignedPdf} from './paper-contract-file'
 
 export async function contractPdf(contract:Contract){
+  if(contract.paperSignature){if(contract.paperSignature.documentHash!==signatureDigest(JSON.stringify({...contract,paperSignature:undefined})))throw new Error('Contract content integrity check failed');return paperSignedPdf(contract)}
   if(contract.clientSignature&&contract.clientSignature.documentHash!==signatureDigest(JSON.stringify({...contract,clientSignature:null})))throw new Error('Contract content integrity check failed')
   if(contract.templateVersion===2)return originalContractPdf(contract)
   const pdf=await PDFDocument.create();pdf.registerFontkit(fontkit)

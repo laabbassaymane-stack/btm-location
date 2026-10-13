@@ -4,7 +4,7 @@ import {contractFields,contractPaperFields,missingContractDetails,type ContractD
 import {useContentReveal} from '@/lib/use-content-reveal'
 import {contractDateInput} from '@/lib/signature-workflow'
 
-type SignedContract={id:string;signedAt:string}
+type SignedContract={id:string;signedAt:string;method?:string}
 export function ContractPreparation({reservation,onSaved,onDirty}:{reservation:string;onSaved:()=>void;onDirty?:()=>void}){
  const [details,setDetails]=useState<ContractDetails>({}),[defaults,setDefaults]=useState<ContractDetails>({})
  const [loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[failed,setFailed]=useState(false)
@@ -38,7 +38,7 @@ export function ContractPreparation({reservation,onSaved,onDirty}:{reservation:s
  return <details className="cb-subpanel" onToggle={e=>{if(e.currentTarget.open&&!busy)void load()}}>
   <summary>Préparer le contrat BTM DRIVE</summary>
   <p>Le véhicule, les noms, dates, lieux et tarifs sont repris depuis la réservation. Complétez les informations du conducteur avant signature. Les informations de l’agence partenaire restent internes et ne figurent pas sur le contrat client. Un contrat signé ne peut plus être modifié.</p>
-  {signedContract&&<p className="cb-screen-message info" role="status">Contrat signé — non modifiable. Signé le {new Date(signedContract.signedAt).toLocaleString('fr-MA',{timeZone:'Africa/Casablanca'})}. <a href={`/api/gestion/contracts?id=${encodeURIComponent(signedContract.id)}`} download>Télécharger le contrat signé en PDF</a></p>}
+  {signedContract&&<p className="cb-screen-message info" role="status">Contrat signé — non modifiable. {signedContract.method==='paper'?'Signé sur papier — enregistré':'Signé'} le {new Date(signedContract.signedAt).toLocaleString('fr-MA',{timeZone:'Africa/Casablanca'})}. <a href={`/api/gestion/contracts?id=${encodeURIComponent(signedContract.id)}`} download>Télécharger le contrat signé en PDF</a></p>}
   {busy&&!loaded&&<p role="status">Chargement du contrat…</p>}
   {loaded&&<>
    {!locked&&missingContractDetails(details,new Date(),period.returnAt,period.pickupAt).length>0&&<p className="cb-screen-message info">À compléter avant la signature : {missingContractDetails(details,new Date(),period.returnAt,period.pickupAt).join(', ')}.</p>}
