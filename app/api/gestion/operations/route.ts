@@ -7,6 +7,7 @@ import {createAdminClient} from '@/lib/supabase/admin'
 import {casablancaTimeToIso} from '@/lib/casablanca-time'
 import {assignPartnerVehicle,releasePartnerVehicle} from '@/lib/partner-assignment-store'
 import {randomUUID} from 'node:crypto'
+import {ensureInspectionDrafts} from '@/lib/operations-store'
 export const runtime='nodejs'
 const headers={'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'}
 export async function GET(request:Request){try{
@@ -36,6 +37,7 @@ export async function GET(request:Request){try{
 export async function PUT(request:Request){if(!validOrigin(request))return Response.json({message:'Origine non autorisée.'},{status:403});try{
  const actor=await operationsActor(),raw=await request.text();if(raw.length>500000)throw new BackendError('Dossier trop volumineux.',413);const body=JSON.parse(raw)
  if(!isOperationKind(body.kind))throw new BackendError('Module introuvable.',404);requireOperationAccess(actor,body.kind)
+ if(body.action==='prepareInspections'){if(body.kind!=='inspection')throw new BackendError('Action invalide.',400);return Response.json({items:await ensureInspectionDrafts(actor,await operationsCatalog())},{headers})}
  if(body.action==='decideReturnFees'){if(body.kind!=='inspection'||!['approved','rejected'].includes(body.decision))throw new BackendError('Décision invalide.',400);return Response.json({workflow:await decideWorkflowAction(actor,String(body.workflowId),body.decision,String(body.note??''))},{headers})}
  if(body.action==='collectReturnFees'){if(body.kind!=='inspection')throw new BackendError('Action invalide.',400);return Response.json(await collectWorkflowAction(actor,String(body.workflowId),{method:body.method,reference:body.reference,confirmed:body.confirmed}),{headers})}
  if(body.action==='settings'){if(body.kind!=='invoice')throw new BackendError('Action invalide.',400);return Response.json(await saveInvoiceSettings(actor,body.data,body.revision),{headers})}

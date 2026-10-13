@@ -7,6 +7,7 @@ import {partnerPublicVehicle,partnerProtectedFields,partnerVehicleKey} from './p
 import {BackendError} from './admin-backend'
 import {validateSignature} from './agency-signature'
 import {casablancaTimeToIso} from './casablanca-time'
+import {inspectionDrafts} from './inspection-drafts'
 import {parseOperation,operationModules,operationFees,type Operation,type OperationKind,type OperationsCatalog,type PrivateFile,type WorkflowAction} from './operations'
 export async function operationsActor(){const db=await createClient();const{data,error}=await db.auth.getClaims();const id=data?.claims?.sub;if(error||!id)throw new BackendError('Connexion requise.',401);const p=await db.from('profiles').select('role,is_active,full_name').eq('id',id).single();if(p.error||!p.data?.is_active||!['owner','receptionist'].includes(p.data.role))throw new BackendError('Accès non autorisé.',403);return{id,role:p.data.role,name:p.data.full_name}}
 export type OperationsActor=Awaited<ReturnType<typeof operationsActor>>
@@ -17,6 +18,19 @@ async function initializeSchema(){await query('CREATE TABLE IF NOT EXISTS agency
 const toRecord=(r:Record<string,unknown>):Operation=>({...JSON.parse(String(r.data)),id:String(r.id),kind:r.kind as OperationKind,revision:Number(r.revision),createdAt:String(r.created_at),updatedAt:String(r.updated_at),createdBy:String(r.created_by),...(r.kind==='partner'?{assignmentLocked:Number(r.immutable)===1}:{})})
 export async function operationRecords(kind?:OperationKind){await schema();const rows=kind?await query('SELECT * FROM agency_operations WHERE kind=$1 ORDER BY updated_at DESC',[kind]):await query('SELECT * FROM agency_operations ORDER BY updated_at DESC');return rows.map(toRecord)}
 export async function operationById(id:string){await schema();const rows=await query('SELECT * FROM agency_operations WHERE id=$1',[id]);if(!rows.length)throw new BackendError('Dossier introuvable.',404);return toRecord(rows[0])}
+export async function ensureInspectionDrafts(actor:OperationsActor,catalog:OperationsCatalog){
+ requireOperationAccess(actor,'inspection');await schema()
+ const drafts=inspectionDrafts(catalog,await operationRecords('inspection'))
+ for(const draft of drafts){
+  const id=randomUUID(),now=new Date().toISOString()
+  // The unique slot makes simultaneous staff loads safe; no UPDATE of existing records.
+  await queryTransaction([
+   {sql:"INSERT INTO agency_operations (id,kind,slot,data,revision,created_at,updated_at,created_by,immutable) VALUES ($1,'inspection',$2,$3,1,$4,$5,$6,0) ON CONFLICT(slot) DO NOTHING",parameters:[id,draft.slot,JSON.stringify({data:draft.data}),now,now,actor.id]},
+   {sql:'INSERT INTO agency_operation_audit (id,record_id,actor,action,changed_at) SELECT $1,$2,$3,$4,$5 WHERE EXISTS (SELECT 1 FROM agency_operations WHERE id=$6)',parameters:[randomUUID(),id,actor.id,'Préparation automatique du brouillon',now,id]},
+  ])
+ }
+ return operationRecords('inspection')
+}
 const toWorkflow=(r:Record<string,unknown>):WorkflowAction=>({id:String(r.id),sourceId:String(r.source_id),kind:'return_fees',reservationId:String(r.reservation_id),status:String(r.status) as WorkflowAction['status'],amountDh:Number(r.amount)/100,createdAt:String(r.created_at),createdBy:String(r.created_by),...(r.decided_at?{decidedAt:String(r.decided_at)}:{}),...(r.decided_by?{decidedBy:String(r.decided_by)}:{}),...(r.decision_note?{decisionNote:String(r.decision_note)}:{}),...(r.completed_at?{completedAt:String(r.completed_at)}:{}),...(r.completed_by?{completedBy:String(r.completed_by)}:{})})
 export async function workflowActions(){await schema();const records=await operationRecords();for(const source of records){const amount=operationFees(source.data);if(source.kind==='inspection'&&source.data.phase==='Retour'&&source.data.status==='Validé'&&amount>0)await query("INSERT INTO agency_workflow_actions (id,source_id,kind,reservation_id,status,amount,created_at,created_by) VALUES ($1,$2,'return_fees',$3,'pending',$4,$5,$6) ON CONFLICT(source_id,kind) DO NOTHING",[randomUUID(),source.id,String(source.data.reservationId),Math.round(amount*100),source.updatedAt,source.createdBy])}return(await query('SELECT * FROM agency_workflow_actions ORDER BY created_at DESC')).map(toWorkflow)}
 export async function workflowForSource(sourceId:string){return(await workflowActions()).find(x=>x.sourceId===sourceId)}
@@ -49,6 +63,7 @@ export async function saveOperation(actor:OperationsActor,kind:OperationKind,bod
  const id=typeof body.id==='string'?body.id:randomUUID();if(!/^[0-9a-f-]{36}$/i.test(id))return fail('Identifiant invalide.')
  const all=await operationRecords(),previous=all.find(x=>x.id===id),peers=all.filter(x=>x.id!==id)
  if(previous&&previous.kind!==kind)return fail('Type de dossier incompatible.')
+ if(previous&&kind==='inspection'&&(previous.data.reservationId!==data.reservationId||previous.data.phase!==data.phase))throw new BackendError('Ce constat est lié à sa réservation et à sa phase. Ouvrez le dossier correspondant.',409)
  if(previous&&(kind==='invoice'||(kind==='inspection'&&previous.data.status==='Validé')))throw new BackendError('Ce document validé est figé. Créez un nouveau dossier de correction.',409)
  if(body.revision!==undefined&&!previous)throw new BackendError('Ce dossier a été supprimé. Rechargez la liste.',409)
  if(previous&&body.revision!==previous.revision)throw new BackendError('Ce dossier a changé. Rechargez-le.',409)

@@ -10,6 +10,25 @@ await build({stdin:{contents:`export * from './lib/operations-store';export * fr
 const api=require(resolve('tmp/operations-test.cjs')),owner={id:randomUUID(),name:'Propriétaire',role:'owner'},staff={id:randomUUID(),name:'Réception',role:'receptionist'},vid=randomUUID(),cid=randomUUID(),rid=randomUUID()
 const catalog={vehicles:[{id:vid,brand:'Dacia',model:'Logan',registration_number:'123-A-6'}],customers:[{id:cid,full_name:'Client Test',phone:'0600000000'}],reservations:[{id:rid,booking_reference:'TEST-OPS',vehicle_id:vid,customer_id:cid,status:'confirmed',pickup_at:'2026-10-02T09:00:00Z',return_at:'2026-10-05T09:00:00Z',total_amount:1200,daily_rate_locked:400,customerName:'Client Test',vehicleName:'Dacia Logan',registration:'123-A-6',paid:250,simulated:500,payments:[{amount:300,direction:'payment',status:'completed',provider:'manual',received_at:'2026-10-02T10:00:00Z'},{amount:50,direction:'refund',status:'completed',provider:'manual',received_at:'2026-10-02T11:00:00Z'},{amount:500,direction:'payment',status:'completed',provider:'demo',received_at:'2026-10-02T10:00:00Z'}]}]}
 const save=(kind,data,record,more={})=>api.saveOperation(owner,kind,{id:record?.id||randomUUID(),revision:record?.revision,data,...more},catalog)
+// Real isolated SQLite store: automatic preparation must be repeatable and race-safe.
+const autoId=randomUUID(),autoCatalog={...catalog,reservations:[{...catalog.reservations[0],id:autoId}]}
+await Promise.all([api.ensureInspectionDrafts(owner,autoCatalog),api.ensureInspectionDrafts(staff,autoCatalog)])
+const autoRecords=(await api.operationRecords('inspection')).filter(x=>x.data.reservationId===autoId)
+assert.equal(autoRecords.length,2,'Concurrent preparation creates exactly one record per phase')
+for(const draft of autoRecords){
+ assert.equal(draft.data.status,'Brouillon');assert.equal(draft.data.clientApproved,false)
+ assert.equal(draft.data.date,'');assert.equal(draft.data.fuel,'');assert.equal(draft.data.mileage,'')
+ assert.equal(draft.signature,undefined);assert.equal((await api.operationFiles(draft.id)).length,0)
+ assert.equal((await api.query('SELECT * FROM agency_operation_audit WHERE record_id=$1',[draft.id])).length,1)
+}
+const autoDeparture=autoRecords.find(x=>x.data.phase==='Départ')
+await api.saveOperation(staff,'inspection',{id:autoDeparture.id,revision:autoDeparture.revision,data:{...autoDeparture.data,date:'2026-10-02T10:00',mileage:'100',fuel:'4/4',damages:'Observations test'}},autoCatalog)
+const beforeAuto=JSON.stringify((await api.operationRecords('inspection')).filter(x=>x.data.reservationId===autoId))
+await api.ensureInspectionDrafts(owner,autoCatalog)
+assert.equal(JSON.stringify((await api.operationRecords('inspection')).filter(x=>x.data.reservationId===autoId)),beforeAuto,'Repeated preparation never overwrites staff edits')
+const editedAuto=await api.operationById(autoDeparture.id)
+await assert.rejects(api.saveOperation(owner,'inspection',{id:editedAuto.id,revision:editedAuto.revision,data:{...editedAuto.data,phase:'Retour'}},autoCatalog),/lié/)
+await assert.rejects(api.saveOperation(owner,'inspection',{id:editedAuto.id,revision:editedAuto.revision,data:{...editedAuto.data,status:'Validé',clientApproved:true}},autoCatalog),/signature/)
 assert.throws(()=>api.parseOperation('expense',{title:'Essai',date:'2026-10-02',amount:'-2',category:'Autre'}),/positif/)
 assert.throws(()=>api.parseOperation('document',{customerId:cid,category:'CIN',title:'A',retentionDate:'2026-02-31'}),/date invalide/)
 assert.throws(()=>api.requireOperationAccess(staff,'document'),/propriétaire/)
