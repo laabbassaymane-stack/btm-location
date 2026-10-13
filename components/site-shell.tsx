@@ -1,22 +1,60 @@
 'use client'
 import Link from 'next/link'
 import Image from 'next/image'
-import {uiCopy} from './ui-copy'
 import { usePathname } from 'next/navigation'
 import { useState, type ReactNode } from 'react'
-import { ArrowRight, Camera, MapPin, Menu, Phone, X, MessageCircle } from 'lucide-react'
+import { ArrowRight, Camera, MapPin, Menu, Phone, X, MessageCircle, Home, CarFront, CalendarDays } from 'lucide-react'
+import { PwaRegistration } from './client/pwa-registration'
+import { NetworkNotice } from './client/network-notice'
 import { type Locale } from '@/lib/site-data'
 import { useSite } from './site-provider'
 
 export function PublicSurface({children}:{children:ReactNode}) {
  const path=usePathname()
- const {locale}=useSite()
- const isPublic=!(path.startsWith('/gestion')||path.startsWith('/agency'))
- return <div className={isPublic?'public-surface':'management-surface'}>{isPublic&&<a href="#main-content" className="skip-link">{uiCopy[locale].skip}</a>}{children}</div>
+ const {t}=useSite()
+ const isPublic=isPublicPath(path)
+ return <div className={isPublic?`public-surface ${path==='/reservation'?'reservation-surface':''}`:'management-surface'}>{isPublic&&<a href="#main-content" className="skip-link">{t('clientSkip')}</a>}{isPublic&&<NetworkNotice/>}{children}{isPublic&&<PwaRegistration/>}{isPublic&&path!=='/reservation'&&<ClientNavigation mobile/>}</div>
+}
+
+function isPublicPath(path:string){return !(path.startsWith('/gestion')||path.startsWith('/agency'))}
+const clientNav=[
+ {href:'/',key:'clientHome',Icon:Home},
+ {href:'/vehicules',key:'clientVehicles',Icon:CarFront},
+ {href:'/reservation',key:'clientRequest',Icon:CalendarDays},
+ {href:'/contact',key:'clientContact',Icon:MessageCircle},
+] as const
+
+function ClientNavigation({mobile=false}:{mobile?:boolean}){
+ const path=usePathname(),{t}=useSite()
+ return <nav className={mobile?'client-tab-bar':'desktop-nav client-desktop-nav'} aria-label={t('clientNavigation')}>
+  {clientNav.map(({href,key,Icon})=>{
+   const active=href==='/'?path==='/':path===href||path.startsWith(href+'/')
+   return <Link key={href} href={href} className={active?'active':undefined} aria-current={active?'page':undefined}>
+    {mobile&&<Icon size={22} aria-hidden="true"/>}<span>{t(key)}</span>
+   </Link>
+  })}
+ </nav>
 }
 
 const nav = [ ['/', 'home'], ['/vehicules','vehicles'], ['/services','services'], ['/a-propos','about'], ['/contact','contact'] ] as const
 export function SiteHeader() {
+ const path=usePathname(),{locale,setLocale,t,content}=useSite()
+ if(!isPublicPath(path))return <LegacySiteHeader/>
+ const agency=content.agency
+ return <header className="site-header client-header"><div className="header-inner container">
+  <Link className="brand" href="/" aria-label={`${agency.brand} · ${t('clientHome')}`}><Image className="brand-logo" src={agency.logoUrl} alt={`${t('clientLogo')} ${agency.brand}`} width={150} height={72} unoptimized={agency.logoUrl.startsWith('http')} priority/></Link>
+  <ClientNavigation/>
+  <div className="header-actions">
+   <label className="sr-only" htmlFor="client-language">{t('clientLanguage')}</label>
+   <select id="client-language" aria-label={t('clientLanguage')} value={locale} onChange={event=>setLocale(event.target.value as Locale)}>
+    <option value="fr" lang="fr">FR</option><option value="en" lang="en">EN</option><option value="ar" lang="ar">عربي</option>
+   </select>
+   <a className="header-whatsapp" aria-label={t('clientWhatsapp')} href={`https://wa.me/${agency.whatsapp}`} target="_blank" rel="noopener noreferrer"><MessageCircle size={22} aria-hidden="true"/></a>
+  </div>
+ </div></header>
+}
+
+function LegacySiteHeader() {
   const { locale,setLocale,t,content }=useSite(); const agency=content.agency; const [open,setOpen]=useState(false); const path=usePathname()
   return <header onKeyDown={event=>{if(event.key==='Escape')setOpen(false)}} className="site-header"><div className="header-inner container">
     <Link className="brand" href="/" aria-label={`${agency.brand} accueil`} onClick={()=>setOpen(false)}><Image className="brand-logo" src={agency.logoUrl} alt={`Logo ${agency.brand}`} width={150} height={72} unoptimized={agency.logoUrl.startsWith('http')} priority /></Link>

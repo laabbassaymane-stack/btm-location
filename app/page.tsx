@@ -1,2 +1,2 @@
-import { HomePage } from '@/components/public-pages'
-export default function Page(){return <HomePage/>}
+import { ClientHomePage } from '@/components/client/home-page'
+export default function Page(){return <ClientHomePage/>}

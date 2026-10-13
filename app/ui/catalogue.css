@@ -38,3 +38,52 @@
 @media(max-width:1100px){.public-surface .vehicle-content{padding:20px}.public-surface .card-actions{flex-direction:column}.public-surface .catalogue-layout{grid-template-columns:220px minmax(0,1fr);gap:var(--ui-space-6)}.public-surface .vehicle-photo{height:210px}}
 @media(max-width:800px){.public-surface .catalogue-layout{grid-template-columns:1fr}.public-surface .filter-panel{display:none;position:fixed;inset-block:0;inset-inline-end:0;inset-inline-start:auto;z-index:150;width:min(88vw,360px);height:100dvh;overflow-y:auto;align-content:start;border-radius:0;background:white;box-shadow:-20px 0 70px #0003;padding:28px}.public-surface .filter-panel.open{display:grid}.public-surface .catalogue-backdrop{display:block;position:fixed;inset:0;z-index:140;background:#0b0b0d99;border:0;cursor:pointer}.public-surface .filter-head{position:sticky;top:-28px;padding-block:8px;background:white;z-index:1}.public-surface .catalogue-toolbar{display:grid;grid-template-columns:1fr 1fr;gap:12px}.public-surface .catalogue-toolbar>.mobile-only{grid-column:1/-1}.public-surface .toolbar-search,.public-surface .toolbar-sort{grid-column:auto;min-width:0}.public-surface .catalogue-cards{grid-template-columns:1fr 1fr}.public-surface .result-count span{max-width:50%;text-align:end}}
 @media(max-width:600px){.public-surface .cards-grid,.public-surface .catalogue-cards{grid-template-columns:1fr}.public-surface .vehicle-photo{height:220px}.public-surface .vehicle-content{padding:var(--ui-space-6)}.public-surface .card-actions{flex-direction:row}.public-surface .card-actions .btn{font-size:11px}.public-surface .catalogue-toolbar{grid-template-columns:1fr}.public-surface .catalogue-toolbar>.mobile-only{grid-column:auto}.public-surface .catalogue-layout{padding-block:28px 60px}.public-surface .result-count{align-items:flex-start}.public-surface .result-count span{font-size:10px}.public-surface .catalogue-skeletons{grid-template-columns:1fr}}
+
+.public-surface .client-catalogue{padding-block:32px 48px;color:var(--client-text);font:400 16px/1.65 var(--client-font-body)}
+.public-surface .client-catalogue-heading h1{font-size:clamp(30px,4vw,48px);margin-block:12px 16px}
+.public-surface .client-catalogue-heading .eyebrow{font-size:14px;letter-spacing:.03em}
+.public-surface .client-catalogue-heading p{max-width:750px}
+.public-surface .client-trip-summary{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:20px 24px;background:var(--client-background);border-radius:16px;margin-block:24px 16px}
+.public-surface .client-trip-summary p{margin:4px 0 0;font-size:16px}
+.public-surface .client-catalogue-status{padding:16px 20px;border:1px solid var(--client-border);border-radius:12px;margin-block-end:24px;line-height:1.65}
+.public-surface .client-status-error,.public-surface .client-status-invalid{background:var(--client-warning-surface);color:var(--client-warning)}
+.public-surface .client-text-button{min-height:44px;display:block;color:inherit;text-decoration:underline;border:0;background:none;font:600 16px/1.5 var(--client-font-body);cursor:pointer;padding:8px 0}
+.public-surface .client-catalogue-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(180px,240px);gap:16px;align-items:end}
+.public-surface :is(.client-catalogue-toolbar,.client-filter-fields,.client-date-fields) label{display:grid;gap:8px;font-size:16px;min-width:0;font-weight:600}
+.public-surface :is(.client-catalogue-toolbar,.client-filter-fields,.client-date-fields) :is(input,select){min-width:0;width:100%;font:400 16px/1.5 var(--client-font-body);padding:12px;border:1px solid var(--client-control-border);border-radius:12px;background:white;color:var(--client-text);min-height:48px}
+.public-surface .client-filter-count{border-radius:8px;padding:0 6px;border:1px solid #818896;font-size:14px}
+.public-surface .client-active-filters{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:8px;margin-block:20px}
+.public-surface .client-active-filters button{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 12px;border:1px solid var(--client-control-border);border-radius:12px;background:var(--client-background);color:var(--client-text);font:400 14px/1.5 var(--client-font-body);cursor:pointer;overflow-wrap:anywhere}
+.public-surface .client-result-count{margin-block:24px;font-size:16px}
+.public-surface .client-cards-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin-block-start:24px}
+.public-surface .client-vehicle-card{min-width:0;overflow:hidden;border:1px solid var(--client-border);border-radius:16px;background:white}
+.public-surface .client-vehicle-card>img{width:100%;height:220px;object-fit:contain;background:var(--client-background);padding:16px}
+.public-surface .client-vehicle-content{padding:20px;display:flex;flex-direction:column;gap:12px}
+.public-surface .client-vehicle-content h3{font-size:22px;margin:0;line-height:1.3}
+.public-surface .client-vehicle-content p{margin:0}
+.public-surface .client-card-category,.public-surface .client-card-price span{font-size:14px;color:var(--client-muted)}
+.public-surface .client-card-price strong{font:800 24px/1.4 var(--client-font-display)}
+.public-surface .client-card-specs{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:14px;color:var(--client-muted)}
+.public-surface .client-card-specs li{display:flex;gap:8px;align-items:center;min-width:0;overflow-wrap:anywhere}
+.public-surface .client-card-specs svg{flex-shrink:0}
+.public-surface .client-card-available,.public-surface .client-card-unknown{font-size:14px;line-height:1.6}
+.public-surface .client-card-available{color:var(--client-success)}
+.public-surface .client-card-unknown{color:var(--client-muted)}
+.public-surface .client-vehicle-card .btn{min-height:48px;font-size:16px;margin-block-start:4px}
+.public-surface .client-empty-state{padding:32px 24px;text-align:center;background:var(--client-background);border:1px solid var(--client-border);border-radius:16px}
+.public-surface .client-empty-state h2{font-size:24px}
+.public-surface .client-sheet{position:fixed;inset-inline:0;inset-block:auto 0;width:min(100%,680px);max-width:100%;max-height:90dvh;margin:0 auto;border:1px solid var(--client-border);border-radius:24px 24px 0 0;padding:24px 24px max(24px,env(safe-area-inset-bottom));background:white;color:var(--client-text);font:400 16px/1.6 var(--client-font-body);overflow-y:auto;overscroll-behavior:contain;z-index:180}
+.public-surface .client-sheet::backdrop{background:#0b0b0d99}
+.public-surface .client-sheet-head{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-block-end:20px}
+.public-surface .client-sheet-head h2{font-size:24px;margin:0}
+.public-surface .client-icon-button{display:grid;place-items:center;width:44px;height:44px;flex-shrink:0;border:1px solid var(--client-control-border);border-radius:12px;background:white;cursor:pointer;color:var(--client-text)}
+.public-surface .client-filter-fields{display:grid;gap:20px}
+.public-surface .client-sheet-actions{display:flex;flex-wrap:wrap;gap:12px;position:sticky;inset-block-end:calc(-1 * max(24px,env(safe-area-inset-bottom)));padding-block:20px max(20px,env(safe-area-inset-bottom));background:white;margin-block-start:20px}
+.public-surface .client-sheet-actions .btn{flex:1;white-space:normal;min-height:48px;font-size:16px}
+.public-surface .client-trip-form{display:grid;gap:16px}
+.public-surface .client-date-fields{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.public-surface .client-minimum{margin:0;font-size:14px;font-weight:600;color:var(--client-muted)}
+.public-surface .client-date-adjusted{font-size:14px;background:var(--client-warning-surface);color:var(--client-warning);padding:12px;border-radius:12px;margin:0}
+.public-surface .client-trip-form .btn{font-size:16px;min-height:48px}
+@media(max-width:1024px){.public-surface .client-cards-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.public-surface .client-cards-grid{grid-template-columns:1fr;gap:20px}.public-surface .client-catalogue-toolbar{grid-template-columns:1fr 1fr}.public-surface .client-catalogue-toolbar>label:first-child{grid-column:1/-1}.public-surface .client-date-fields{grid-template-columns:1fr}.public-surface .client-trip-summary{padding:16px}.public-surface .client-trip-summary .btn{width:100%;font-size:16px}.public-surface .client-sheet{padding-inline:20px}.public-surface .client-catalogue-heading h1{font-size:30px}}
