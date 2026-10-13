@@ -11,6 +11,7 @@ import { ArrowLeft, ArrowRight, Check, Copy, MessageCircle, ShieldCheck } from '
 import { vehicleAlt, vehicleSlugAliases } from '@/lib/site-data'
 import { initialClient, money, validateClient, type Client } from '@/lib/rental'
 import { agencyPaymentResult, checkAvailability, checkoutMethodEnabled, createReservation, type CheckoutMethod, type PaymentResult, type ReservationCheckout } from '@/lib/payment-service'
+import {useVerifiedVehicleAvailability} from '@/lib/use-vehicle-availability'
 import { useSite } from './site-provider'
 import { PageIntro } from './public-pages'
 import type { TranslationKey } from '@/lib/i18n'
@@ -30,9 +31,11 @@ export function BookingPage({vehicleSlug}:{vehicleSlug?:string}) {
   const [mode]=useState<'deposit'|'full'>(agency.payment.mode)
   const [accepted,setAccepted]=useState(false)
   const checkoutMethod:CheckoutMethod='pay_later'
-  const [availability,setAvailability]=useState<Record<string,boolean>|null>(null)
-  const [checkingAvailability,setCheckingAvailability]=useState(false)
-  const [availabilityRetry,setAvailabilityRetry]=useState(0)
+  const availabilityCheck=useVerifiedVehicleAvailability(trip.start,trip.end)
+  const {availability}=availabilityCheck
+  const checkingAvailability=availabilityCheck.status==='checking'
+  const verified=availabilityCheck.status==='ready'&&Boolean(slug)&&availability?.[slug]===true
+  const availabilityFailed=availabilityCheck.status==='error'||(availabilityCheck.status==='ready'&&Boolean(slug)&&availability?.[slug]===undefined)
   const [priceOpen,setPriceOpen]=useState(false)
   const submitLock=useRef(false)
   const keyboardOpen=useBookingKeyboard()
@@ -53,26 +56,11 @@ export function BookingPage({vehicleSlug}:{vehicleSlug?:string}) {
   useEffect(()=>{
     if(error){const frame=requestAnimationFrame(()=>revealContent(document.getElementById(wizardErrorField(error))));return()=>cancelAnimationFrame(frame)}
   },[error,step])
-  useEffect(()=>{
-    setAvailability(null)
-    setCheckingAvailability(false)
-    if(validateClientTrip({...trip,pickup:'agency',dropoff:'agency',address:''})){setAvailability(null);return}
-    const instants=clientTripInstants(trip)
-    setCheckingAvailability(true)
-    const controller=new AbortController()
-    const timer=window.setTimeout(async()=>{
-      setCheckingAvailability(true)
-      try{const result=await checkAvailability(instants.start,instants.end);if(!controller.signal.aborted)setAvailability(result.availability)}
-      catch{if(!controller.signal.aborted)setAvailability(null)}
-      finally{if(!controller.signal.aborted)setCheckingAvailability(false)}
-    },300)
-    return()=>{controller.abort();window.clearTimeout(timer)}
-  },[trip.start,trip.end,availabilityRetry])
   const summary=()=>{if(!vehicle||!calc)return '';return [`${agency.brand} — ${t('recap')}`,`${t('selectCar')}: ${vehicle.brand} ${vehicle.model}`,`${t('start')}: ${dateFormat(trip.start)} — ${locationName(trip.pickup)}`,`${t('end')}: ${dateFormat(trip.end)} — ${locationName(trip.dropoff)}`,trip.address?`${t('address')}: ${trip.address}`:'',`${t('duration')}: ${calc.days} ${t('days')}`,`${t('dailyPrice')}: ${calc.days} × ${money(vehicle.price)} = ${money(calc.base)}`,calc.discountDh>0?`${t('discount')}: -${money(calc.discountDh)} (${calc.discountPercent}%)`:'',...calc.options.map(o=>`${o.name[locale]}: ${money(o.total)}`),`${t('deliveryFees')}: ${money(calc.delivery)}`,`${t('total')}: ${money(calc.total)}`,`${t('clientExcessTitle')}: ${money(calc.deposit)} (${t('clientExcessSeparate')})`,`${t('fullName')}: ${client.name}`,`${t('phone')}: ${client.phone}`,client.email?`${t('email')}: ${client.email}`:'',client.flight?`${t('flight')}: ${client.flight}`:'',client.comment?`${t('comment')}: ${client.comment}`:'',t('estimateNote'),t('availability')].filter(Boolean).join('\n')}
   function reject(issue:TranslationKey,target:number){setError(issue);setStep(target);requestAnimationFrame(()=>revealContent(document.getElementById(wizardErrorField(issue))))}
   function next(){
     let issue:TranslationKey|null=null
-    if(step===0){if(!vehicle)issue='errVehicle';else if(availability?.[vehicle.slug]===false)issue='errUnavailable';else issue=validateClientTrip({...trip,pickup:'agency',dropoff:'agency',address:''})}
+    if(step===0){if(!vehicle)issue='errVehicle';else if(availability?.[vehicle.slug]===false)issue='errUnavailable';else if(!verified)issue='clientAvailabilityError';else issue=validateClientTrip({...trip,pickup:'agency',dropoff:'agency',address:''})}
     if(step===1)issue=validateClientTrip(trip)
     if(step===2)issue=validateClient(client)
     if(issue){reject(issue,step===1&&issue!=='errAddress'?0:step);return}
@@ -89,17 +77,23 @@ export function BookingPage({vehicleSlug}:{vehicleSlug?:string}) {
     if(tripIssue){reject(tripIssue,tripIssue==='errAddress'?1:0);return}
     if(availability?.[vehicle.slug]===false){reject('errUnavailable',0);return}
     if(clientIssue){reject(clientIssue,2);return}
+    if(!verified){reject('clientAvailabilityError',0);return}
     if(!checkoutMethodEnabled(checkoutMethod)){setApiError(t('onlineUnavailable'));return}
     if(!accepted){reject('errTerms',3);return}
     submitLock.current=true;setError(null);setApiError('');setProcessing(true)
+    let checkPassed=false
     try{
+      const instants=clientTripInstants(trip)
+      const fresh=await checkAvailability(instants.start,instants.end)
+      if(fresh.availability[vehicle.slug]!==true){availabilityCheck.replace(fresh.availability);reject(fresh.availability[vehicle.slug]===false?'errUnavailable':'clientAvailabilityError',0);return}
+      checkPassed=true
       let current=checkout
       if(!current||current.checkoutMethod!==checkoutMethod){
         current=await createReservation({vehicleSlug:vehicle.slug,pickupAt:clientTripInstants(trip).start,returnAt:clientTripInstants(trip).end,pickupLocation:trip.pickup,returnLocation:trip.dropoff,deliveryAddress:trip.address,flightNumber:client.flight,locale,optionIds,paymentMode:mode,checkoutMethod,termsAccepted:true,customer:{name:client.name,phone:client.phone,email:client.email,message:client.comment}})
         setCheckout(current)
       }
       setResult(agencyPaymentResult(current));setStep(4)
-    }catch(cause){setApiError(cause instanceof Error?cause.message:t('wizardFailure'))}
+    }catch(cause){if(!checkPassed){availabilityCheck.reject()}else setApiError(cause instanceof Error?cause.message:t('wizardFailure'))}
     finally{submitLock.current=false;setProcessing(false)}
   }
   const availabilityText=dateIssue?t(dateIssue):checkingAvailability?t('availabilityChecking'):slug&&availability?.[slug]===true?t('clientAvailableDates'):slug&&availability?.[slug]===false?t('unavailableForDates'):t('clientAvailabilityError')
@@ -109,13 +103,13 @@ export function BookingPage({vehicleSlug}:{vehicleSlug?:string}) {
     <div className="booking-layout"><div className="booking-main"><div className="booking-panel" ref={panel.ref} tabIndex={-1} role="region" aria-label={stageTitle} aria-busy={processing}>
       <div className="panel-title"><h2>{stageTitle}</h2></div>
       <fieldset className="wizard-controls" disabled={processing}>
-      {step===0&&<BookingTripStep slug={slug} onSlug={setSlug} trip={trip} onTrip={setTrip} error={error} availability={availability} availabilityText={availabilityText} checking={checkingAvailability} onRetry={()=>setAvailabilityRetry(value=>value+1)}/>}
+      {step===0&&<BookingTripStep slug={slug} onSlug={setSlug} trip={trip} onTrip={setTrip} error={error} availability={availability} availabilityText={availabilityText} checking={checkingAvailability} availabilityGood={verified&&!dateIssue} canRetry={availabilityFailed&&!dateIssue} onRetry={()=>{setError(null);setApiError('');availabilityCheck.retry()}}/>}
       {step===1&&<BookingPlacesStep trip={trip} onTrip={setTrip} optionIds={optionIds} onOptions={setOptionIds} error={error}/>}
       {step===2&&<BookingClientStep client={client} onClient={setClient} airport={trip.pickup==='airport'||trip.dropoff==='airport'} error={error}/>}
       {step===3&&<><div className="wizard-edit-links">{wizardStages.slice(0,3).map((key,i)=><button className="btn btn-ghost" type="button" key={key} onClick={()=>edit(i)}>{t('wizardEdit')} · {t(key)}</button>)}</div><Recap/><ClientRecap/><p className="wizard-payment-note"><ShieldCheck size={20} aria-hidden="true"/>{t('wizardAgencyPayment')}</p><BookingTerms accepted={accepted} onAccepted={setAccepted} error={error}/><SecondaryActions/></>}
       {step===4&&result&&<><div className="result-box result-pending"><span className="result-icon"><ShieldCheck size={30} aria-hidden="true"/></span><strong>{t('wizardSent')}</strong></div><div className="status-grid"><div><span>{t('paymentStatus')}</span><strong>{t('noPaymentRecorded')}</strong></div><div><span>{t('wizardReference')}</span><strong><bdi>{result.reference}</bdi></strong></div></div><Recap/><p>{t('payAtAgencyNextSteps')}</p><p>{t('wizardContractLater')}</p><SecondaryActions/><div className="contact-confirm"><a href={`tel:+${agency.phoneE164}`}>{agency.phoneDisplay}</a><a href={agency.mapsUrl} target="_blank" rel="noopener noreferrer">{agency.city} · {t('map')}</a></div></>}
-      {error&&<p className="form-error" role="alert">{t(error)}</p>}{apiError&&<p className="form-error" role="alert">{apiError}</p>}{notice&&<p className="form-notice" role="status">{t(notice)}</p>}
-      {step<4&&<div className="form-actions">{step>0?<button type="button" className="btn btn-ghost" onClick={back}><ArrowLeft size={17} aria-hidden="true"/>{t('back')}</button>:<Link className="btn btn-ghost" href="/vehicules"><ArrowLeft size={17} aria-hidden="true"/>{t('vehicles')}</Link>}{step<3?<button className="btn btn-red" type="button" disabled={step===0&&checkingAvailability} onClick={next}>{t('next')} <ArrowRight size={17} aria-hidden="true"/></button>:<button className="btn btn-red" type="button" disabled={processing||checkingAvailability} onClick={pay}>{processing?t('wizardSending'):t('submitRequest')} <ArrowRight size={17} aria-hidden="true"/></button>}</div>}
+      {availabilityFailed&&step>0&&step<4&&<div role="alert"><p>{t('clientAvailabilityError')}</p><button type="button" className="btn btn-ghost" onClick={()=>{setError(null);setApiError('');availabilityCheck.retry()}}>{t('clientRetryAvailability')}</button></div>}{error&&<p className="form-error" role="alert">{t(error)}</p>}{apiError&&<p className="form-error" role="alert">{apiError}</p>}{notice&&<p className="form-notice" role="status">{t(notice)}</p>}
+      {step<4&&<div className="form-actions">{step>0?<button type="button" className="btn btn-ghost" onClick={back}><ArrowLeft size={17} aria-hidden="true"/>{t('back')}</button>:<Link className="btn btn-ghost" href="/vehicules"><ArrowLeft size={17} aria-hidden="true"/>{t('vehicles')}</Link>}{step<3?<button className="btn btn-red" type="button" disabled={processing||!verified||Boolean(dateIssue)} onClick={next}>{t('next')} <ArrowRight size={17} aria-hidden="true"/></button>:<button className="btn btn-red" type="button" disabled={processing||!verified||Boolean(dateIssue)} onClick={pay}>{processing?t('wizardSending'):t('submitRequest')} <ArrowRight size={17} aria-hidden="true"/></button>}</div>}
       </fieldset>
     </div></div><aside className="booking-side"><div className="booking-side-card">{vehicle&&<Image src={vehicle.image} alt={vehicleAlt(vehicle,locale)} width={600} height={350} sizes="350px" unoptimized={vehicle.image.startsWith('http')}/>}<h3>{vehicle?`${vehicle.brand} ${vehicle.model}`:t('chooseCar')}</h3><PriceLines/></div></aside></div>
     <div className="wizard-price-bar"><div><span>{!dateIssue&&calc?t('clientTripEstimate'):t('clientDailyRate')}</span><strong>{vehicle?money(!dateIssue&&calc?calc.total:vehicle.price):'—'}</strong>{!dateIssue&&calc&&<small>{calc.days} {t('days')}</small>}</div><button className="btn btn-ghost" type="button" onClick={()=>setPriceOpen(true)}>{t('wizardPriceDetails')}</button></div>

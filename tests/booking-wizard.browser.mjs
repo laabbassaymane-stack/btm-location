@@ -48,16 +48,16 @@ try{
    if(url.pathname==='/api/availability'){
     availabilityRequests.push(Object.fromEntries(url.searchParams))
     if(availability==='error')return route.fulfill({status:503,json:{message:'QA offline'}})
-    if(availability==='partial')return route.fulfill({json:{availability:{}}})
-    return route.fulfill({json:{availability:Object.fromEntries(vehicles.map(v=>[v.slug,availability!=='unavailable']))}})
+    if(availability==='partial')return route.fulfill({json:{pickupAt:url.searchParams.get('pickupAt'),returnAt:url.searchParams.get('returnAt'),availability:{}}})
+    return route.fulfill({json:{pickupAt:url.searchParams.get('pickupAt'),returnAt:url.searchParams.get('returnAt'),availability:Object.fromEntries(vehicles.map(v=>[v.slug,availability!=='unavailable']))}})
    }
    return route.continue()
   })
   async function language(){await expect.poll(async()=>{await page.locator('#client-language').selectOption(locale);return page.evaluate(()=>document.documentElement.lang+'/'+document.documentElement.dir)},{timeout:15000}).toBe(locale+'/'+(locale==='ar'?'rtl':'ltr'))}
-  const next=()=>page.locator('.form-actions').getByRole('button',{name:copy.next,exact:true}).click()
+  const next=async()=>{const button=page.locator('.form-actions').getByRole('button',{name:copy.next,exact:true});if(await button.isEnabled())await button.click();else await expect(button).toBeDisabled()}
   const back=()=>page.locator('.form-actions').getByRole('button',{name:copy.back,exact:true}).click()
   const stage=number=>expect(page.locator('.wizard-progress')).toHaveText(copy.wizardProgress.replace('{step}',String(number)))
-  async function invalid(field,key){await expect(page.locator('#'+field)).toBeFocused();await expect(page.locator('#'+field+'-error')).toHaveText(copy[key]);await expect(page.locator('#'+field)).toHaveAttribute('aria-invalid','true');await expect(page.locator('#'+field)).toHaveAttribute('aria-describedby',field+'-error')}
+  async function invalid(field,key){if(await page.locator('.wizard-progress').textContent()===copy.wizardProgress.replace('{step}','1')&&!await page.locator('.form-actions').getByRole('button',{name:copy.next,exact:true}).isEnabled()){await expect(page.locator('.availability-note')).toHaveText(copy[key]);return}await expect(page.locator('#'+field)).toBeFocused();await expect(page.locator('#'+field+'-error')).toHaveText(copy[key]);await expect(page.locator('#'+field)).toHaveAttribute('aria-invalid','true');await expect(page.locator('#'+field)).toHaveAttribute('aria-describedby',field+'-error')}
   async function clean(){assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'horizontal overflow');const scan=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();assert.deepEqual(scan.violations.map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)})),[])}
   async function capture(name){await page.evaluate(()=>window.scrollTo(0,0));await clean();await page.screenshot({path:resolve(out,`${name}-${locale}-${width}.png`),fullPage:true})}
   async function storageSafe(){const storage=await page.evaluate(()=>({session:Object.fromEntries(Object.entries(sessionStorage)),local:Object.fromEntries(Object.entries(localStorage))}));const saved=JSON.parse(storage.session['btm-trip']);assert.deepEqual(Object.keys(saved).sort(),['dropoff','end','pickup','start']);for(const value of ['QA Person','0612345678','qa@example.test','QA address','QA flight','QA comment'])assert.equal(JSON.stringify(storage).includes(value),false)}

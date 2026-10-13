@@ -1,4 +1,4 @@
-import { casablancaLocalTime, casablancaTimeToIso } from '@/lib/casablanca-time'
+import { casablancaLocalTime, casablancaTimeToIso, formatCasablanca } from '@/lib/casablanca-time'
 import { estimate, MIN_RENTAL_MS, validateTrip, type Trip } from '@/lib/rental'
 import type { Locale } from '@/lib/site-data'
 import type { TranslationKey } from '@/lib/i18n'
@@ -32,9 +32,7 @@ export function clientDateBounds(start: string) {
 
 export function clientDateLabel(value: string, locale: Locale) {
   try {
-    return new Intl.DateTimeFormat(locale === 'ar' ? 'ar-MA' : locale === 'en' ? 'en-GB' : 'fr-MA', {
-      timeZone: 'Africa/Casablanca', dateStyle: 'medium', timeStyle: 'short',
-    }).format(new Date(casablancaTimeToIso(value)))
+    return formatCasablanca(casablancaTimeToIso(value),locale === 'ar' ? 'ar-MA' : locale === 'en' ? 'en-GB' : 'fr-MA')
   } catch { return '—' }
 }
 

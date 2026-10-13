@@ -15,10 +15,27 @@ async function post<T>(path:string,body:unknown):Promise<T>{
 }
 
 export const createReservation=(input:ReservationRequest)=>post<ReservationCheckout>('/api/reservations',input)
-export async function checkAvailability(pickupAt:string,returnAt:string):Promise<AvailabilityResult>{
+export function verifiedAvailability(payload:unknown,pickupAt:string,returnAt:string):AvailabilityResult {
+  if(!payload||typeof payload!=='object'||Array.isArray(payload))throw new Error('Invalid availability response')
+  const result=payload as Partial<AvailabilityResult>
+  if(typeof result.pickupAt!=='string'||typeof result.returnAt!=='string'||
+    !Number.isFinite(Date.parse(pickupAt))||!Number.isFinite(Date.parse(returnAt))||
+    Date.parse(result.pickupAt)!==Date.parse(pickupAt)||Date.parse(result.returnAt)!==Date.parse(returnAt)||
+    !result.availability||typeof result.availability!=='object'||Array.isArray(result.availability)||
+    Object.values(result.availability).some(value=>typeof value!=='boolean'))throw new Error('Invalid availability response')
+  return result as AvailabilityResult
+}
+export async function checkAvailability(pickupAt:string,returnAt:string,signal?:AbortSignal):Promise<AvailabilityResult>{
   const query=new URLSearchParams({pickupAt,returnAt})
-  const response=await fetch(`/api/availability?${query}`,{cache:'no-store'})
-  const payload=await response.json().catch(()=>({}))
-  if(!response.ok)throw new Error(payload.message||'Impossible de vérifier la disponibilité.')
-  return payload as AvailabilityResult
+  const controller=new AbortController()
+  const abort=()=>controller.abort()
+  signal?.addEventListener('abort',abort,{once:true})
+  if(signal?.aborted)controller.abort()
+  const timeout=setTimeout(abort,10_000)
+  try {
+    const response=await fetch(`/api/availability?${query}`,{cache:'no-store',signal:controller.signal})
+    const payload=await response.json()
+    if(!response.ok)throw new Error('Impossible de vérifier la disponibilité.')
+    return verifiedAvailability(payload,pickupAt,returnAt)
+  } finally {clearTimeout(timeout);signal?.removeEventListener('abort',abort)}
 }

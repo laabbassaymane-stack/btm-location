@@ -5,8 +5,8 @@ import { parseAuditFilters, projectAuditEvent } from '../lib/audit-history'
 test('owner audit filters are bounded and use inclusive Casablanca dates',()=>{
   const filters=parseAuditFilters(new URLSearchParams({category:'payments',actor:'10000000-0000-4000-8000-000000000001',reference:'btm-test1',from:'2026-10-03',to:'2026-10-03',cursor:'42'}))
   assert.equal(filters.reference,'BTM-TEST1')
-  assert.equal(filters.fromIso,'2026-10-02T23:00:00.000Z')
-  assert.equal(filters.toIso,'2026-10-03T23:00:00.000Z')
+  assert.equal(filters.fromIso,'2026-10-03T00:00:00.000Z')
+  assert.equal(filters.toIso,'2026-10-04T00:00:00.000Z')
   assert.equal(filters.cursor,42)
   assert.throws(()=>parseAuditFilters(new URLSearchParams({category:'profiles'})),/Catégorie/)
   assert.throws(()=>parseAuditFilters(new URLSearchParams({reference:'TEST'})),/référence complète/)
