@@ -1,4 +1,6 @@
 import {partnerPublicVehicle} from '@/lib/partner-vehicle'
+import {requireReservationReadiness} from '@/lib/reservation-readiness-store'
+import {ReservationReadinessError} from '@/lib/reservation-readiness'
 import { createClient } from "@/lib/supabase/server"
 import { reservationTimeDisplay } from '@/lib/reservation-time-display'
 import { POST as collectPayment } from '@/app/api/gestion/payments/route'
@@ -509,6 +511,18 @@ async function updateReservationInSupabase(
 
 
   const notes = input.notes === undefined ? null : String(input.notes).trim()
+  if (requestedStatus==='in_progress' || requestedStatus==='completed') {
+    const current = await supabase.from('reservations').select('status').eq('id',reservationId).maybeSingle()
+    if (current.error) return Response.json({message:'Impossible de vérifier le dossier avant changement de statut.'},{status:503})
+    if (!current.data) return Response.json({message:'Réservation introuvable.'},{status:404})
+    try {
+      await requireReservationReadiness(reservationId,current.data.status,requestedStatus)
+    } catch (error) {
+      if (error instanceof ReservationReadinessError) return Response.json({message:error.message},{status:409})
+      console.error('Unable to verify rental document readiness:',error)
+      return Response.json({message:'Impossible de vérifier les documents et les constats. Aucun changement de statut effectué.'},{status:503})
+    }
+  }
   const { data, error: updateError } = await supabase.rpc(
     "staff_update_reservation",
     {
