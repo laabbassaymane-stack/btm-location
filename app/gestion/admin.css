@@ -120,6 +120,8 @@ body:has(.admin-root) #main-content{padding-top:0}
 .admin-login-brand b{color:#dc2626}
 .admin-login-brand small{display:block;font-size:9px;letter-spacing:.2em;color:#7f7f88;margin-top:5px}
 .admin-login-card h1{font-size:clamp(2.3rem,4vw,3.4rem);letter-spacing:-.06em;margin:0 0 14px}
+.admin-root .admin-login-card{color:#18181b;color-scheme:light}
+.admin-root .admin-login-card :is(h1,label){color:#18181b}
 .admin-login-card>p{color:#777780;font-size:14px;margin-bottom:29px}
 .admin-login-card form{display:grid;gap:17px}
 .admin-login-card form label{display:grid;gap:8px;font-size:12px;font-weight:750}

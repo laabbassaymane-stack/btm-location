@@ -39,7 +39,7 @@ function Loading(){return <div className="cb-empty-screen" role="status">Chargem
 
 export function AdminLogin() {
   const router=useRouter()
-  const { user, loading, error:configurationError, refresh }=useAdmin()
+  const { user, loading, error:configurationError, acceptSession }=useAdmin()
   const [email,setEmail]=useState('')
   const [password,setPassword]=useState('')
   const [pending,setPending]=useState(false)
@@ -47,7 +47,7 @@ export function AdminLogin() {
   useEffect(() => { if (!loading && user) router.replace(user.source==='cms'?'/gestion/contenu':'/gestion') }, [loading,user,router])
   async function submit(event:FormEvent<HTMLFormElement>) {
     event.preventDefault(); setPending(true); setError('')
-    try { const result=await adminClient.login(email.trim(),password); setPassword(''); await refresh(); router.replace(result.user.source==='cms'?'/gestion/contenu':'/gestion') }
+    try { const result=await adminClient.login(email.trim(),password); setPassword(''); acceptSession(result.user); window.location.assign(result.user.source==='cms'?'/gestion/contenu':'/gestion') }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Connexion impossible.') }
     finally { setPending(false) }
   }

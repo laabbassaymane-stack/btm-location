@@ -2,9 +2,10 @@
 import {useState} from 'react'
 import {contractFields,contractPaperFields,missingContractDetails,type ContractDetails} from '@/lib/contract-details'
 import {useContentReveal} from '@/lib/use-content-reveal'
+import {contractDateInput} from '@/lib/signature-workflow'
 
 type SignedContract={id:string;signedAt:string}
-export function ContractPreparation({reservation,onSaved}:{reservation:string;onSaved:()=>void}){
+export function ContractPreparation({reservation,onSaved,onDirty}:{reservation:string;onSaved:()=>void;onDirty?:()=>void}){
  const [details,setDetails]=useState<ContractDetails>({}),[defaults,setDefaults]=useState<ContractDetails>({})
  const [loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[failed,setFailed]=useState(false)
  const [signedContract,setSignedContract]=useState<SignedContract|null>(null)
@@ -41,10 +42,10 @@ export function ContractPreparation({reservation,onSaved}:{reservation:string;on
   {busy&&!loaded&&<p role="status">Chargement du contrat…</p>}
   {loaded&&<>
    {!locked&&missingContractDetails(details,new Date(),period.returnAt,period.pickupAt).length>0&&<p className="cb-screen-message info">À compléter avant la signature : {missingContractDetails(details,new Date(),period.returnAt,period.pickupAt).join(', ')}.</p>}
-   <button className="cb-button cb-button-ghost" type="button" disabled={busy||locked} onClick={()=>setDetails({...details,...defaults})}>Reprendre les données du véhicule réservé</button>
-   <div className="cb-form-grid">{Object.entries(contractFields).map(([key,label])=><label className="cb-control" key={key}>{label}{key.startsWith('partner')&&<small>Usage interne uniquement — absent du contrat client</small>}<input maxLength={500} disabled={busy||locked} value={String(details[key as keyof ContractDetails]??'')} onChange={e=>setDetails({...details,[key]:e.target.value})}/></label>)}</div>
+   <button className="cb-button cb-button-ghost" type="button" disabled={busy||locked} onClick={()=>{setDetails({...details,...defaults});onDirty?.()}}>Reprendre les données du véhicule réservé</button>
+   <div className="cb-form-grid">{Object.entries(contractFields).map(([key,label])=>{const dateField=['driverLicenseDate','driverLicenseExpiry','secondLicenseDate','secondLicenseExpiry'].includes(key);const raw=String(details[key as keyof ContractDetails]??'');return <label className="cb-control" key={key}>{label}{key.startsWith('partner')&&<small>Usage interne uniquement — absent du contrat client</small>}{dateField&&raw&&!contractDateInput(raw)&&<small role="alert">Date enregistrée invalide : choisissez une date puis enregistrez.</small>}<input type={dateField?'date':'text'} maxLength={500} disabled={busy||locked} value={dateField?contractDateInput(raw):raw} onChange={e=>{setDetails({...details,[key]:e.target.value});onDirty?.()}}/></label>})}</div>
    <h4>Documents et accessoires remis</h4>
-   {Object.entries(contractPaperFields).map(([key,label])=><label className="cb-checkline" key={key}><input type="checkbox" disabled={busy||locked} checked={details[key as keyof typeof contractPaperFields]??false} onChange={e=>setDetails({...details,[key]:e.target.checked})}/>{label}</label>)}
+   {Object.entries(contractPaperFields).map(([key,label])=><label className="cb-checkline" key={key}><input type="checkbox" disabled={busy||locked} checked={details[key as keyof typeof contractPaperFields]??false} onChange={e=>{setDetails({...details,[key]:e.target.checked});onDirty?.()}}/>{label}</label>)}
   </>}
   {message&&<p className={failed?'cb-screen-message error':'cb-screen-message info'} role={failed?'alert':'status'} ref={feedback.ref} tabIndex={-1}>{message}</p>}
   {loaded&&<button className="cb-button cb-button-primary" type="button" disabled={busy||locked} onClick={()=>void save()}>{locked?'Contrat signé — non modifiable':busy?'Enregistrement…':'Enregistrer les informations du contrat'}</button>}
