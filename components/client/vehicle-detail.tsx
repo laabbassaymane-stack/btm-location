@@ -3,7 +3,8 @@ import Link from 'next/link'
 import Image from 'next/image'
 import {useEffect,useRef,useState} from 'react'
 import {ArrowRight,ChevronRight,Fuel,Settings2,Users,BriefcaseBusiness,CarFront,ShieldCheck,MessageCircle,X} from 'lucide-react'
-import {estimate,money,validateTrip} from '@/lib/rental'
+import {money} from '@/lib/rental'
+import {clientDateLabel,clientTripInstants,estimateClientTrip,validateClientTrip} from './trip-time'
 import {checkAvailability} from '@/lib/payment-service'
 import {vehicleAlt,type Vehicle} from '@/lib/site-data'
 import {useSite} from '../site-provider'
@@ -14,7 +15,7 @@ import {ClientVehicleCard} from './vehicle-card'
 
 export function ClientVehicleDetail({vehicle}:{vehicle:Vehicle}){
  const {locale,t,trip,setTrip,vehicles,content}=useSite(),{agency,rentalOptions}=content
- const labels=carLabels(vehicle,t),issue=validateTrip(trip),calc=issue?null:estimate(vehicle,trip,[],content)
+ const labels=carLabels(vehicle,t),issue=validateClientTrip(trip),calc=issue?null:estimateClientTrip(vehicle,trip,[],content)
  const [datesOpen,setDatesOpen]=useState(false),[imageIndex,setImageIndex]=useState(0),[retry,setRetry]=useState(0)
  const dialog=useRef<HTMLDialogElement>(null),galleryTouch=useRef<number|null>(null),gallerySwiped=useRef(false)
  const editorial=content.vehicles.find(item=>item.slug===vehicle.slug)
@@ -30,14 +31,14 @@ export function ClientVehicleDetail({vehicle}:{vehicle:Vehicle}){
   let active=true
   const timer=window.setTimeout(async()=>{
    try{
-    const response=await checkAvailability(new Date(trip.start).toISOString(),new Date(trip.end).toISOString()),map=response.availability
+    const response=await checkAvailability(clientTripInstants(trip).start,clientTripInstants(trip).end),map=response.availability
     if(!map||typeof map!=='object'||Array.isArray(map)||Object.values(map).some(value=>typeof value!=='boolean'))throw new Error('Invalid availability response')
     if(active)setAvailability({key,status:'ready',values:map})
    }catch{if(active)setAvailability({key,status:'error',values:{}})}
   },300)
   return()=>{active=false;window.clearTimeout(timer)}
  },[issue,key,trip.start,trip.end])
- const date=(value:string)=>Number.isFinite(new Date(value).getTime())?new Date(value).toLocaleString(locale==='ar'?'ar-MA':locale==='en'?'en-GB':'fr-MA',{dateStyle:'medium',timeStyle:'short'}):'—'
+ const date=(value:string)=>clientDateLabel(value,locale)
  const similar=vehicles.filter(item=>item.slug!==vehicle.slug&&item.category===vehicle.category).slice(0,3)
  const whatsApp=t('clientVehicleWhatsappMessage').replace('{vehicle}',`${vehicle.brand} ${vehicle.model}`)
  return <div className="client-vehicle-detail">

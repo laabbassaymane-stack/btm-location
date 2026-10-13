@@ -1,5 +1,5 @@
 /* Only public local images. No navigation fallback, request queue or forced update. */
-const CACHE_NAME = 'btm-client-v1'
+const CACHE_NAME = 'btm-client-v2'
 const MAX_ENTRIES = 48
 const ICONS = new Set(['/pwa/icon-192.png', '/pwa/icon-512.png', '/pwa/maskable-512.png', '/pwa/apple-touch-icon.png'])
 let writes = Promise.resolve()
@@ -29,19 +29,30 @@ self.addEventListener('fetch', event => {
   if (!permitted(event.request)) return
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME)
-    const cached = await cache.match(event.request)
-    if (cached && publicImage(cached)) return cached
-    if (cached) await cache.delete(event.request)
-    const response = await fetch(event.request)
-    if (publicImage(response)) {
-      const copy = response.clone()
+    // Revalidate on every image request, bypassing the browser's HTTP cache.
+    // A network response always wins, including private responses and errors.
+    // Only a network failure may use the last permitted image.
+    try {
+      const response = await fetch(event.request, { cache: 'no-cache' })
+      const copy = publicImage(response) ? response.clone() : null
       writes = writes.catch(() => {}).then(async () => {
-        await cache.put(event.request, copy)
-        const keys = await cache.keys()
-        for (const key of keys.slice(0, Math.max(0, keys.length - MAX_ENTRIES))) await cache.delete(key)
+        if (copy) {
+          await cache.put(event.request, copy)
+          const keys = await cache.keys()
+          for (const key of keys.slice(0, Math.max(0, keys.length - MAX_ENTRIES))) await cache.delete(key)
+        } else {
+          await cache.delete(event.request)
+        }
       })
       event.waitUntil(writes.catch(() => {}))
+      return response
+    } catch (error) {
+      // Wait for earlier replacements/deletions before reading the fallback.
+      await writes.catch(() => {})
+      const cached = await cache.match(event.request)
+      if (cached && publicImage(cached)) return cached
+      if (cached) await cache.delete(event.request)
+      throw error
     }
-    return response
   })())
 })

@@ -2,6 +2,7 @@
 import {useEffect,useMemo,useState} from 'react'
 import {useSearchParams} from 'next/navigation'
 import {CalendarDays,SlidersHorizontal,X} from 'lucide-react'
+import {clientDateLabel,clientTripInstants} from './trip-time'
 import {checkAvailability} from '@/lib/payment-service'
 import {money,type Trip} from '@/lib/rental'
 import type {Vehicle} from '@/lib/site-data'
@@ -35,7 +36,7 @@ export function ClientCataloguePage(){
   let active=true
   const timer=window.setTimeout(async()=>{
    try{
-    const response=await checkAvailability(new Date(trip.start).toISOString(),new Date(trip.end).toISOString()),map=response.availability
+    const response=await checkAvailability(clientTripInstants(trip).start,clientTripInstants(trip).end),map=response.availability
     if(!map||typeof map!=='object'||Array.isArray(map)||Object.values(map).some(value=>typeof value!=='boolean'))throw new Error('Invalid availability response')
     if(active)setAvailability({key:datesKey,status:'ready',values:map})
    }catch{if(active)setAvailability({key:datesKey,status:'error',values:{}})}
@@ -53,7 +54,7 @@ export function ClientCataloguePage(){
   if(replace)window.history.replaceState(null,'',url);else window.history.pushState(null,'',url)
  }
  function applyTrip(next:Trip){setTrip(next);setSheet(null)}
- const date=(value:string)=>Number.isFinite(new Date(value).getTime())?new Date(value).toLocaleString(locale==='ar'?'ar-MA':locale==='en'?'en-GB':'fr-MA',{dateStyle:'medium',timeStyle:'short'}):'—'
+ const date=(value:string)=>clientDateLabel(value,locale)
  const active=filterKeys.filter(key=>filters[key])
  const label=(key:typeof filterKeys[number],value:string)=>key==='category'?(categoryKeys[value]?t(categoryKeys[value]):value):key==='budget'?`${t('budget')}: ${money(Number(value))}`:key==='seats'?`${value}+ ${t('clientSeats')}`:enumKeys[value]?t(enumKeys[value]):value
  const noAvailability=selected.length>0&&status==='ready'&&selected.every(vehicle=>values[vehicle.slug]===false)

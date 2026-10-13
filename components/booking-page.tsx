@@ -1,6 +1,7 @@
 'use client'
 import Link from 'next/link'
 import Image from 'next/image'
+import {clientDateLabel,clientTripInstants,estimateClientTrip,validateClientTrip} from './client/trip-time'
 import {BottomSheet} from './client/bottom-sheet'
 import {BookingTripStep,BookingPlacesStep,BookingClientStep,BookingTerms,wizardStages,wizardErrorField} from './client/booking-steps'
 import {useBookingLeaveGuard,useBookingKeyboard} from './client/booking-behavior'
@@ -8,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useContentReveal, revealContent } from '@/lib/use-content-reveal'
 import { ArrowLeft, ArrowRight, Check, Copy, MessageCircle, ShieldCheck } from 'lucide-react'
 import { vehicleAlt, vehicleSlugAliases } from '@/lib/site-data'
-import { estimate, initialClient, MIN_RENTAL_MS, money, validateClient, validateTrip, type Client } from '@/lib/rental'
+import { initialClient, money, validateClient, type Client } from '@/lib/rental'
 import { agencyPaymentResult, checkAvailability, checkoutMethodEnabled, createReservation, type CheckoutMethod, type PaymentResult, type ReservationCheckout } from '@/lib/payment-service'
 import { useSite } from './site-provider'
 import { PageIntro } from './public-pages'
@@ -42,10 +43,10 @@ export function BookingPage({vehicleSlug}:{vehicleSlug?:string}) {
   const checkoutFingerprint=JSON.stringify({slug,trip,optionIds:[...optionIds].sort(),client,mode,checkoutMethod})
   const vehicle=vehicles.find(v=>v.slug===slug)
   useEffect(()=>{if(requestedSlug&&vehicles.some(v=>v.slug===requestedSlug)&&!slug)setSlug(requestedSlug)},[requestedSlug,slug,vehicles])
-  const calc=useMemo(()=>vehicle?estimate(vehicle,trip,optionIds,content):null,[vehicle,trip,optionIds,content])
+  const calc=useMemo(()=>vehicle?estimateClientTrip(vehicle,trip,optionIds,content):null,[vehicle,trip,optionIds,content])
   const locationName=(id:string)=>pickupLocations.find(p=>p.id===id)?.name[locale]??id
-  const dateFormat=(value:string)=>value?new Date(value).toLocaleString(locale==='ar'?'ar-MA':locale==='en'?'en-GB':'fr-MA',{dateStyle:'medium',timeStyle:'short'}):'—'
-  const dateIssue=validateTrip({...trip,pickup:'agency',dropoff:'agency',address:''})
+  const dateFormat=(value:string)=>clientDateLabel(value,locale)
+  const dateIssue=validateClientTrip({...trip,pickup:'agency',dropoff:'agency',address:''})
   useEffect(()=>{setCheckout(null);setResult(null);setAccepted(false);setError(null);setApiError('')},[checkoutFingerprint])
   const dirty=step<4&&Object.values(client).some(value=>value.trim())
   useBookingLeaveGuard(dirty,t('wizardLeave'))
@@ -55,14 +56,13 @@ export function BookingPage({vehicleSlug}:{vehicleSlug?:string}) {
   useEffect(()=>{
     setAvailability(null)
     setCheckingAvailability(false)
-    const start=new Date(trip.start)
-    const end=new Date(trip.end)
-    if(!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime())||end.getTime()-start.getTime()<MIN_RENTAL_MS){setAvailability(null);return}
+    if(validateClientTrip({...trip,pickup:'agency',dropoff:'agency',address:''})){setAvailability(null);return}
+    const instants=clientTripInstants(trip)
     setCheckingAvailability(true)
     const controller=new AbortController()
     const timer=window.setTimeout(async()=>{
       setCheckingAvailability(true)
-      try{const result=await checkAvailability(start.toISOString(),end.toISOString());if(!controller.signal.aborted)setAvailability(result.availability)}
+      try{const result=await checkAvailability(instants.start,instants.end);if(!controller.signal.aborted)setAvailability(result.availability)}
       catch{if(!controller.signal.aborted)setAvailability(null)}
       finally{if(!controller.signal.aborted)setCheckingAvailability(false)}
     },300)
@@ -72,8 +72,8 @@ export function BookingPage({vehicleSlug}:{vehicleSlug?:string}) {
   function reject(issue:TranslationKey,target:number){setError(issue);setStep(target);requestAnimationFrame(()=>revealContent(document.getElementById(wizardErrorField(issue))))}
   function next(){
     let issue:TranslationKey|null=null
-    if(step===0){if(!vehicle)issue='errVehicle';else if(availability?.[vehicle.slug]===false)issue='errUnavailable';else issue=validateTrip({...trip,pickup:'agency',dropoff:'agency',address:''})}
-    if(step===1)issue=validateTrip(trip)
+    if(step===0){if(!vehicle)issue='errVehicle';else if(availability?.[vehicle.slug]===false)issue='errUnavailable';else issue=validateClientTrip({...trip,pickup:'agency',dropoff:'agency',address:''})}
+    if(step===1)issue=validateClientTrip(trip)
     if(step===2)issue=validateClient(client)
     if(issue){reject(issue,step===1&&issue!=='errAddress'?0:step);return}
     setError(null);setStep(step+1)
@@ -85,7 +85,7 @@ export function BookingPage({vehicleSlug}:{vehicleSlug?:string}) {
   async function pay(){
     if(submitLock.current)return
     if(!vehicle){reject('errVehicle',0);return}
-    const tripIssue=validateTrip(trip),clientIssue=validateClient(client)
+    const tripIssue=validateClientTrip(trip),clientIssue=validateClient(client)
     if(tripIssue){reject(tripIssue,tripIssue==='errAddress'?1:0);return}
     if(availability?.[vehicle.slug]===false){reject('errUnavailable',0);return}
     if(clientIssue){reject(clientIssue,2);return}
@@ -95,7 +95,7 @@ export function BookingPage({vehicleSlug}:{vehicleSlug?:string}) {
     try{
       let current=checkout
       if(!current||current.checkoutMethod!==checkoutMethod){
-        current=await createReservation({vehicleSlug:vehicle.slug,pickupAt:new Date(trip.start).toISOString(),returnAt:new Date(trip.end).toISOString(),pickupLocation:trip.pickup,returnLocation:trip.dropoff,deliveryAddress:trip.address,flightNumber:client.flight,locale,optionIds,paymentMode:mode,checkoutMethod,termsAccepted:true,customer:{name:client.name,phone:client.phone,email:client.email,message:client.comment}})
+        current=await createReservation({vehicleSlug:vehicle.slug,pickupAt:clientTripInstants(trip).start,returnAt:clientTripInstants(trip).end,pickupLocation:trip.pickup,returnLocation:trip.dropoff,deliveryAddress:trip.address,flightNumber:client.flight,locale,optionIds,paymentMode:mode,checkoutMethod,termsAccepted:true,customer:{name:client.name,phone:client.phone,email:client.email,message:client.comment}})
         setCheckout(current)
       }
       setResult(agencyPaymentResult(current));setStep(4)

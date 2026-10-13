@@ -28,6 +28,7 @@ const backend=createServer((req,res)=>{
 await new Promise((resolve,reject)=>{backend.once('error',reject);backend.listen(54329,'127.0.0.1',resolve)})
 const log=openSync('tmp/pwa-server.log','w'),server=spawn(process.execPath,['node_modules/next/dist/bin/next','start','-p','3126'],{stdio:['ignore',log,log],windowsHide:true,env:{...process.env,DATABASE_URL:'',CMS_DATA_DIR:resolve('tmp/document-local'),NEXT_PUBLIC_SUPABASE_URL:'http://127.0.0.1:54329',NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:'document-fixture',SUPABASE_SECRET_KEY:'document-fixture',VERCEL:''}})
 const originalWorker=readFileSync('public/sw.js','utf8')
+const originalIcon=readFileSync('public/pwa/icon-192.png'),replacementIcon=readFileSync('public/pwa/icon-512.png')
 let browser
 try {
  await expect.poll(async()=>{try{return (await fetch(base+'/manifest.webmanifest')).status}catch{return 0}},{timeout:30000}).toBe(200)
@@ -56,11 +57,16 @@ try {
   await page.reload({waitUntil:'networkidle'})
   await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true)
   await page.evaluate(async()=>{await fetch('/pwa/icon-192.png');await fetch('/fleet/tucson.jpeg')})
-  await expect.poll(()=>page.evaluate(async()=>{const c=await caches.open('btm-client-v1');return (await c.keys()).length})).toBe(2)
+  await expect.poll(()=>page.evaluate(async()=>{const c=await caches.open('btm-client-v2');return (await c.keys()).length})).toBe(2)
   await page.evaluate(async()=>{for(const path of ['/api/vehicles','/gestion','/agency','/reservation/contrat?token=qa-secret','/reservation/recu?reservation=qa-secret','/pwa/icon-512.png?token=qa-secret','/_next/image?url=/fleet/tucson.jpeg'])await fetch(path).catch(()=>{})})
-  const cacheUrls=await page.evaluate(async()=>{const c=await caches.open('btm-client-v1');return (await c.keys()).map(r=>r.url)})
+  const cacheUrls=await page.evaluate(async()=>{const c=await caches.open('btm-client-v2');return (await c.keys()).map(r=>r.url)})
   assert.equal(cacheUrls.length,2);assert.equal(cacheUrls.some(url=>/token|reservation|api|gestion|agency/.test(url)),false)
+  writeFileSync('public/pwa/icon-192.png',replacementIcon)
+  assert.equal(await page.evaluate(async()=> (await (await fetch('/pwa/icon-192.png')).arrayBuffer()).byteLength),replacementIcon.length)
+  await expect.poll(()=>page.evaluate(async()=> (await (await (await caches.open('btm-client-v2')).match('/pwa/icon-192.png')).arrayBuffer()).byteLength)).toBe(replacementIcon.length)
+  writeFileSync('public/pwa/icon-192.png',originalIcon)
   await context.setOffline(true);await expect(page.locator('.client-network-notice')).toHaveText(dictionary[locale].clientOffline)
+  assert.equal(await page.evaluate(async()=> (await (await fetch('/pwa/icon-192.png')).arrayBuffer()).byteLength),replacementIcon.length)
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
   const notice=await page.locator('.client-network-notice').boundingBox(),header=await page.locator('.client-header').boundingBox();assert.ok(notice.y>=header.y+header.height,'network message below header')
   await page.screenshot({path:resolve(out,`offline-${locale}-${width}.png`),fullPage:false})
@@ -92,9 +98,9 @@ try {
   assert.equal(await page.locator('.client-install-help button').count(),0)
   await page.locator('.client-install-help summary').click();await expect(page.locator('.client-install-help p')).toHaveText(dictionary[locale].clientInstallIosHelp)
   await page.screenshot({path:resolve(out,`ios-help-${locale}-${width}.png`),fullPage:true})
-  results.push({locale,width,manifest:true,workerMime:true,cacheUrls,installHidden:true,inputRetained:true,noReplay:true})
+  results.push({locale,width,manifest:true,workerMime:true,cacheUrls,installHidden:true,inputRetained:true,noReplay:true,imageRenewed:true,offlineImageFallback:true})
   await context.close()
  }
  assert.deepEqual(backendWrites,[])
  writeFileSync(resolve(out,'results.json'),JSON.stringify(results,null,2));console.log(JSON.stringify(results))
-} finally {writeFileSync('public/sw.js',originalWorker);await browser?.close();server.kill();backend.close();closeSync(log)}
+} finally {writeFileSync('public/pwa/icon-192.png',originalIcon);writeFileSync('public/sw.js',originalWorker);await browser?.close();server.kill();backend.close();closeSync(log)}

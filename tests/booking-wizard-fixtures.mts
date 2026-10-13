@@ -5,7 +5,7 @@ import {dictionary} from '../lib/i18n'
 import {estimate,money} from '../lib/rental'
 const content=structuredClone(defaultSiteContent),vehicle=content.vehicles[0]
 vehicle.gallery=[vehicle.image,'/fleet/golf.jpeg','/fleet/tucson.jpeg']
-const trip={start:'2030-05-01T10:00',end:'2030-05-08T10:00',pickup:'agency',dropoff:'agency',address:''}
+const trip={start:'2026-05-01T10:00',end:'2026-05-08T10:00',pickup:'agency',dropoff:'agency',address:''}
 const rows=content.vehicles.map(v=>({slug:v.slug,brand:v.brand,model:v.model,category:v.category,transmission:v.transmission==='Automatique'?'automatic':'manual',fuel:v.fuel==='Diesel'?'diesel':v.fuel==='Essence'?'gasoline':'hybrid',seats:v.seats,doors:v.doors,luggage:v.luggage,air_conditioning:v.airConditioning,daily_rate:v.price,security_deposit:v.deposit,included_km:v.includedKm,extra_km_rate:v.extraKm,image_url:v.image,description_fr:v.description.fr,description_en:v.description.en,description_ar:v.description.ar,conditions_fr:v.conditions.fr,conditions_en:v.conditions.en,conditions_ar:v.conditions.ar,status:'active'}))
 mkdirSync('tmp/wizard-local',{recursive:true})
 const db=new DatabaseSync('tmp/wizard-local/btm-content.sqlite')

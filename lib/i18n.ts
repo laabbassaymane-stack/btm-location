@@ -1,6 +1,9 @@
 import type { Locale } from './site-data'
 
 const frBase = {
+  clientDateRules:"Heure de Casablanca · Minimum 3 jours complets, maximum 90 jours.",
+  clientErrMaxDays:"La location ne peut pas dépasser 90 jours complets.",
+  clientErrClockTime:"Date invalide ou heure ambiguë lors du changement d’heure à Casablanca. Choisissez une autre heure.",
   clientInstall:"Installer BTM DRIVE",
   clientInstallIos:"Ajouter à l’écran d’accueil",
   clientInstallIosHelp:"Dans Safari, ouvrez Partager, puis « Ajouter à l’écran d’accueil ». Les pages nécessitent une connexion.",
@@ -132,6 +135,9 @@ const fr={...frBase,
 type Key = keyof typeof fr
 const en: Record<Key,string> = {
   ...fr,
+  clientDateRules:"Casablanca time · Minimum 3 complete days, maximum 90 days.",
+  clientErrMaxDays:"The rental cannot exceed 90 complete days.",
+  clientErrClockTime:"Invalid date or ambiguous time during a Casablanca clock change. Choose another time.",
   clientInstall:"Install BTM DRIVE",
   clientInstallIos:"Add to Home Screen",
   clientInstallIosHelp:"In Safari, open Share, then “Add to Home Screen”. Pages require a connection.",
@@ -240,6 +246,9 @@ Object.assign(en,{onlineSoon:'Coming soon',onlineUnavailable:'Online payment wil
 
 const ar: Record<Key,string> = {
   ...en,
+  clientDateRules:"بتوقيت الدار البيضاء · الحد الأدنى 3 أيام كاملة، والحد الأقصى 90 يوماً.",
+  clientErrMaxDays:"لا يمكن أن تتجاوز مدة الكراء 90 يوماً كاملة.",
+  clientErrClockTime:"تاريخ غير صالح أو وقت ملتبس أثناء تغيير الساعة في الدار البيضاء. اختر وقتاً آخر.",
   clientInstall:"تثبيت BTM DRIVE",
   clientInstallIos:"إضافة إلى الشاشة الرئيسية",
   clientInstallIosHelp:"في Safari، افتح المشاركة ثم «إضافة إلى الشاشة الرئيسية». تحتاج الصفحات إلى اتصال بالإنترنت.",
