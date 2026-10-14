@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import {createAdminClient} from '@/lib/supabase/admin'
 import { administrativeArchiveFilename, createAdministrativeArchive, readAdministrativeBatches, type AdministrativeArchiveData } from '@/lib/admin-archive'
 
 export const runtime='nodejs'
@@ -19,7 +20,10 @@ export async function GET(){
       readAdministrativeBatches((from,to)=>db.from('payment_adjustments').select('id,reservation_id,payment_id,kind,amount,reason,evidence,refund_method,external_reference,status,requested_by,created_at,decided_by,decided_at,decision_reason,resulting_payment_id').order('id').range(from,to)),
       readAdministrativeBatches((from,to)=>db.from('audit_logs').select('id,table_name,record_id,action,changed_at,changed_by,old_data,new_data').order('id').range(from,to)),
     ])
-    const data:AdministrativeArchiveData={vehicles,customers,reservations,payments,guarantee_entries:guaranteeEntries,guarantee_deductions:guaranteeDeductions,payment_adjustments:paymentAdjustments,audit_logs:auditLogs}
+    // The session was checked above. Tokens, signatures and copies are excluded
+    // from this administrative projection; private copies stay in their archive.
+    const extensions=await readAdministrativeBatches((from,to)=>createAdminClient().from('signed_rental_extensions').select('id,reservation_id,status,approved_by,created_at,expires_at,signed_at,document,signature').order('id').range(from,to))
+    const data:AdministrativeArchiveData={vehicles,customers,reservations,payments,guarantee_entries:guaranteeEntries,guarantee_deductions:guaranteeDeductions,payment_adjustments:paymentAdjustments,audit_logs:auditLogs,signed_rental_extensions:extensions}
     const generatedAt=new Date().toISOString()
     const body=JSON.stringify(createAdministrativeArchive(generatedAt,{id:auth.data.user.id,name:profile.data.full_name},data))
     return new Response(body,{headers:{

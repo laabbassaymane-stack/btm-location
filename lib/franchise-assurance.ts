@@ -1,18 +1,19 @@
 import type { GuaranteeEntryRow, GuaranteeDeductionRow } from '@/types/database.types'
 export type GuaranteeAction='collect'|'return'|'verify'|'refuse'|'request_deduction'|'approve_deduction'|'reject_deduction'
-export type GuaranteeInput={reservationId:string;requestKey:string;action:GuaranteeAction;targetId?:string;amountDh?:number;method?:string;reference:string;reason:string;evidence:string}
+export type GuaranteeInput={reservationId:string;requestKey:string;action:GuaranteeAction;targetId?:string;amountDh?:number;method?:string;reference:string;reason:string;evidence:string;confirmed:true}
 export type GuaranteeData={requiredDh:number;receivedDh:number;heldDh:number;pendingDh:number;returnedDh:number;deductedDh:number;reservedDh:number;status:string;bookingStatus:string;entries:(GuaranteeEntryRow&{dateLabel:string;actor:string})[];deductions:(GuaranteeDeductionRow&{dateLabel:string;actor:string;decisionActor:string})[];audit:{id:number;action:string;atLabel:string;actor:string;reason:string}[]}
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 export function parseGuaranteeInput(raw:unknown):GuaranteeInput {
   if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new Error('Demande invalide.')
   const value=raw as Record<string,unknown>
+  if(value.confirmed!==true)throw new Error('Confirmez explicitement la réception, la restitution ou la décision.')
   if(!uuid.test(String(value.reservationId))||!uuid.test(String(value.requestKey)))throw new Error('Identifiant invalide.')
   if(!['collect','return','verify','refuse','request_deduction','approve_deduction','reject_deduction'].includes(String(value.action)))throw new Error('Action non autorisée.')
   const reason=typeof value.reason==='string'?value.reason.trim():''
   const reference=typeof value.reference==='string'?value.reference.trim():''
   const evidence=typeof value.evidence==='string'?value.evidence.trim():''
   if(reason.length<5||reason.length>1000||reference.length>120||evidence.length>2000)throw new Error('Indiquez un motif (5 à 1 000 caractères).')
-  const result:GuaranteeInput={reservationId:String(value.reservationId),requestKey:String(value.requestKey),action:value.action as GuaranteeAction,reason,reference,evidence}
+  const result:GuaranteeInput={reservationId:String(value.reservationId),requestKey:String(value.requestKey),action:value.action as GuaranteeAction,reason,reference,evidence,confirmed:true}
   if(['verify','refuse','approve_deduction','reject_deduction'].includes(result.action)){
     if(!uuid.test(String(value.targetId)))throw new Error('Opération cible invalide.')
     result.targetId=String(value.targetId)

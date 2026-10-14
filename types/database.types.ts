@@ -446,6 +446,12 @@ export type Database = {
         Update: { reason?:string }
         Relationships: []
       }
+      signed_rental_extensions: {
+        Row:{id:string;reservation_id:string;token:string;status:string;approved_by:string;request:Json;baseline:Json;document:Json;hold_id:string|null;created_at:string;expires_at:string;signed_at:string|null;signature:Json|null;paper_content:string|null}
+        Insert:{id:string;reservation_id:string;status:string;approved_by:string;request:Json;baseline:Json;document:Json;expires_at:string}
+        Update:{status?:string}
+        Relationships:[]
+      }
       partner_vehicle_assignments: {
         Row: {operation_id:string;reservation_id:string;vehicle_key:string;starts_at:string;ends_at:string;vehicle:Json;active:boolean;assigned_by:string;assigned_at:string;released_at:string|null}
         Insert: {operation_id:string;reservation_id:string;vehicle_key:string;starts_at:string;ends_at:string;vehicle:Json;active?:boolean;assigned_by:string;assigned_at?:string;released_at?:string|null}
@@ -786,6 +792,8 @@ export type Database = {
       manage_franchise_assurance: { Args: { p_request:Json }; Returns: string }
       manage_payment_adjustment: { Args: { p_request:Json }; Returns: string }
       verify_staff_transfer: { Args: { p_payment:string; p_accept:boolean; p_reason:string }; Returns: string }
+      server_update_rental_status: { Args: {p_actor:string;p_reservation_id:string;p_status:Database['public']['Enums']['reservation_status'];p_internal_notes:string|null};Returns:{reservation_id:string}[] }
+      manage_signed_extension: {Args:{p_actor:string|null;p_action:string;p_request:Json;p_document?:Json};Returns:Json}
       create_staff_reservation: {
         Args: { p_actor: string; p_request: Json; p_quote: Json }
         Returns: { id: string; reference: string; status: Database['public']['Enums']['reservation_status'] }[]

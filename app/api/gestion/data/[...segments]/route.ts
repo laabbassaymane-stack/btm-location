@@ -523,17 +523,21 @@ async function updateReservationInSupabase(
       return Response.json({message:'Impossible de vérifier les documents et les constats. Aucun changement de statut effectué.'},{status:503})
     }
   }
-  const { data, error: updateError } = await supabase.rpc(
-    "staff_update_reservation",
-    {
+  const trustedTransition=requestedStatus==='in_progress'||requestedStatus==='completed'
+  const { data, error: updateError } = trustedTransition
+    ? await createAdminClient().rpc('server_update_rental_status',{
+      p_actor:userId,p_reservation_id:reservationId,p_status:requestedStatus!,p_internal_notes:notes,
+    })
+    : await supabase.rpc("staff_update_reservation",{
       p_reservation_id: reservationId,
       p_status: requestedStatus ?? null,
       p_internal_notes: notes,
-    }
-  )
+    })
   const updatedReservation = data?.[0]
 
   if (updateError || !updatedReservation) {
+    if(updateError?.code==='PGRST202')return Response.json({message:'La migration de sécurité des locations doit être appliquée avant cette action.'},{status:503})
+    if(updateError?.code==='42501')return Response.json({message:'Action non autorisée.'},{status:403})
     if (updateError?.code === "P0002") {
       return Response.json({ message: "Réservation introuvable." }, { status: 404 })
     }

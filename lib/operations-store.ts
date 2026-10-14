@@ -7,7 +7,7 @@ import {partnerPublicVehicle,partnerProtectedFields,partnerVehicleKey} from './p
 import {BackendError} from './admin-backend'
 import {validateSignature} from './agency-signature'
 import {casablancaTimeToIso} from './casablanca-time'
-import {inspectionDrafts} from './inspection-drafts'
+import {inspectionDrafts,inspectionPlanRefreshes} from './inspection-drafts'
 import {parseOperation,operationModules,operationFees,type Operation,type OperationKind,type OperationsCatalog,type PrivateFile,type WorkflowAction} from './operations'
 export async function operationsActor(){const db=await createClient();const{data,error}=await db.auth.getClaims();const id=data?.claims?.sub;if(error||!id)throw new BackendError('Connexion requise.',401);const p=await db.from('profiles').select('role,is_active,full_name').eq('id',id).single();if(p.error||!p.data?.is_active||!['owner','receptionist'].includes(p.data.role))throw new BackendError('Accès non autorisé.',403);return{id,role:p.data.role,name:p.data.full_name}}
 export type OperationsActor=Awaited<ReturnType<typeof operationsActor>>
@@ -28,6 +28,12 @@ export async function ensureInspectionDrafts(actor:OperationsActor,catalog:Opera
    {sql:"INSERT INTO agency_operations (id,kind,slot,data,revision,created_at,updated_at,created_by,immutable) VALUES ($1,'inspection',$2,$3,1,$4,$5,$6,0) ON CONFLICT(slot) DO NOTHING",parameters:[id,draft.slot,JSON.stringify({data:draft.data}),now,now,actor.id]},
    {sql:'INSERT INTO agency_operation_audit (id,record_id,actor,action,changed_at) SELECT $1,$2,$3,$4,$5 WHERE EXISTS (SELECT 1 FROM agency_operations WHERE id=$6)',parameters:[randomUUID(),id,actor.id,'Préparation automatique du brouillon',now,id]},
   ])
+ }
+ const records=await operationRecords('inspection'),withFiles=new Set((await query('SELECT DISTINCT record_id FROM agency_private_files')).map(r=>String(r.record_id)))
+ for(const change of inspectionPlanRefreshes(catalog,records,withFiles)){
+  const now=new Date().toISOString()
+  // CAS prevents a planning refresh from overwriting concurrent staff work.
+  await query("UPDATE agency_operations SET data=$1,revision=revision+1,updated_at=$2 WHERE id=$3 AND revision=$4 AND data=$5 AND immutable=0 AND NOT EXISTS(SELECT 1 FROM agency_private_files WHERE record_id=$6) RETURNING id",[JSON.stringify({data:change.data}),now,change.record.id,change.record.revision,JSON.stringify({data:change.record.data}),change.record.id])
  }
  return operationRecords('inspection')
 }
@@ -83,6 +89,7 @@ export async function saveOperation(actor:OperationsActor,kind:OperationKind,bod
   if(peers.some(x=>x.kind==='inspection'&&x.data.reservationId===data.reservationId&&x.data.phase===data.phase))throw new BackendError('Un état des lieux existe déjà pour cette phase. Ouvrez-le.',409)
   if(body.signature){const signed=await validateSignature({name:data.clientName,role:'Client',reason:'État des lieux',image:body.signature,revision:0,enabled:true,authorized:true,contractEnabled:false,contractTerms:''});signature=signed.image}
   if(data.status==='Validé'){
+   if(data.phase==='Retour'&&!['active','in_progress','completed'].includes(reservation?.status??''))return fail('La location doit avoir commencé avant de valider le constat de retour.')
    if(!signature||data.clientApproved!==true)return fail('La signature et la validation explicite du client sont obligatoires.')
    if(!previous||(await operationFiles(id)).filter(x=>x.mime.startsWith('image/')).length===0)return fail('Enregistrez le brouillon puis ajoutez au moins une photo du véhicule avant validation.')
    if(String(data.clientName).normalize('NFKC').toLocaleLowerCase()!==reservation!.customerName.trim().normalize('NFKC').toLocaleLowerCase())return fail('Le signataire doit être le client de la réservation.')

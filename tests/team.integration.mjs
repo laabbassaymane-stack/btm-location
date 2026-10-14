@@ -152,7 +152,7 @@ test('team lifecycle through real Auth and HTTP endpoints on local Supabase',
       assert.equal(response.headers.get('cache-control'),'private, no-store')
       const archive=await response.json()
       assert.equal(archive.schema,'btm-drive-administrative-archive')
-      assert.deepEqual(Object.keys(archive.data).sort(),['audit_logs','customers','guarantee_deductions','guarantee_entries','payment_adjustments','payments','reservations','vehicles'])
+      assert.deepEqual(Object.keys(archive.data).sort(),['audit_logs','customers','guarantee_deductions','guarantee_entries','payment_adjustments','payments','reservations','signed_rental_extensions','vehicles'])
       for(const [section,rows] of Object.entries(archive.data))assert.equal(archive.counts[section],rows.length)
       assert.doesNotMatch(JSON.stringify(archive),/"(public_token|checkout_payment_key|idempotency_key|request_key|receipt_snapshot|national_id_number|driving_license_number|password|secret[^"]*)"\s*:/i)
     })
@@ -212,13 +212,13 @@ test('team lifecycle through real Auth and HTTP endpoints on local Supabase',
       assert.equal(draftBooking.data.customer_id,booking.data.customer_id);assert.equal(draftBooking.data.status,'pending')
       // Collections use a separate pending booking so amendment-price assertions stay independent.
       const collectionId=draftSaved.body.id
-      const cash={reservationId:collectionId,requestKey:randomUUID(),amountDh:10,method:'cash',notes:'TEST cash received'}
+      const cash={reservationId:collectionId,requestKey:randomUUID(),amountDh:10,method:'cash',notes:'TEST cash received',confirmed:true}
       const retries=await Promise.all([request(session,'/api/gestion/payments','POST',cash),request(session,'/api/gestion/payments','POST',cash)])
       assert.equal(retries[0].status,200,JSON.stringify(retries[0].body));assert.equal(retries[1].status,200)
       assert.equal(retries[0].body.id,retries[1].body.id)
       assert.equal((await request(session,'/api/gestion/payments','POST',{...cash,amountDh:11})).status,409)
       assert.equal((await request(session,'/api/gestion/payments','POST',{...cash,method:'online'})).status,400)
-      const transfer={reservationId:collectionId,requestKey:randomUUID(),amountDh:20,method:'transfer',reference:`TEST-BANK-${randomUUID()}`}
+      const transfer={reservationId:collectionId,requestKey:randomUUID(),amountDh:20,method:'transfer',reference:`TEST-BANK-${randomUUID()}`,confirmed:true}
       const pending=await request(session,'/api/gestion/payments','POST',transfer)
       assert.equal(pending.status,200,JSON.stringify(pending.body));assert.equal(pending.body.status,'pending')
       const receptionistNotifications=await request(session,'/api/gestion/financial-notifications')
@@ -235,9 +235,9 @@ test('team lifecycle through real Auth and HTTP endpoints on local Supabase',
       assert.equal((await request(session,`/api/gestion/payments?audit=${pending.body.id}`)).status,403)
       const ownerAudit=await request(owner,`/api/gestion/payments?audit=${pending.body.id}`)
       assert.equal(ownerAudit.status,200);assert.ok(ownerAudit.body.some(row=>row.action==='BANK_VERIFIED'&&row.after.reason==='TEST bank account checked'))
-      const terminal=await request(session,'/api/gestion/payments','POST',{reservationId:collectionId,requestKey:randomUUID(),amountDh:5,method:'terminal',reference:`TEST-TERMINAL-${randomUUID()}`})
+      const terminal=await request(session,'/api/gestion/payments','POST',{reservationId:collectionId,requestKey:randomUUID(),amountDh:5,method:'terminal',reference:`TEST-TERMINAL-${randomUUID()}`,confirmed:true})
       assert.equal(terminal.status,200)
-      const concurrent=await Promise.all([1,2].map(()=>request(session,'/api/gestion/payments','POST',{reservationId:collectionId,requestKey:randomUUID(),amountDh:250,method:'cash'})))
+      const concurrent=await Promise.all([1,2].map(()=>request(session,'/api/gestion/payments','POST',{reservationId:collectionId,requestKey:randomUUID(),amountDh:250,method:'cash',confirmed:true})))
       assert.deepEqual(concurrent.map(p=>p.status).sort(),[200,409])
       const paymentList=await request(session,'/api/gestion/payments')
       assert.equal(paymentList.status,200);assert.ok(paymentList.body.find(p=>p.id===pending.body.id)?.hasReceipt)
@@ -283,7 +283,7 @@ test('team lifecycle through real Auth and HTTP endpoints on local Supabase',
       change={...change,requestKey:randomUUID(),expectedUpdatedAt:current.updatedAt,returnAt:new Date(start+5*86400000).toISOString()}
       review=await request(session,'/api/gestion/reservations','PATCH',{...change,preview:true})
       // A payment arriving after preview must invalidate that review.
-      assert.equal((await request(session,'/api/gestion/data/payments','POST',{reservationId:id,amountDh:350,method:'cash',requestKey:randomUUID()})).status,200)
+      assert.equal((await request(session,'/api/gestion/data/payments','POST',{reservationId:id,amountDh:350,method:'cash',requestKey:randomUUID(),confirmed:true})).status,200)
       assert.equal((await request(session,'/api/gestion/reservations','PATCH',{...change,review:review.body})).status,409)
       review=await request(session,'/api/gestion/reservations','PATCH',{...change,preview:true})
       assert.equal(review.body.paidDh,350)
@@ -426,7 +426,7 @@ test('team lifecycle through real Auth and HTTP endpoints on local Supabase',
       assert.equal((await request(session,`/api/gestion/data/vehicles/${vehicleId}`,'PATCH',{securityDepositDh:1})).status,403)
       assert.equal((await request(owner,`/api/gestion/data/vehicles/${vehicleId}`,'PATCH',{securityDepositDh:1200})).status,200)
       assert.equal((await request(session,path)).body.requiredDh,1000,'agreed amount is frozen')
-      const cash={reservationId:id,requestKey:randomUUID(),action:'collect',amountDh:400,method:'cash',reason:'TEST cash actually received',reference:'',evidence:''}
+      const cash={reservationId:id,requestKey:randomUUID(),action:'collect',amountDh:400,method:'cash',reason:'TEST cash actually received',reference:'',evidence:'',confirmed:true}
       const retries=await Promise.all([request(session,'/api/gestion/franchise-assurance','POST',cash),request(session,'/api/gestion/franchise-assurance','POST',cash)])
       assert.equal(retries[0].status,200,JSON.stringify(retries[0].body));assert.equal(retries[1].status,200);assert.equal(retries[0].body.id,retries[1].body.id)
       assert.equal((await request(session,'/api/gestion/franchise-assurance','POST',{...cash,amountDh:401})).status,409)
@@ -462,15 +462,19 @@ test('team lifecycle through real Auth and HTTP endpoints on local Supabase',
       assert.equal(receipt.status,200);assert.equal(receipt.headers.get('content-type'),'application/pdf')
       await writeFile('tmp/franchise-assurance-receipt-test.pdf',Buffer.from(await receipt.arrayBuffer()))
       const unpaidHandover=await request(session,`/api/gestion/data/reservations/${id}`,'PATCH',{status:'active'})
-      assert.equal(unpaidHandover.status,409);assert.match(unpaidHandover.body.message,/solde de location/)
-      const rentTransfer=await request(session,'/api/gestion/payments','POST',{reservationId:id,requestKey:randomUUID(),amountDh:300,method:'transfer',reference:`TEST-HANDOVER-RENT-${id}`})
+      assert.equal(unpaidHandover.status,409);assert.match(unpaidHandover.body.message,/contrat.*signé/)
+      const rentTransfer=await request(session,'/api/gestion/payments','POST',{reservationId:id,requestKey:randomUUID(),amountDh:300,method:'transfer',reference:`TEST-HANDOVER-RENT-${id}`,confirmed:true})
       assert.equal(rentTransfer.status,200)
       const pendingHandover=await request(session,`/api/gestion/data/reservations/${id}`,'PATCH',{status:'active'})
-      assert.equal(pendingHandover.status,409);assert.match(pendingHandover.body.message,/virement en attente/)
+      assert.equal(pendingHandover.status,409);assert.match(pendingHandover.body.message,/contrat.*signé/)
       assert.equal((await request(session,'/api/gestion/payments','PATCH',{id:rentTransfer.body.id,accept:true,reason:'TEST full rent received and bank verified'})).status,200)
-      assert.equal((await request(session,`/api/gestion/data/reservations/${id}`,'PATCH',{status:'active'})).status,200)
+      assert.equal((await request(session,`/api/gestion/data/reservations/${id}`,'PATCH',{status:'active'})).status,409,'full funds do not bypass document readiness')
+      // Privileged LOCAL fixture setup for financial reconciliation below, not
+      // evidence of a document-ready API happy path. Readiness has its own tests.
+      assert.equal((await admin.rpc('server_update_rental_status',{p_actor:target,p_reservation_id:id,p_status:'in_progress',p_internal_notes:'TEST fixture: finance-only reconciliation'})).error,null)
       assert.equal((await request(session,'/api/gestion/franchise-assurance','POST',{...cash,requestKey:randomUUID(),action:'return',amountDh:1000})).status,409)
-      assert.equal((await request(session,`/api/gestion/data/reservations/${id}`,'PATCH',{status:'completed'})).status,200)
+      assert.equal((await request(session,`/api/gestion/data/reservations/${id}`,'PATCH',{status:'completed'})).status,409,'return documents are still required')
+      assert.equal((await admin.rpc('server_update_rental_status',{p_actor:target,p_reservation_id:id,p_status:'completed',p_internal_notes:'TEST fixture: finance-only closure'})).error,null)
       const deduction=await request(session,'/api/gestion/franchise-assurance','POST',{...cash,requestKey:randomUUID(),action:'request_deduction',amountDh:100,evidence:'TEST inspection report and repair quote'})
       assert.equal(deduction.status,200,JSON.stringify(deduction.body))
       const decision={...cash,requestKey:randomUUID(),action:'approve_deduction',targetId:deduction.body.id}

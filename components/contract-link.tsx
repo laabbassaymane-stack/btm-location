@@ -6,6 +6,7 @@ import {SignedContractView} from './signed-contract-view'
 import {boundedJsonRequest} from '@/lib/bounded-request'
 import {signatureWhatsAppUrl} from '@/lib/signature-workflow'
 import {PaperContract} from './paper-contract'
+import {RentalExtensions} from './rental-extensions'
 
 export function ContractLink({reservation}:{reservation:string}) {
   const {user}=useAdmin()
@@ -30,8 +31,8 @@ export function ContractLink({reservation}:{reservation:string}) {
     } catch(cause){setMessage(cause instanceof Error?cause.message:'Lien indisponible.')}
     finally{setBusy(false)}
   }
-  if(paperRegistered)return <SignedContractView key={reservation} reservation={reservation}/>
-  if(user?.role==='receptionist')return <><SignedContractView key={reservation} reservation={reservation}/><PaperContract reservation={reservation} onRegistered={()=>setPaperRegistered(true)}/></>
+  if(paperRegistered)return <><SignedContractView key={reservation} reservation={reservation}/><RentalExtensions key={`extension-${reservation}`} reservation={reservation}/></>
+  if(user?.role==='receptionist')return <><SignedContractView key={reservation} reservation={reservation}/><PaperContract reservation={reservation} onRegistered={()=>setPaperRegistered(true)}/><RentalExtensions key={`extension-${reservation}`} reservation={reservation}/></>
   if(user?.role!=='owner')return null
   return <div className="cb-subpanel">
     <h3>Contrat et signature du client</h3>
@@ -51,5 +52,6 @@ export function ContractLink({reservation}:{reservation:string}) {
       <details><summary>Autre méthode : copier le lien personnel</summary><button className="cb-button cb-button-ghost" type="button" disabled={!reviewed} onClick={()=>navigator.clipboard.writeText(link.url).then(()=>setMessage('Lien copié. Transmettez-le uniquement au locataire.')).catch(()=>setMessage('Copie indisponible. Utilisez le partage via WhatsApp.'))}>Copier le lien</button></details>
     </>}
     <PaperContract key={revision.current} reservation={reservation} disabled={dirty} onRegistered={()=>setPaperRegistered(true)}/>
+    <RentalExtensions key={`extension-${reservation}`} reservation={reservation}/>
   </div>
 }

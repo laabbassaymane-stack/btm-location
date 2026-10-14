@@ -12,7 +12,7 @@ select is((select franchise_assurance_amount from public.reservations where id='
 select throws_ok($$update public.reservations set franchise_assurance_amount=1 where id='74000000-0000-4000-8000-000000000001'$$,'P0001','guarantee_amount_locked','amount cannot be rewritten');
 select throws_ok($$update public.reservations set status='in_progress' where id='74000000-0000-4000-8000-000000000001'$$,'P0001','franchise_assurance_required','handover blocked without verified guarantee');
 create function pg_temp.guarantee_call(k integer,a text,amount numeric default null,method text default 'cash',target uuid default null,evidence text default '') returns uuid language sql as $$
-select public.manage_franchise_assurance(jsonb_build_object('reservationId','74000000-0000-4000-8000-000000000001','requestKey','75000000-0000-4000-8000-'||lpad(k::text,12,'0'),'action',a,'amountDh',amount,'method',method,'targetId',target,'reason','TEST verified actual movement','reference','TEST-GUARANTEE-'||k::text,'evidence',evidence)) $$;
+select public.manage_franchise_assurance(jsonb_build_object('confirmed',true,'reservationId','74000000-0000-4000-8000-000000000001','requestKey','75000000-0000-4000-8000-'||lpad(k::text,12,'0'),'action',a,'amountDh',amount,'method',method,'targetId',target,'reason','TEST verified actual movement','reference','TEST-GUARANTEE-'||k::text,'evidence',evidence)) $$;
 select is(has_table_privilege('authenticated','public.guarantee_entries','INSERT'),false,'staff cannot directly insert funds');
 select is(has_table_privilege('authenticated','public.guarantee_entries','UPDATE'),false,'staff cannot directly overwrite funds');
 select is(has_table_privilege('authenticated','public.guarantee_entries','DELETE'),false,'staff cannot delete ledger history');
@@ -34,10 +34,12 @@ select throws_ok($$select pg_temp.guarantee_call(5,'return',1000)$$,'P0001','gua
 reset role;
 select throws_ok($$update public.reservations set status='in_progress' where id='74000000-0000-4000-8000-000000000001'$$,'P0001','rental_balance_required','full guarantee alone does not settle rent');
 set local role authenticated;
-select public.collect_staff_payment('{"requestKey":"75000000-0000-4000-8000-000000000020","reservationId":"74000000-0000-4000-8000-000000000001","amountDh":300,"method":"cash"}');
+select public.collect_staff_payment('{"confirmed":true,"requestKey":"75000000-0000-4000-8000-000000000020","reservationId":"74000000-0000-4000-8000-000000000001","amountDh":300,"method":"cash"}');
 reset role;
+set local request.jwt.claim.role='service_role';
 select lives_ok($$update public.reservations set status='in_progress' where id='74000000-0000-4000-8000-000000000001'$$,'both full verified amounts permit handover');
 update public.reservations set status='completed' where id='74000000-0000-4000-8000-000000000001';
+set local request.jwt.claim.role='authenticated';
 set local role authenticated;
 select throws_ok($$select pg_temp.guarantee_call(6,'request_deduction',100)$$,'P0001','deduction_requires_evidence_and_held_funds','deduction requires supporting evidence');
 select lives_ok($$select pg_temp.guarantee_call(7,'request_deduction',100,'cash',null,'TEST inspection report and quote')$$,'staff requests documented deduction');

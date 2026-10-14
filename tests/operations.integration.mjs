@@ -27,6 +27,11 @@ const beforeAuto=JSON.stringify((await api.operationRecords('inspection')).filte
 await api.ensureInspectionDrafts(owner,autoCatalog)
 assert.equal(JSON.stringify((await api.operationRecords('inspection')).filter(x=>x.data.reservationId===autoId)),beforeAuto,'Repeated preparation never overwrites staff edits')
 const editedAuto=await api.operationById(autoDeparture.id)
+const autoReturn=autoRecords.find(x=>x.data.phase==='Retour'),originalPlan=autoReturn.data.plannedDate
+autoCatalog.reservations[0].return_at='2026-10-07T09:00:00Z'
+await api.ensureInspectionDrafts(owner,autoCatalog)
+assert.notEqual((await api.operationById(autoReturn.id)).data.plannedDate,originalPlan,'signed extension refreshes untouched return planning')
+assert.equal((await api.operationById(autoDeparture.id)).data.date,editedAuto.data.date,'departure observations remain unchanged')
 await assert.rejects(api.saveOperation(owner,'inspection',{id:editedAuto.id,revision:editedAuto.revision,data:{...editedAuto.data,phase:'Retour'}},autoCatalog),/lié/)
 await assert.rejects(api.saveOperation(owner,'inspection',{id:editedAuto.id,revision:editedAuto.revision,data:{...editedAuto.data,status:'Validé',clientApproved:true}},autoCatalog),/signature/)
 assert.throws(()=>api.parseOperation('expense',{title:'Essai',date:'2026-10-02',amount:'-2',category:'Autre'}),/positif/)
@@ -47,6 +52,8 @@ await assert.rejects(api.uploadOperationFile(owner,departure,new File([bytes],'a
 await assert.rejects(api.removePrivateFile(owner,(await api.operationFiles(departure.id))[0].id),/figées/)
 let returned=await save('inspection',{reservationId:rid,phase:'Retour',date:'2026-10-05T10:00',mileage:'11999',fuel:'3/4',damages:'Rayure porte droite',damageFee:'100',clientName:'Client Test',status:'Brouillon'})
 await api.uploadOperationFile(owner,returned,new File([bytes],'retour.png'));returned=await api.operationById(returned.id)
+await assert.rejects(save('inspection',{...returned.data,mileage:'12500',status:'Validé',clientApproved:true},returned,{signature}),/commencé/)
+catalog.reservations[0].status='in_progress'
 await assert.rejects(save('inspection',{...returned.data,status:'Validé',clientApproved:true},returned,{signature}),/kilométrage/)
 returned=await save('inspection',{...returned.data,mileage:'12500',status:'Validé',clientApproved:true},returned,{signature})
 const workflow=(await api.workflowActions()).find(x=>x.sourceId===returned.id)

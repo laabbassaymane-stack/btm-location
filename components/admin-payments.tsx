@@ -37,7 +37,7 @@ export function PaymentsView(){
     catch(cause){setError(cause instanceof Error?cause.message:'Chargement impossible.')}
     finally{setLoading(false)}
   }
-  useEffect(()=>{if(!user)return;void refresh();try{const pending=sessionStorage.getItem(storageKey);if(pending){const restored=JSON.parse(pending);parseManualPayment({...restored,amountDh:Number(restored.amount)});setDraft(restored);setUncertain(true);setMessage('Une tentative précédente doit être vérifiée. Réessayez avec les mêmes informations : aucun doublon ne sera créé.')}else setDraft(fresh())}catch{setDraft(fresh())}},[user?.id])
+  useEffect(()=>{if(!user)return;void refresh();try{const pending=sessionStorage.getItem(storageKey);if(pending){const restored=JSON.parse(pending);parseManualPayment({...restored,amountDh:Number(restored.amount),confirmed:true});setDraft(restored);setUncertain(true);setMessage('Une tentative précédente doit être vérifiée. Réessayez avec les mêmes informations : aucun doublon ne sera créé.')}else setDraft(fresh())}catch{setDraft(fresh())}},[user?.id])
   useEffect(()=>{const reservation=new URLSearchParams(window.location.search).get('reservation');if(reservation)setGuaranteeBooking(reservation)},[])
   function edit(key:keyof Draft,value:string){if(draft&&!busy&&!uncertain){const selected=key==='reservationId'?bookings.find(b=>b.id===value):undefined;setDraft({...draft,[key]:value,...(key==='reservationId'?{amount:selected?remainingAmountInput(selected.totalDh,selected.paidDh,pendingFor(selected.id)):'',reference:'',notes:''}:{}),requestKey:crypto.randomUUID()});setConfirmed(false);setMessage('')}}
   const pendingFor=(id:string)=>items.filter(p=>p.reservationId===id&&p.status==='pending').reduce((sum,p)=>sum+p.amountDh,0)
@@ -47,7 +47,7 @@ export function PaymentsView(){
   const collectible=booking?Math.max(0,remaining-pendingFor(booking.id)):0
   async function collect(event:FormEvent){
     event.preventDefault();if(!draft||submitting.current)return
-    let input;try{input=parseManualPayment({...draft,amountDh:Number(draft.amount)})}catch(cause){setMessage((cause as Error).message);return}
+    let input;try{input=parseManualPayment({...draft,amountDh:Number(draft.amount),confirmed})}catch(cause){setMessage((cause as Error).message);return}
     submitting.current=true;setBusy(true);setMessage('')
     try{
       sessionStorage.setItem(storageKey,JSON.stringify(draft))
@@ -71,7 +71,7 @@ export function PaymentsView(){
         <label>Montant (DH)<input required type="number" min="0.01" max={collectible||undefined} step="0.01" value={draft.amount} onChange={e=>edit('amount',e.target.value)}/></label>
         <label>Référence {draft.method==='cash'?'(facultative)':'(obligatoire)'}<input required={draft.method!=='cash'} minLength={draft.method==='cash'?undefined:3} maxLength={120} value={draft.reference} onChange={e=>edit('reference',e.target.value)}/></label>
         <label style={{gridColumn:'1 / -1'}}>Note (facultative)<textarea maxLength={1000} rows={2} value={draft.notes} onChange={e=>edit('notes',e.target.value)}/></label>
-      </div><label><input type="checkbox" required checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>{draft.method==='transfer'?'Je confirme la référence annoncée. Ce virement reste à vérifier.':'Je confirme que ce montant a effectivement été reçu par l’agence.'}</label></fieldset>
+      </div></fieldset><label><input type="checkbox" required disabled={busy||loading||Boolean(error)} checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>{draft.method==='transfer'?'Je confirme la référence annoncée. Ce virement reste à vérifier.':'Je confirme que ce montant a effectivement été reçu par l’agence.'}</label>
       {booking&&<p className="cb-help">Le montant est prérempli depuis le solde disponible. Modifiez-le pour un règlement partiel ; confirmez uniquement le montant réellement reçu ou annoncé.</p>}
       {booking&&<p>Total : {moneyDh(booking.totalDh)} · Payé : {moneyDh(booking.paidDh)} · En attente : {moneyDh(pendingFor(booking.id))} · Disponible à encaisser : {moneyDh(collectible)}</p>}
       <p className="cb-help">Un virement annoncé n’est pas un encaissement. Vérifiez sa réception sur le compte bancaire avant validation. La franchise assurance est séparée : ne la saisissez pas ici.</p>
