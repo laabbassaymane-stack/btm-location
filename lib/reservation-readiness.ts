@@ -18,7 +18,7 @@ export function checkReservationReadiness(
   const phase = starts ? 'Départ' : 'Retour'
   const valid = inspections.some(record => record.kind==='inspection' &&
     record.data.reservationId===reservation && record.data.phase===phase &&
-    record.data.status==='Validé' && record.data.clientApproved===true && Boolean(record.signature))
+    record.data.status==='Validé' && record.data.clientApproved===true && Boolean(record.signature||record.paperSignature?.fileId))
   if (!valid) throw new ReservationReadinessError(starts
     ? 'Validez l’état des lieux de départ avec les observations, les photos et la signature du client avant la remise du véhicule.'
     : 'Validez l’état des lieux de retour avant de terminer la location.')

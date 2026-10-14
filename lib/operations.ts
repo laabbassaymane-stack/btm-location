@@ -1,6 +1,7 @@
 export type OperationKind = 'inspection'|'maintenance'|'expense'|'partner'|'incident'|'document'|'invoice'|'extraPayment'
 export type Field = {key:string;label:string;type?:'text'|'textarea'|'number'|'date'|'datetime-local'|'vehicle'|'reservation'|'customer'|'select'|'checkbox';required?:boolean;options?:string[]}
-export type Operation = {id:string;kind:OperationKind;revision:number;data:Record<string,string|boolean>;createdAt:string;updatedAt:string;createdBy:string;assignmentLocked?:boolean;signature?:string;files?:PrivateFile[]}
+export type InspectionPaperSignature = {fileId:string;attachmentHash:string;registeredBy:string;registeredAt:string;sourceRevision:number}
+export type Operation = {id:string;kind:OperationKind;revision:number;data:Record<string,string|boolean>;createdAt:string;updatedAt:string;createdBy:string;assignmentLocked?:boolean;signature?:string;paperSignature?:InspectionPaperSignature;files?:PrivateFile[]}
 export type WorkflowAction = {id:string;sourceId:string;kind:'return_fees';reservationId:string;status:'pending'|'approved'|'rejected'|'completed';amountDh:number;createdAt:string;createdBy:string;decidedAt?:string;decidedBy?:string;decisionNote?:string;completedAt?:string;completedBy?:string}
 export type PrivateFile = {id:string;recordId:string;name:string;mime:string;size:number;createdAt:string}
 const f=(key:string,label:string,type:Field['type']='text',required=false,options?:string[]):Field=>({key,label,type,required,options})
