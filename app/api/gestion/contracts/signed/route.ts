@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { query } from '@/lib/cms-store'
 import { contractPdf } from '@/lib/contract-pdf'
 import type { Contract } from '@/lib/contract-types'
+import {contractSigned,contractSignedAt} from '@/lib/contract-types'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -53,7 +54,7 @@ export async function GET(request: Request) {
         : Response.json({ signedContract: null }, { headers: privateHeaders })
     }
     const contract = JSON.parse(String(rows[0].data)) as Contract
-    if (contract.reservationId !== reservation || !contract.clientSignature) {
+    if (contract.reservationId !== reservation || !contractSigned(contract)) {
       return message('Contrat signé indisponible.', 503)
     }
 
@@ -68,7 +69,7 @@ export async function GET(request: Request) {
         },
       })
     }
-    return Response.json({ signedContract: { signedAt: contract.clientSignature.signedAt } }, { headers: privateHeaders })
+    return Response.json({ signedContract: { signedAt: contractSignedAt(contract), ...(contract.paperSignature?{method:'paper'}:{}) } }, { headers: privateHeaders })
   } catch {
     return message('Contrat signé indisponible. Réessayez plus tard.', 503)
   }

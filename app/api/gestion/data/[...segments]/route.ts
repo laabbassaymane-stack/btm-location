@@ -1,4 +1,7 @@
 import {partnerPublicVehicle} from '@/lib/partner-vehicle'
+import {isAccountingCorrection} from '@/lib/payment-movement'
+import {requireReservationReadiness} from '@/lib/reservation-readiness-store'
+import {ReservationReadinessError} from '@/lib/reservation-readiness'
 import { createClient } from "@/lib/supabase/server"
 import { reservationTimeDisplay } from '@/lib/reservation-time-display'
 import { POST as collectPayment } from '@/app/api/gestion/payments/route'
@@ -62,7 +65,7 @@ type ReservationQueryRow = Pick<
     payments: Array<
       Pick<
         Database["public"]["Tables"]["payments"]["Row"],
-        "amount" | "direction" | "status"
+        "amount" | "direction" | "status" | "receipt_snapshot"
       >
     >
   }
@@ -76,6 +79,7 @@ type PaymentQueryRow = Pick<
   | "method"
   | "status"
   | "direction"
+  | "receipt_snapshot"
 >
 
 async function getAuthenticatedStaff() {
@@ -215,7 +219,7 @@ async function getPaymentsFromSupabase() {
   const { data, error } = await staff.supabase
     .from("payments")
     .select(
-      "id, reservation_id, amount, received_at, method, status, direction"
+      "id, reservation_id, amount, received_at, method, status, direction, receipt_snapshot"
     )
     .order("received_at", { ascending: false })
 
@@ -262,6 +266,7 @@ async function getPaymentsFromSupabase() {
       references.get(payment.reservation_id) ?? "Réservation inconnue",
     amountDh: payment.amount,
     date: payment.received_at,
+    adjustmentKind: isAccountingCorrection(payment.receipt_snapshot)?'correction':payment.direction==='refund'?'refund':undefined,
     method: payment.method,
     status:
       payment.direction === "refund" && payment.status === "completed"
@@ -313,7 +318,7 @@ async function getReservationsFromSupabase() {
   const { data, error } = await supabase
     .from("reservations")
     .select(
-      "id, booking_reference, pickup_at, return_at, pickup_location, return_location, status, total_amount, internal_notes, actual_vehicle, customer:customers!reservations_customer_id_fkey(full_name, phone), vehicle:vehicles!reservations_vehicle_id_fkey(brand, model), payments(amount, direction, status)"
+      "id, booking_reference, pickup_at, return_at, pickup_location, return_location, status, total_amount, internal_notes, actual_vehicle, customer:customers!reservations_customer_id_fkey(full_name, phone), vehicle:vehicles!reservations_vehicle_id_fkey(brand, model), payments(amount, direction, status, receipt_snapshot)"
     )
     .order("created_at", { ascending: false })
 
@@ -358,7 +363,7 @@ async function getReservationsFromSupabase() {
       (payment) => payment.status === "pending"
     )
     const hasCompletedRefund = completedPayments.some(
-      (payment) => payment.direction === "refund"
+      (payment) => payment.direction === "refund" && !isAccountingCorrection(payment.receipt_snapshot)
     )
 
     let paymentStatus: StaffReservation["paymentStatus"]
@@ -509,17 +514,33 @@ async function updateReservationInSupabase(
 
 
   const notes = input.notes === undefined ? null : String(input.notes).trim()
-  const { data, error: updateError } = await supabase.rpc(
-    "staff_update_reservation",
-    {
+  if (requestedStatus==='in_progress' || requestedStatus==='completed') {
+    const current = await supabase.from('reservations').select('status').eq('id',reservationId).maybeSingle()
+    if (current.error) return Response.json({message:'Impossible de vérifier le dossier avant changement de statut.'},{status:503})
+    if (!current.data) return Response.json({message:'Réservation introuvable.'},{status:404})
+    try {
+      await requireReservationReadiness(reservationId,current.data.status,requestedStatus)
+    } catch (error) {
+      if (error instanceof ReservationReadinessError) return Response.json({message:error.message},{status:409})
+      console.error('Unable to verify rental document readiness:',error)
+      return Response.json({message:'Impossible de vérifier les documents et les constats. Aucun changement de statut effectué.'},{status:503})
+    }
+  }
+  const trustedTransition=requestedStatus==='in_progress'||requestedStatus==='completed'
+  const { data, error: updateError } = trustedTransition
+    ? await createAdminClient().rpc('server_update_rental_status',{
+      p_actor:userId,p_reservation_id:reservationId,p_status:requestedStatus!,p_internal_notes:notes,
+    })
+    : await supabase.rpc("staff_update_reservation",{
       p_reservation_id: reservationId,
       p_status: requestedStatus ?? null,
       p_internal_notes: notes,
-    }
-  )
+    })
   const updatedReservation = data?.[0]
 
   if (updateError || !updatedReservation) {
+    if(updateError?.code==='PGRST202')return Response.json({message:'La migration de sécurité des locations doit être appliquée avant cette action.'},{status:503})
+    if(updateError?.code==='42501')return Response.json({message:'Action non autorisée.'},{status:403})
     if (updateError?.code === "P0002") {
       return Response.json({ message: "Réservation introuvable." }, { status: 404 })
     }

@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parseGuaranteeInput, guaranteeTotals } from '../lib/franchise-assurance'
-const base={reservationId:'20000000-0000-4000-8000-000000000001',requestKey:'10000000-0000-4000-8000-000000000001',action:'collect',amountDh:100,method:'cash',reason:'TEST received',reference:'',evidence:''}
+const base={reservationId:'20000000-0000-4000-8000-000000000001',requestKey:'10000000-0000-4000-8000-000000000001',action:'collect',amountDh:100,method:'cash',reason:'TEST received',reference:'',evidence:'',confirmed:true}
 test('franchise assurance accepts only bounded, explicit operations',()=>{
+  for(const confirmed of [undefined,false,'true',1])assert.throws(()=>parseGuaranteeInput({...base,confirmed}),/Confirmez/)
   assert.equal(parseGuaranteeInput(base).amountDh,100)
   for(const patch of [{amountDh:0},{amountDh:-1},{amountDh:1.001},{amountDh:Infinity},{action:'delete'},{reason:' '},{method:'online'},{method:'transfer',reference:''},{action:'return',method:'terminal'}])assert.throws(()=>parseGuaranteeInput({...base,...patch}))
   assert.throws(()=>parseGuaranteeInput({...base,action:'request_deduction'}),/constat/)

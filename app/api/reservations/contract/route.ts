@@ -4,11 +4,11 @@ import { contractPdf } from '@/lib/contract-pdf'
 import { validOrigin, BackendError } from '@/lib/admin-backend'
 import { cmsError } from '@/app/api/gestion/content/route'
 import { dateTime } from '@/lib/admin-types'
-import type { Contract } from '@/lib/contract-types'
+import {contractSigned,contractSignedAt,type Contract} from '@/lib/contract-types'
 
 function dateLabels(contract: Contract) {
   return Object.fromEntries([contract.pickupAt, contract.returnAt, contract.expiresAt,
-    ...(contract.clientSignature ? [contract.clientSignature.signedAt] : [])]
+    ...(contractSigned(contract) ? [contractSignedAt(contract)] : [])]
     .map(value => [value, dateTime(value)]))
 }
 
@@ -18,9 +18,9 @@ export async function GET(request:Request){
     const url=new URL(request.url),reservation=url.searchParams.get('reservation')??'',token=url.searchParams.get('token')??''
     const contract=await getContract(reservation,token,url.searchParams.get('pdf')!=='1')
     if(url.searchParams.get('pdf')==='1'){
-      if(!contract.clientSignature&&url.searchParams.get('draft')!=='1')throw new BackendError('Signez le contrat avant de télécharger le PDF final.',409)
+      if(!contractSigned(contract)&&url.searchParams.get('draft')!=='1')throw new BackendError('Signez le contrat avant de télécharger le PDF final.',409)
       const bytes=await contractPdf(contract)
-      const reference=contract.reference.replace(/[^A-Za-z0-9_-]/g,'-').slice(0,80),filename=`BTM-${contract.clientSignature?'contrat':'projet'}-${reference}.pdf`
+      const reference=contract.reference.replace(/[^A-Za-z0-9_-]/g,'-').slice(0,80),filename=`BTM-${contractSigned(contract)?'contrat':'projet'}-${reference}.pdf`
       return new Response(new Uint8Array(bytes),{headers:{'Content-Type':'application/pdf','Content-Disposition':`${url.searchParams.get('preview')==='1'?'inline':'attachment'}; filename="${filename}"; filename*=UTF-8''${encodeURIComponent(filename)}`,'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'}})
     }
     return Response.json({contract,dateLabels:dateLabels(contract),hash:signatureDigest(JSON.stringify(contract))},{headers:{'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'}})

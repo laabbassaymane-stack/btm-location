@@ -1,6 +1,7 @@
 export type OperationKind = 'inspection'|'maintenance'|'expense'|'partner'|'incident'|'document'|'invoice'|'extraPayment'
 export type Field = {key:string;label:string;type?:'text'|'textarea'|'number'|'date'|'datetime-local'|'vehicle'|'reservation'|'customer'|'select'|'checkbox';required?:boolean;options?:string[]}
-export type Operation = {id:string;kind:OperationKind;revision:number;data:Record<string,string|boolean>;createdAt:string;updatedAt:string;createdBy:string;assignmentLocked?:boolean;signature?:string;files?:PrivateFile[]}
+export type InspectionPaperSignature = {fileId:string;attachmentHash:string;registeredBy:string;registeredAt:string;sourceRevision:number}
+export type Operation = {id:string;kind:OperationKind;revision:number;data:Record<string,string|boolean>;createdAt:string;updatedAt:string;createdBy:string;assignmentLocked?:boolean;signature?:string;paperSignature?:InspectionPaperSignature;files?:PrivateFile[]}
 export type WorkflowAction = {id:string;sourceId:string;kind:'return_fees';reservationId:string;status:'pending'|'approved'|'rejected'|'completed';amountDh:number;createdAt:string;createdBy:string;decidedAt?:string;decidedBy?:string;decisionNote?:string;completedAt?:string;completedBy?:string}
 export type PrivateFile = {id:string;recordId:string;name:string;mime:string;size:number;createdAt:string}
 const f=(key:string,label:string,type:Field['type']='text',required=false,options?:string[]):Field=>({key,label,type,required,options})
@@ -70,9 +71,10 @@ export function agencyAlerts(c:OperationsCatalog,records:Operation[],signedReser
    continue
   }
   const inspection=(phase:string)=>records.find(x=>x.kind==='inspection'&&x.data.reservationId===r.id&&x.data.phase===phase&&x.data.status==='Validé')
-  if(fmt.format(new Date(r.pickup_at))===day&&!inspection('Départ'))add(`${r.id}-departure`,'info','Départ aujourd’hui',`${r.booking_reference} · ${r.customerName} · ${r.vehicleName}`,'/gestion/operations/inspection','Préparer')
-  if(fmt.format(new Date(r.return_at))===day&&!inspection('Retour'))add(`${r.id}-return`,'info','Retour aujourd’hui',`${r.booking_reference} · ${r.vehicleName}`,'/gestion/operations/inspection','Contrôler')
-  if(['active','in_progress'].includes(r.status)&&Date.parse(r.return_at)<now.getTime()&&!inspection('Retour'))add(`${r.id}-late`,'urgent','Retour en retard',`${r.booking_reference} · ${r.customerName}`,'/gestion/operations/inspection','Traiter')
+  const inspectionHref=(phase:string)=>{const record=records.find(x=>x.kind==='inspection'&&x.data.reservationId===r.id&&x.data.phase===phase);return record?`/gestion/operations/inspection?dossier=${encodeURIComponent(record.id)}`:'/gestion/operations/inspection'}
+  if(fmt.format(new Date(r.pickup_at))===day&&!inspection('Départ'))add(`${r.id}-departure`,'info','Départ aujourd’hui',`${r.booking_reference} · ${r.customerName} · ${r.vehicleName}`,inspectionHref('Départ'),'Préparer')
+  if(fmt.format(new Date(r.return_at))===day&&!inspection('Retour'))add(`${r.id}-return`,'info','Retour aujourd’hui',`${r.booking_reference} · ${r.vehicleName}`,inspectionHref('Retour'),'Contrôler')
+  if(['active','in_progress'].includes(r.status)&&Date.parse(r.return_at)<now.getTime()&&!inspection('Retour'))add(`${r.id}-late`,'urgent','Retour en retard',`${r.booking_reference} · ${r.customerName}`,inspectionHref('Retour'),'Traiter')
   const fees=workflows.filter(x=>x.reservationId===r.id&&['approved','completed'].includes(x.status)).reduce((n,x)=>n+x.amountDh,0)
   const extras=records.filter(x=>x.kind==='extraPayment'&&x.data.reservationId===r.id).reduce((n,x)=>n+Number(x.data.amount)*(x.data.direction==='Remboursement'?-1:1),0)
   const rentalDue=Math.max(0,r.total_amount-r.paid),extraDue=Math.max(0,fees-extras)

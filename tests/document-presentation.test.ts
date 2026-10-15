@@ -24,6 +24,11 @@ test('receipt redesign preserves every query, aggregate and Casablanca date form
  assert.doesNotMatch(view,/Math\.|new Date|Intl\.|createAdminClient|\.from\(/)
 })
 
-test('consent, signed data, hashes and document APIs stay byte-for-byte unchanged',()=>{
+// Protected-file hashes deliberately refreshed for the paper-method extension.
+// Keep the electronic signature mutation itself identical, except its shared signed guard.
+test('paper-aware document APIs remain pinned and electronic signing mutation is preserved',()=>{
  for(const [path,digest] of Object.entries(baseline.protectedFiles))assert.equal(createHash('sha256').update(readFileSync(resolve(root,path))).digest('hex'),digest,path)
+ const store=source('lib/contract-store.ts')
+ const signing=store.slice(store.indexOf('export async function signContract('),store.indexOf('export async function contractArchive(')).trim().replace('if(contractSigned(current))','if(current.clientSignature)')
+ assert.equal(signing,baseline.digitalSignFunction)
 })

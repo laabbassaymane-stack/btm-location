@@ -111,6 +111,7 @@ export type StaffPayment = {
   isDemo?: boolean
   hasReceipt?: boolean
   direction: 'payment' | 'refund'
+  adjustmentKind?: 'correction' | 'refund'
   reservationReference: string
   amountDh: number
   date: string

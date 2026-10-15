@@ -44,8 +44,9 @@ const routeBundle=resolve('tmp/partner-vehicle-list-'+randomUUID()+'.cjs');
 await build({entryPoints:['app/api/gestion/data/[...segments]/route.ts'],bundle:true,platform:'node',format:'cjs',packages:'external',outfile:routeBundle,plugins:[{name:'vehicle-list-db',setup(b){
  b.onResolve({filter:/supabase\/(server|admin)$/},()=>({path:'db',namespace:'vehicle-list-test'}));
  b.onResolve({filter:/admin-backend$/},()=>({path:'backend',namespace:'vehicle-list-test'}));
+ b.onResolve({filter:/reservation-readiness-store$/},()=>({path:'readiness',namespace:'vehicle-list-test'}));
  b.onResolve({filter:/gestion\/payments\/route$/},()=>({path:'payments',namespace:'vehicle-list-test'}));
- b.onLoad({filter:/.*/,namespace:'vehicle-list-test'},a=>({contents:a.path==='db'?`export function createClient(){return globalThis.partnerVehicleListDb}export function createAdminClient(){return globalThis.partnerVehicleListDb}`:a.path==='payments'?`export function POST(){throw new Error('unexpected payment')}`:`export const backendEndpoint=()=>null;export const backendFetch=()=>{};export const backendJson=()=>{};export const currentStaff=()=>{};export const publicError=()=>{};export const unwrapList=()=>{};export const validOrigin=()=>true;` }));
+ b.onLoad({filter:/.*/,namespace:'vehicle-list-test'},a=>({contents:a.path==='db'?`export function createClient(){return globalThis.partnerVehicleListDb}export function createAdminClient(){return globalThis.partnerVehicleListDb}`:a.path==='readiness'?`export async function requireReservationReadiness(){throw new Error('Unexpected mutation in read-only vehicle-list fixture')}`:a.path==='payments'?`export function POST(){throw new Error('unexpected payment')}`:`export class BackendError extends Error{constructor(m,status=500){super(m);this.status=status}};export const backendEndpoint=()=>null;export const backendFetch=()=>{};export const backendJson=()=>{};export const currentStaff=()=>{};export const publicError=()=>{};export const unwrapList=()=>{};export const validOrigin=()=>true;` }));
 }}]});
 globalThis.partnerVehicleListDb={auth:{async getClaims(){return {data:{claims:{sub:owner}},error:null}}},from(table){
  assert.ok(['profiles','vehicles','reservations'].includes(table));
@@ -95,11 +96,13 @@ await db.query('select public.freeze_reservation_contract($1,$2)',[b4.id,b4.publ
 await assert.rejects(db.query('select public.release_partner_vehicle($1,$2)',[owner,op4]),/partner_assignment_blocked/);
 // The freed original can be immobilized; handover still checks real rental/guarantee funds.
 await db.query("insert into public.vehicle_blocks(vehicle_id,starts_at,ends_at,reason,created_by) values($1,$2,$3,'TEST maintenance',$4)",[b4.vehicle_id,b4.pickup_at,b4.return_at,owner]);
+// Readiness is checked by the server route, not by an authenticated direct RPC.
+await db.query("select set_config('request.jwt.claim.role','service_role',false)");
 await assert.rejects(db.query("select public.staff_update_reservation($1,'in_progress',null)",[b4.id]),/rental_balance_required|franchise_assurance_required/);
 await db.query("insert into public.payments(reservation_id,direction,status,method,amount,recorded_by) values($1,'payment','completed','cash',300,$2)",[b4.id,owner]);
 await db.query("insert into public.guarantee_entries(reservation_id,request_key,request,kind,status,amount,method,reason,recorded_by,verified_at) values($1,$2,'{}','collection','completed',5000,'cash','TEST received',$3,now())",[b4.id,randomUUID(),owner]);
-await db.query("select public.staff_update_reservation($1,'in_progress',null)",[b4.id]);
-await db.query("select public.staff_update_reservation($1,'completed',null)",[b4.id]);
+await db.query("select public.server_update_rental_status($1,$2,'in_progress',null)",[owner,b4.id]);
+await db.query("select public.server_update_rental_status($1,$2,'completed',null)",[owner,b4.id]);
 assert.equal((await db.query('select active from public.partner_vehicle_assignments where operation_id=$1',[op4])).rows[0].active,false);
 await db.query("update public.reservations set internal_notes='TEST after completion' where id=$1",[b4.id]);
 assert.equal((await db.query("select has_function_privilege('authenticated','public.assign_partner_vehicle(uuid,uuid,uuid,timestamptz,jsonb)','EXECUTE') as allowed")).rows[0].allowed,false);

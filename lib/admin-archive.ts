@@ -29,6 +29,7 @@ const fields:Record<string,readonly string[]>={
   guarantee_entries:['id','reservation_id','kind','status','amount','method','reference','reason','recorded_by','created_at','verified_at'],
   guarantee_deductions:['id','reservation_id','amount','reason','evidence','status','requested_by','created_at','decided_by','decided_at','decision_reason'],
   payment_adjustments:['id','reservation_id','payment_id','kind','amount','reason','evidence','refund_method','external_reference','status','requested_by','created_at','decided_by','decided_at','decision_reason','resulting_payment_id'],
+  signed_rental_extensions:['id','reservation_id','status','approved_by','created_at','expires_at','signed_at','document','signature'],
 }
 
 const object=(value:unknown):Record<string,unknown>=>value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:{}
@@ -51,6 +52,8 @@ export function projectAdministrativeRow(table:string,value:unknown){
   return Object.fromEntries(allowed.filter(key=>Object.hasOwn(source,key)).map(key=>{
     if(table==='reservations'&&key==='selected_options')return [key,projectOptions(source[key])]
     if(table==='reservations'&&key==='pricing_snapshot')return [key,projectPricing(source[key])]
+    if(table==='signed_rental_extensions'&&key==='document')return [key,pickScalars(source[key],['originalContractId','originalContractHash','reference','customerName','vehicleName','registration','agencyName','oldReturnAt','returnAt','days','dailyRate','dailyOptions','extraAmount','oldTotal','total','documentHash'])]
+    if(table==='signed_rental_extensions'&&key==='signature')return [key,source[key]===null?null:pickScalars(source[key],['method','name','signedAt','recordedBy','attachmentHash'])]
     return [key,source[key]]
   }))
 }

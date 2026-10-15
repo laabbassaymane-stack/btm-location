@@ -1,0 +1,80 @@
+import {createRequire} from 'node:module'
+import {readFileSync,readdirSync} from 'node:fs'
+import {randomUUID} from 'node:crypto'
+import assert from 'node:assert/strict'
+const require=createRequire(import.meta.url),{PGlite}=require('@electric-sql/pglite'),{btree_gist}=require('@electric-sql/pglite/contrib/btree_gist')
+const db=new PGlite({extensions:{btree_gist}})
+await db.exec(`create schema extensions;create schema auth;create role anon;create role authenticated;create role service_role bypassrls;
+create table auth.users(id uuid primary key,email text);
+create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+create function auth.role() returns text language sql stable as $$select current_setting('request.jwt.claim.role',true)$$;
+grant usage on schema public,auth to anon,authenticated,service_role;`)
+const migration='20261014210000_pre_authorize_rental_refunds.sql'
+for(const file of readdirSync('supabase/migrations').filter(f=>f.endsWith('.sql')&&f!==migration).sort())await db.exec(readFileSync('supabase/migrations/'+file,'utf8'))
+const staff=randomUUID(),owner=randomUUID(),vehicle=randomUUID(),client=randomUUID(),booking=randomUUID(),source=randomUUID()
+await db.query('insert into auth.users(id) values($1),($2)',[staff,owner])
+await db.query("insert into public.profiles(id,full_name,role,is_active) values($1,'TEST Staff','receptionist',true),($2,'TEST Owner','owner',true)",[staff,owner])
+await db.query("insert into public.vehicles(id,slug,brand,model,registration_number,category,transmission,fuel,seats,daily_rate,status) values($1,$2,'TEST','Refund',$3,'SUV','manual','diesel',5,100,'active')",[vehicle,'refund-'+vehicle,vehicle])
+await db.query("insert into public.customers(id,full_name,phone) values($1,'TEST Refund','0600000000')",[client])
+await db.query("insert into public.reservations(id,customer_id,vehicle_id,pickup_at,return_at,pickup_location,return_location,daily_rate_locked,total_amount) values($1,$2,$3,now()+interval '10 days',now()+interval '13 days','agency','agency',100,300)",[booking,client,vehicle])
+await db.query("insert into public.payments(id,reservation_id,direction,status,method,amount,completed_at) values($1,$2,'payment','completed','cash',300,now())",[source,booking])
+async function actor(id){await db.exec('reset role;set role authenticated');await db.query("select set_config('request.jwt.claim.sub',$1,false),set_config('request.jwt.claim.role','authenticated',false)",[id])}
+const call=async(input,fn='manage_payment_adjustment_v2')=>(await db.query(`select public.${fn}($1) id`,[JSON.stringify(input)])).rows[0].id
+const request=(amount=25)=>({action:'request',requestKey:randomUUID(),paymentId:source,kind:'refund',amountDh:amount,reason:'TEST refund authorization requested',evidence:'TEST-PROOF'})
+const decision=(action,id)=>({action,id,reason:'TEST owner verified request',confirmed:true})
+await actor(owner)
+const legacyRequest={...request(10),refundMethod:'cash'}
+const legacy=await call(legacyRequest,'manage_payment_adjustment')
+await call(decision('approve',legacy),'manage_payment_adjustment')
+const legacyPending=await call({...request(5),refundMethod:'cash'},'manage_payment_adjustment')
+await db.exec('reset role')
+const before=await db.query('select * from public.payments order by id')
+await db.exec(readFileSync('supabase/migrations/'+migration,'utf8'))
+assert.deepEqual((await db.query('select * from public.payments order by id')).rows,before.rows,'Migration must not rewrite existing payments')
+assert.equal((await db.query('select workflow_version from public.payment_adjustments where id=$1',[legacy])).rows[0].workflow_version,1)
+await actor(owner)
+assert.equal(await call(legacyRequest),legacy,'Exact historical request retry must reuse its existing record')
+await assert.rejects(call({...legacyRequest,reason:'TEST changed historical request'}),/adjustment_retry_changed/)
+await call(decision('approve',legacyPending))
+assert.equal((await db.query('select resulting_payment_id from public.payment_adjustments where id=$1',[legacyPending])).rows[0].resulting_payment_id!==null,true,'Legacy pending refund remains retrospective reconciliation')
+await actor(staff)
+await assert.rejects(call({...request(),refundMethod:'cash'}),/invalid_adjustment/,'New requests must not claim execution before authorization')
+const req=request(),id=await call(req)
+assert.equal(await call(req),id)
+await assert.rejects(call(decision('approve',id)),/owner_required/)
+const execute={action:'execute',id,reason:'TEST actual execution proof',confirmed:true,refundMethod:'transfer',reference:'TEST-BANK-001'}
+await assert.rejects(call(execute),/refund_authorization_required/)
+const paid=async()=>Number((await db.query('select paid_amount from public.reservation_financials where reservation_id=$1',[booking])).rows[0].paid_amount)
+const baseline=await paid()
+await actor(owner)
+await assert.rejects(call({...decision('approve',id),confirmed:'true'}),/invalid_adjustment_decision/)
+await assert.rejects(call({id,reason:'TEST malformed action',confirmed:true}),/owner_required/)
+await call(decision('approve',id));assert.equal(await paid(),baseline,'Authorization must not reduce net paid')
+assert.equal((await db.query('select status,resulting_payment_id from public.payment_adjustments where id=$1',[id])).rows[0].status,'authorized')
+assert.equal((await db.query('select resulting_payment_id from public.payment_adjustments where id=$1',[id])).rows[0].resulting_payment_id,null)
+await actor(staff)
+await assert.rejects(call(request(270)),/adjustment_exceeds_available/,'Authorized amount stays reserved')
+await assert.rejects(call({...execute,confirmed:false}),/invalid_adjustment_decision/)
+await assert.rejects(call({...execute,reference:''}),/invalid_adjustment_execution/)
+await call(execute);assert.equal(await paid(),baseline-25)
+const completed=(await db.query('select * from public.payment_adjustments where id=$1',[id])).rows[0]
+assert.equal(completed.executed_by,staff);assert.equal(completed.decided_by,owner)
+assert.equal(await call(execute),id,'Identical execution retry is idempotent')
+assert.equal(await paid(),baseline-25)
+await assert.rejects(call({...execute,reference:'CHANGED'}),/adjustment_retry_changed/)
+const concurrencyReq=request(10),concurrencyId=await call(concurrencyReq)
+await actor(owner);await call(decision('approve',concurrencyId));await actor(staff)
+const concurrencyExecution={...execute,id:concurrencyId}
+const results=await Promise.all([call(concurrencyExecution),call(concurrencyExecution)])
+assert.equal(results[0],results[1]);assert.equal(await paid(),baseline-35,'Concurrent retries produce one movement')
+const cancelId=await call(request(10));await actor(owner);await call(decision('approve',cancelId));await call(decision('reject',cancelId));await actor(staff)
+await assert.rejects(call({...execute,id:cancelId}),/refund_authorization_required/)
+const correction=await call({...request(5),kind:'correction'});await actor(owner);await call(decision('approve',correction));assert.equal(await paid(),baseline-40)
+await assert.rejects(call({...execute,id:correction}),/refund_authorization_required/)
+await db.exec('reset role');await db.query('update public.profiles set is_active=false where id=$1',[staff]);await actor(staff)
+await assert.rejects(call(request()),/staff_required/)
+await db.exec('reset role')
+assert.equal((await db.query("select count(*)::int n from public.payments where id=$1 and amount=300 and direction='payment'",[source])).rows[0].n,1)
+assert.equal((await db.query("select has_function_privilege('anon','public.manage_payment_adjustment_v2(jsonb)','EXECUTE') allowed")).rows[0].allowed,false)
+await db.close()
+console.log('PASS refund authorization: legacy preservation, owner-only preapproval without payment, execution confirmation, limits, cancellation, immutable source and idempotent execution.')

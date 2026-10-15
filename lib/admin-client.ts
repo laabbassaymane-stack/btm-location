@@ -47,7 +47,7 @@ async function request<T>(
 
 export const adminClient = {
   paymentAdjustments: () => request<import('./payment-adjustment').PaymentAdjustment[]>('payment-adjustments'),
-  managePaymentAdjustment: (input:import('./payment-adjustment').AdjustmentRequest|import('./payment-adjustment').AdjustmentDecision) => request<{id:string}>('payment-adjustments',{method:'POST',body:JSON.stringify(input)}),
+  managePaymentAdjustment: (input:ReturnType<typeof import('./payment-adjustment').parsePaymentAdjustment>) => request<{id:string}>('payment-adjustments',{method:'POST',body:JSON.stringify(input)}),
   franchiseAssurance: (id:string) => request<import('./franchise-assurance').GuaranteeData>(`franchise-assurance?reservation=${encodeURIComponent(id)}`),
   manageFranchiseAssurance: (input:import('./franchise-assurance').GuaranteeInput) => request<{id:string}>('franchise-assurance',{method:'POST',body:JSON.stringify(input)}),
   amendment: (id:string) => request<{current:AmendmentCurrent}>(`reservations?id=${encodeURIComponent(id)}`),

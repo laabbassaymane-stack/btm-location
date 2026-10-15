@@ -208,11 +208,13 @@ function ReservationList({createdId}:{createdId:string|null}) {
   const [saving,setSaving]=useState(false)
   const [message,setMessage]=useState('')
   const selected=items.find(item=>item.id===selectedId)
+  const selectedStatus=selected?.status,selectedNotes=selected?.notes
   useEffect(()=>{
     const reservation=new URLSearchParams(window.location.search).get('reservation')
     if(reservation)setSelectedId(reservation)
   },[])
-  useEffect(()=>{if(selected){setStatus(selected.status);setNotes(selected.notes||'')}},[selected])
+  useEffect(()=>{if(selectedStatus){setStatus(selectedStatus);setNotes(selectedNotes||'')}},[selectedId,selectedStatus,selectedNotes])
+  useEffect(()=>{const applied=()=>void refresh();window.addEventListener('btm:extension-applied',applied);return()=>window.removeEventListener('btm:extension-applied',applied)},[refresh])
   useEffect(()=>{
     const reservation=new URLSearchParams(window.location.search).get('reservation')
     if(selected&&reservation===selected.id)detail.reveal()

@@ -16,6 +16,8 @@
     "test:operations": "node tests/operations.integration.mjs",
     "test:partners:db": "node tests/partner-assignment.database.mjs",
     "test:partners": "node tests/partner-assignment.integration.mjs",
+    "test:extensions": "node tests/rental-extension.integration.mjs",
+    "test:hardening:db": "node tests/workflow-hardening.database.mjs",
     "lint": "eslint app/layout.tsx app/reservation components/site-shell.tsx components/public-pages.tsx components/shared.tsx components/info-pages.tsx components/booking-page.tsx components/contract-signing.tsx tailwind.config.ts"
   },
   "dependencies": {
@@ -45,6 +47,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",
+    "@electric-sql/pglite": "0.5.8",
     "@playwright/test": "^1.63.0",
     "@tailwindcss/postcss": "^4.3.3",
     "@types/node": "^24",

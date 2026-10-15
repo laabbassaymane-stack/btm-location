@@ -4,18 +4,19 @@ import {contractFields,contractPaperFields,missingContractDetails,type ContractD
 import {useContentReveal} from '@/lib/use-content-reveal'
 import {contractDateInput} from '@/lib/signature-workflow'
 
-type SignedContract={id:string;signedAt:string}
+type SignedContract={id:string;signedAt:string;method?:string}
 export function ContractPreparation({reservation,onSaved,onDirty}:{reservation:string;onSaved:()=>void;onDirty?:()=>void}){
  const [details,setDetails]=useState<ContractDetails>({}),[defaults,setDefaults]=useState<ContractDetails>({})
  const [loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[failed,setFailed]=useState(false)
  const [signedContract,setSignedContract]=useState<SignedContract|null>(null)
+ const [reusedFrom,setReusedFrom]=useState('')
  const [period,setPeriod]=useState<{pickupAt?:string;returnAt?:string}>({})
  const feedback=useContentReveal<HTMLParagraphElement>()
  const locked=Boolean(signedContract)
  async function refresh(){
   const r=await fetch(`/api/gestion/contracts?reservation=${encodeURIComponent(reservation)}&details=1`,{cache:'no-store'}),d=await r.json()
   if(!r.ok)throw new Error(d.message)
-  setPeriod({pickupAt:d.pickupAt,returnAt:d.returnAt});setDetails(d.details);setDefaults(d.defaults??{});setSignedContract(d.signedContract??null);setLoaded(true)
+  if(d.prefillWarning)setMessage(d.prefillWarning);setReusedFrom(d.reusedFrom??'');if(d.reusedFrom)onDirty?.();setPeriod({pickupAt:d.pickupAt,returnAt:d.returnAt});setDetails(d.details);setDefaults(d.defaults??{});setSignedContract(d.signedContract??null);setLoaded(true)
  }
  async function load(){
   setBusy(true);setMessage('');setFailed(false)
@@ -38,9 +39,10 @@ export function ContractPreparation({reservation,onSaved,onDirty}:{reservation:s
  return <details className="cb-subpanel" onToggle={e=>{if(e.currentTarget.open&&!busy)void load()}}>
   <summary>Préparer le contrat BTM DRIVE</summary>
   <p>Le véhicule, les noms, dates, lieux et tarifs sont repris depuis la réservation. Complétez les informations du conducteur avant signature. Les informations de l’agence partenaire restent internes et ne figurent pas sur le contrat client. Un contrat signé ne peut plus être modifié.</p>
-  {signedContract&&<p className="cb-screen-message info" role="status">Contrat signé — non modifiable. Signé le {new Date(signedContract.signedAt).toLocaleString('fr-MA',{timeZone:'Africa/Casablanca'})}. <a href={`/api/gestion/contracts?id=${encodeURIComponent(signedContract.id)}`} download>Télécharger le contrat signé en PDF</a></p>}
+  {signedContract&&<p className="cb-screen-message info" role="status">Contrat signé — non modifiable. {signedContract.method==='paper'?'Signé sur papier — enregistré':'Signé'} le {new Date(signedContract.signedAt).toLocaleString('fr-MA',{timeZone:'Africa/Casablanca'})}. <a href={`/api/gestion/contracts?id=${encodeURIComponent(signedContract.id)}`} download>Télécharger le contrat signé en PDF</a></p>}
   {busy&&!loaded&&<p role="status">Chargement du contrat…</p>}
   {loaded&&<>
+   {!locked&&reusedFrom&&<p className="cb-screen-message info">Informations du conducteur préremplies depuis {reusedFrom}. Vérifiez les documents actuels, corrigez si nécessaire puis enregistrez. Aucune pièce n’est marquée vérifiée automatiquement.</p>}
    {!locked&&missingContractDetails(details,new Date(),period.returnAt,period.pickupAt).length>0&&<p className="cb-screen-message info">À compléter avant la signature : {missingContractDetails(details,new Date(),period.returnAt,period.pickupAt).join(', ')}.</p>}
    <button className="cb-button cb-button-ghost" type="button" disabled={busy||locked} onClick={()=>{setDetails({...details,...defaults});onDirty?.()}}>Reprendre les données du véhicule réservé</button>
    <div className="cb-form-grid">{Object.entries(contractFields).map(([key,label])=>{const dateField=['driverLicenseDate','driverLicenseExpiry','secondLicenseDate','secondLicenseExpiry'].includes(key);const raw=String(details[key as keyof ContractDetails]??'');return <label className="cb-control" key={key}>{label}{key.startsWith('partner')&&<small>Usage interne uniquement — absent du contrat client</small>}{dateField&&raw&&!contractDateInput(raw)&&<small role="alert">Date enregistrée invalide : choisissez une date puis enregistrez.</small>}<input type={dateField?'date':'text'} maxLength={500} disabled={busy||locked} value={dateField?contractDateInput(raw):raw} onChange={e=>{setDetails({...details,[key]:e.target.value});onDirty?.()}}/></label>})}</div>

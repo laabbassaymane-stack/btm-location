@@ -27,7 +27,7 @@ select ok((select status='approved' and resulting_payment_id is not null from pu
 select lives_ok($$select public.manage_payment_adjustment(jsonb_build_object('action','approve','id',(select id from public.payment_adjustments where request_key='76000000-0000-4000-8000-000000000001'),'reason','TEST retry','confirmed',true))$$,'approval retry is idempotent');
 select is((select count(*) from public.payments where reservation_id='74000000-0000-4000-8000-000000000001' and direction='refund'),1::bigint,'approval retry does not duplicate ledger row');
 set local request.jwt.claim.sub='71000000-0000-4000-8000-000000000002';
-select lives_ok($$select public.manage_payment_adjustment('{"action":"request","requestKey":"76000000-0000-4000-8000-000000000002","paymentId":"75000000-0000-4000-8000-000000000001","kind":"refund","amountDh":100,"reason":"TEST client refund requested","evidence":"TEST-REFUND-002","refundMethod":"transfer","reference":"BANK-REFUND-002"}')$$,'staff requests documented real refund');
+select lives_ok($$select public.manage_payment_adjustment('{"action":"request","requestKey":"76000000-0000-4000-8000-000000000002","paymentId":"75000000-0000-4000-8000-000000000001","kind":"refund","amountDh":100,"reason":"TEST client refund requested","evidence":"TEST-REFUND-002"}')$$,'staff requests refund authorization without declaring execution');
 set local request.jwt.claim.sub='71000000-0000-4000-8000-000000000001';
 select lives_ok($$select public.manage_payment_adjustment(jsonb_build_object('action','reject','id',(select id from public.payment_adjustments where request_key='76000000-0000-4000-8000-000000000002'),'reason','TEST refund not executed','confirmed',false))$$,'owner rejects refund');
 select is((select paid_amount from public.reservation_financials where reservation_id='74000000-0000-4000-8000-000000000001'),150::numeric,'rejection leaves net paid unchanged');
@@ -42,7 +42,7 @@ reset role;
 insert into public.payments(id,reservation_id,direction,status,method,amount,completed_at) values('75000000-0000-4000-8000-000000000002','74000000-0000-4000-8000-000000000001','payment','completed','online',50,now());
 set local role authenticated;
 set local request.jwt.claim.sub='71000000-0000-4000-8000-000000000002';
-select throws_ok($$select public.manage_payment_adjustment('{"action":"request","requestKey":"76000000-0000-4000-8000-000000000005","paymentId":"75000000-0000-4000-8000-000000000002","kind":"refund","amountDh":10,"reason":"TEST online refund","evidence":"TEST-ONLINE","refundMethod":"cash"}')$$,'P0001','online_refund_provider_required','online refunds cannot bypass provider');
+select throws_ok($$select public.manage_payment_adjustment('{"action":"request","requestKey":"76000000-0000-4000-8000-000000000005","paymentId":"75000000-0000-4000-8000-000000000002","kind":"refund","amountDh":10,"reason":"TEST online refund","evidence":"TEST-ONLINE"}')$$,'P0001','online_refund_provider_required','online refunds cannot bypass provider');
 reset role;
 select ok((select count(*)>0 from public.audit_logs where table_name='payment_adjustments' and action='INSERT' and changed_by='71000000-0000-4000-8000-000000000002'),'request actor is audited');
 select ok((select count(*)>0 from public.audit_logs where table_name='payment_adjustments' and action='UPDATE' and changed_by='71000000-0000-4000-8000-000000000001'),'owner decision is audited');

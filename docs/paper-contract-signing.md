@@ -1,0 +1,17 @@
+# Practical paper-signature registration
+
+Owner prepares the rental contract as before. Owner or receptionist opens the paper dossier, downloads/prints the prepared draft, obtains the client's physical signature, attaches the complete signed PDF or image, and explicitly confirms the paper signature and matching copy. No electronic client signature or consent is fabricated.
+
+Registration stores the exact contract snapshot and the uploaded copy atomically, using the existing unique signed-contract index. It records method=paper, staff identity, registration time, draft digest and attachment digest. The shared signed_at lock blocks further preparation edits and competing digital/paper signatures. The displayed paper timestamp is the registration time, not an independently verified time at which ink was applied. Staff is responsible for checking the scan's completeness, correspondence and physical signature; file validation is not handwriting or identity verification.
+
+Access: authenticated active owner/receptionist, reservation visibility checked with session RLS before service-key token lookup; tokens never returned by the paper endpoint. Staff paper registration does not grant receptionist access to editing preparation fields or owner settings. Upload is same-origin, size-bounded while streaming and validated by actual file bytes. Original PDFs are retained; images are converted to a PDF. Content is private in the existing persistent operations/contract store, not a public upload bucket. Integrity checks guard subsequent downloads.
+
+Existing digital signing retains its original POST payload, consent/drawing guards and mutation SQL; it recognizes paper registration as already signed. The client link shows a read-only paper-signed result and download, with FR/EN/AR labels. Signed views and archive recognize both methods. No payment, guarantee, reservation-status or inspection-validation mutation is added.
+
+The new paper-copy table follows the existing runtime schema initialization pattern. No hosted schema/data action is executed during local verification. No auto-renewal, replacement of signed contracts, paper-copy deletion or backdated attestation is introduced. Replacing an already signed copy needs a separately approved correction workflow.
+
+Tests: isolated SQLite paper registration covers receptionist authorization, attestation, malformed file, stale draft, concurrent registration, shared archive/lock, exact uploaded-PDF download and hash tampering. Existing digital-signature integration is rerun. Protected-file baselines are deliberately updated only for the paper-aware extension, with an added exact comparison of the electronic signing mutation after normalizing the shared signed guard.
+
+Preview acceptance must use a new explicitly fictional reservation: TEST WORKFLOW is already digitally signed and must not be reused or overwritten for paper registration.
+
+Local verification: 87 application tests pass; both isolated paper-registration and existing electronic-signature integration tests pass; production build, TypeScript and targeted component lint pass. Browser checks with synthetic read-only endpoints confirm the staff print/upload/attestation panel remains disabled without a file and confirmation, and the client paper-signed state offers a download without another signing form. No real signature, message, hosted upload or database change was performed. Hosted Preview acceptance is still pending.

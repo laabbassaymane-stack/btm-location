@@ -2,6 +2,7 @@ export type FinancialNotificationKind =
   | 'rental_transfer'
   | 'guarantee_transfer'
   | 'payment_adjustment'
+  | 'refund_execution'
   | 'guarantee_deduction'
 
 export type FinancialNotification = {
@@ -56,5 +57,6 @@ export const financialNotificationLabels:Record<FinancialNotificationKind,string
   rental_transfer:'Virement de location',
   guarantee_transfer:'Virement de franchise assurance',
   payment_adjustment:'Correction / remboursement',
+  refund_execution:'Remboursement autorisé',
   guarantee_deduction:'Retenue de franchise assurance',
 }

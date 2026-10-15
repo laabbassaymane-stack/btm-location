@@ -6,7 +6,9 @@ import {createAdminClient} from './supabase/admin'
 import {partnerPublicVehicle,partnerProtectedFields,partnerVehicleKey} from './partner-vehicle'
 import {BackendError} from './admin-backend'
 import {validateSignature} from './agency-signature'
+import {paperFilePdf,paperFileHash} from './paper-contract-file'
 import {casablancaTimeToIso} from './casablanca-time'
+import {inspectionDrafts,inspectionPlanRefreshes} from './inspection-drafts'
 import {parseOperation,operationModules,operationFees,type Operation,type OperationKind,type OperationsCatalog,type PrivateFile,type WorkflowAction} from './operations'
 export async function operationsActor(){const db=await createClient();const{data,error}=await db.auth.getClaims();const id=data?.claims?.sub;if(error||!id)throw new BackendError('Connexion requise.',401);const p=await db.from('profiles').select('role,is_active,full_name').eq('id',id).single();if(p.error||!p.data?.is_active||!['owner','receptionist'].includes(p.data.role))throw new BackendError('Accès non autorisé.',403);return{id,role:p.data.role,name:p.data.full_name}}
 export type OperationsActor=Awaited<ReturnType<typeof operationsActor>>
@@ -17,6 +19,25 @@ async function initializeSchema(){await query('CREATE TABLE IF NOT EXISTS agency
 const toRecord=(r:Record<string,unknown>):Operation=>({...JSON.parse(String(r.data)),id:String(r.id),kind:r.kind as OperationKind,revision:Number(r.revision),createdAt:String(r.created_at),updatedAt:String(r.updated_at),createdBy:String(r.created_by),...(r.kind==='partner'?{assignmentLocked:Number(r.immutable)===1}:{})})
 export async function operationRecords(kind?:OperationKind){await schema();const rows=kind?await query('SELECT * FROM agency_operations WHERE kind=$1 ORDER BY updated_at DESC',[kind]):await query('SELECT * FROM agency_operations ORDER BY updated_at DESC');return rows.map(toRecord)}
 export async function operationById(id:string){await schema();const rows=await query('SELECT * FROM agency_operations WHERE id=$1',[id]);if(!rows.length)throw new BackendError('Dossier introuvable.',404);return toRecord(rows[0])}
+export async function ensureInspectionDrafts(actor:OperationsActor,catalog:OperationsCatalog){
+ requireOperationAccess(actor,'inspection');await schema()
+ const drafts=inspectionDrafts(catalog,await operationRecords('inspection'))
+ for(const draft of drafts){
+  const id=randomUUID(),now=new Date().toISOString()
+  // The unique slot makes simultaneous staff loads safe; no UPDATE of existing records.
+  await queryTransaction([
+   {sql:"INSERT INTO agency_operations (id,kind,slot,data,revision,created_at,updated_at,created_by,immutable) VALUES ($1,'inspection',$2,$3,1,$4,$5,$6,0) ON CONFLICT(slot) DO NOTHING",parameters:[id,draft.slot,JSON.stringify({data:draft.data}),now,now,actor.id]},
+   {sql:'INSERT INTO agency_operation_audit (id,record_id,actor,action,changed_at) SELECT $1,$2,$3,$4,$5 WHERE EXISTS (SELECT 1 FROM agency_operations WHERE id=$6)',parameters:[randomUUID(),id,actor.id,'Préparation automatique du brouillon',now,id]},
+  ])
+ }
+ const records=await operationRecords('inspection'),withFiles=new Set((await query('SELECT DISTINCT record_id FROM agency_private_files')).map(r=>String(r.record_id)))
+ for(const change of inspectionPlanRefreshes(catalog,records,withFiles)){
+  const now=new Date().toISOString()
+  // CAS prevents a planning refresh from overwriting concurrent staff work.
+  await query("UPDATE agency_operations SET data=$1,revision=revision+1,updated_at=$2 WHERE id=$3 AND revision=$4 AND data=$5 AND immutable=0 AND NOT EXISTS(SELECT 1 FROM agency_private_files WHERE record_id=$6) RETURNING id",[JSON.stringify({data:change.data}),now,change.record.id,change.record.revision,JSON.stringify({data:change.record.data}),change.record.id])
+ }
+ return operationRecords('inspection')
+}
 const toWorkflow=(r:Record<string,unknown>):WorkflowAction=>({id:String(r.id),sourceId:String(r.source_id),kind:'return_fees',reservationId:String(r.reservation_id),status:String(r.status) as WorkflowAction['status'],amountDh:Number(r.amount)/100,createdAt:String(r.created_at),createdBy:String(r.created_by),...(r.decided_at?{decidedAt:String(r.decided_at)}:{}),...(r.decided_by?{decidedBy:String(r.decided_by)}:{}),...(r.decision_note?{decisionNote:String(r.decision_note)}:{}),...(r.completed_at?{completedAt:String(r.completed_at)}:{}),...(r.completed_by?{completedBy:String(r.completed_by)}:{})})
 export async function workflowActions(){await schema();const records=await operationRecords();for(const source of records){const amount=operationFees(source.data);if(source.kind==='inspection'&&source.data.phase==='Retour'&&source.data.status==='Validé'&&amount>0)await query("INSERT INTO agency_workflow_actions (id,source_id,kind,reservation_id,status,amount,created_at,created_by) VALUES ($1,$2,'return_fees',$3,'pending',$4,$5,$6) ON CONFLICT(source_id,kind) DO NOTHING",[randomUUID(),source.id,String(source.data.reservationId),Math.round(amount*100),source.updatedAt,source.createdBy])}return(await query('SELECT * FROM agency_workflow_actions ORDER BY created_at DESC')).map(toWorkflow)}
 export async function workflowForSource(sourceId:string){return(await workflowActions()).find(x=>x.sourceId===sourceId)}
@@ -49,6 +70,7 @@ export async function saveOperation(actor:OperationsActor,kind:OperationKind,bod
  const id=typeof body.id==='string'?body.id:randomUUID();if(!/^[0-9a-f-]{36}$/i.test(id))return fail('Identifiant invalide.')
  const all=await operationRecords(),previous=all.find(x=>x.id===id),peers=all.filter(x=>x.id!==id)
  if(previous&&previous.kind!==kind)return fail('Type de dossier incompatible.')
+ if(previous&&kind==='inspection'&&(previous.data.reservationId!==data.reservationId||previous.data.phase!==data.phase))throw new BackendError('Ce constat est lié à sa réservation et à sa phase. Ouvrez le dossier correspondant.',409)
  if(previous&&(kind==='invoice'||(kind==='inspection'&&previous.data.status==='Validé')))throw new BackendError('Ce document validé est figé. Créez un nouveau dossier de correction.',409)
  if(body.revision!==undefined&&!previous)throw new BackendError('Ce dossier a été supprimé. Rechargez la liste.',409)
  if(previous&&body.revision!==previous.revision)throw new BackendError('Ce dossier a changé. Rechargez-le.',409)
@@ -62,13 +84,26 @@ export async function saveOperation(actor:OperationsActor,kind:OperationKind,bod
  if(data.vehicleId&&reservation&&reservation.vehicle_id!==data.vehicleId)return fail('Le véhicule ne correspond pas à la réservation.')
  for(const field of operationModules[kind].fields)if(field.type==='datetime-local'&&data[field.key]){try{casablancaTimeToIso(String(data[field.key]))}catch(e){return fail(e instanceof Error?e.message:'Date invalide.')}}
  let signature=body.signature===''?undefined:previous?.signature,slot:string|null=null
+ let paperSignature:Operation['paperSignature'],paperBytes:Uint8Array|undefined
+ if(body.paperFile!==undefined){
+  if(kind!=='inspection'||!previous||data.status!=='Validé'||!(body.paperFile instanceof File)||body.paperConfirmed!==true) return fail('Copie complète et confirmation de signature papier obligatoires.')
+  // Only the saved revision can be attested; generic JSON cannot forge paper metadata.
+  const expected:Operation['data']={...previous.data,status:'Validé',clientApproved:true}
+  for(const field of operationModules.inspection.fields)if(data[field.key]!==expected[field.key])return fail('Enregistrez les observations avant de faire signer le constat papier.')
+  try{paperBytes=await paperFilePdf(body.paperFile)}catch(e){return fail(e instanceof Error?e.message:'Copie signée invalide.')}
+  const files=await operationFiles(id)
+  if(files.length>=20||files.reduce((n,x)=>n+x.size,0)+paperBytes.length>50*1024*1024)return fail('Limite du dossier : 20 pièces ou 50 Mo.')
+  paperSignature={fileId:randomUUID(),attachmentHash:paperFileHash(paperBytes),registeredBy:actor.id,registeredAt:new Date().toISOString(),sourceRevision:previous.revision}
+  signature=undefined
+ }
  if(kind==='inspection'){
   slot=`inspection:${data.reservationId}:${data.phase}`
   if(reservation?.status==='cancelled')return fail('La réservation est annulée.')
   if(peers.some(x=>x.kind==='inspection'&&x.data.reservationId===data.reservationId&&x.data.phase===data.phase))throw new BackendError('Un état des lieux existe déjà pour cette phase. Ouvrez-le.',409)
   if(body.signature){const signed=await validateSignature({name:data.clientName,role:'Client',reason:'État des lieux',image:body.signature,revision:0,enabled:true,authorized:true,contractEnabled:false,contractTerms:''});signature=signed.image}
   if(data.status==='Validé'){
-   if(!signature||data.clientApproved!==true)return fail('La signature et la validation explicite du client sont obligatoires.')
+   if(data.phase==='Retour'&&!['active','in_progress','completed'].includes(reservation?.status??''))return fail('La location doit avoir commencé avant de valider le constat de retour.')
+   if((!signature&&!paperSignature)||data.clientApproved!==true)return fail('La signature et la validation explicite du client sont obligatoires.')
    if(!previous||(await operationFiles(id)).filter(x=>x.mime.startsWith('image/')).length===0)return fail('Enregistrez le brouillon puis ajoutez au moins une photo du véhicule avant validation.')
    if(String(data.clientName).normalize('NFKC').toLocaleLowerCase()!==reservation!.customerName.trim().normalize('NFKC').toLocaleLowerCase())return fail('Le signataire doit être le client de la réservation.')
    if(data.phase==='Retour'){const departure=peers.find(x=>x.kind==='inspection'&&x.data.reservationId===data.reservationId&&x.data.phase==='Départ'&&x.data.status==='Validé');if(!departure)return fail('Validez d’abord l’état des lieux de départ.');if(Number(data.mileage)<Number(departure.data.mileage)||String(data.date)<String(departure.data.date))return fail('Le retour ne peut pas précéder le départ ni avoir un kilométrage inférieur.')}
@@ -102,7 +137,7 @@ export async function saveOperation(actor:OperationsActor,kind:OperationKind,bod
  }
 
 
- const now=new Date().toISOString(),payload=JSON.stringify({data,...(signature?{signature}:{})}),mutation=randomUUID(),immutable=kind==='invoice'||(kind==='inspection'&&data.status==='Validé')||previous?.assignmentLocked?1:0
+ const now=new Date().toISOString(),payload=JSON.stringify({data,...(signature?{signature}:{}),...(paperSignature?{paperSignature}:{})}),mutation=randomUUID(),immutable=kind==='invoice'||(kind==='inspection'&&data.status==='Validé')||previous?.assignmentLocked?1:0
  const statements:{sql:string;parameters:(string|number|null)[]}[]=[]
  if(kind==='partner'){
   const vehicleKey=partnerVehicleKey(String(data.registration)),active=data.status==='Annulé'?0:1,start=casablancaTimeToIso(String(data.startAt)),end=casablancaTimeToIso(String(data.endAt))
@@ -117,6 +152,10 @@ export async function saveOperation(actor:OperationsActor,kind:OperationKind,bod
   statements.push({sql:`UPDATE agency_operations SET data=replace(data,$1,(SELECT 'BTM-' || year || '-' || ${padded} FROM agency_invoice_counters WHERE year=$2)) WHERE id=$3 RETURNING id`,parameters:[String(data.number),String(data.date).slice(0,4),id]})
  }
  if(previous)statements.push({sql:'INSERT INTO agency_mutation_guards (id,accepted) VALUES ($1,(SELECT 1 FROM agency_operations WHERE id=$2 AND last_mutation=$3))',parameters:[mutation+'-write',id,mutation]})
+ if(paperSignature&&paperBytes)statements.push(
+  {sql:'INSERT INTO agency_private_files (id,record_id,name,mime,size,content,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7)',parameters:[paperSignature.fileId,id,'etat-des-lieux-signe-papier.pdf','application/pdf',paperBytes.length,Buffer.from(paperBytes).toString('base64'),now]},
+  {sql:'INSERT INTO agency_operation_audit (id,record_id,actor,action,changed_at) VALUES ($1,$2,$3,$4,$5)',parameters:[randomUUID(),id,actor.id,`Signature papier enregistrée · version ${paperSignature.sourceRevision} · SHA-256 ${paperSignature.attachmentHash}`,now]}
+ )
  statements.push({sql:'INSERT INTO agency_operation_audit (id,record_id,actor,action,changed_at) VALUES ($1,$2,$3,$4,$5)',parameters:[randomUUID(),id,actor.id,previous?'Modification':'Création',now]},{sql:'DELETE FROM agency_mutation_guards WHERE id=$1 OR id=$2',parameters:[mutation,mutation+'-write']})
  try{const results=await queryTransaction(statements);if(!results[writeIndex].length)throw new BackendError('Le dossier a changé. Rechargez-le.',409)}catch(e){if(String(e).includes('UNIQUE')||String(e).includes('duplicate')||String(e).includes('NOT NULL')||String(e).includes('not-null'))throw new BackendError('Conflit : dossier déjà enregistré, période partenaire occupée ou solde modifié. Rechargez la liste.',409);throw e}
 
@@ -156,7 +195,7 @@ export async function uploadOperationFile(actor:OperationsActor,record:Operation
  return(await operationFiles(record.id)).find(x=>x.id===id)!
 }
 
-export async function privateFile(id:string){await schema();const rows=await query('SELECT * FROM agency_private_files WHERE id=$1',[id]);if(!rows.length)throw new BackendError('Pièce introuvable.',404);return rows[0]}
+export async function privateFile(id:string){await schema();const rows=await query('SELECT * FROM agency_private_files WHERE id=$1',[id]);if(!rows.length)throw new BackendError('Pièce introuvable.',404);const file=rows[0],record=await operationById(String(file.record_id));if(record.paperSignature?.fileId===id&&paperFileHash(Buffer.from(String(file.content),'base64'))!==record.paperSignature.attachmentHash)throw new BackendError('Copie signée altérée.',409);return file}
 
 export async function removePrivateFile(actor:OperationsActor,id:string){
  const f=await privateFile(id),record=await operationById(String(f.record_id));requireOperationAccess(actor,record.kind)

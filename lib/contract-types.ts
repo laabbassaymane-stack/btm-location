@@ -8,4 +8,7 @@ export type Contract = {
   pickupAt:string;returnAt:string;pickupLocation:string;returnLocation:string;dailyRate:number;total:number
   terms:string; agencySignature:{name:string;role:string;image:string;revision:number}
   clientSignature:null|{name:string;image:string;signedAt:string;consent:string;documentHash:string}
+  paperSignature?:{signedAt:string;recordedAt:string;recordedBy:string;recordedByName:string;documentHash:string;attachmentHash:string}
 }
+export const contractSigned=(contract:Contract)=>Boolean(contract.clientSignature||contract.paperSignature)
+export const contractSignedAt=(contract:Contract)=>contract.clientSignature?.signedAt??contract.paperSignature?.signedAt??''

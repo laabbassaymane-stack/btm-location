@@ -7,7 +7,7 @@ import { BackendError } from './admin-backend'
 import { signatureDigest, validateSignature } from './agency-signature'
 import { validateContractDetails, missingContractDetails, clientContractDetails, type ContractDetails } from './contract-details'
 import {partnerPublicVehicle} from './partner-vehicle'
-import { contractConsent, type Contract } from './contract-types'
+import { contractConsent, contractSigned, contractSignedAt, type Contract } from './contract-types'
 
 async function schema(){await query('CREATE TABLE IF NOT EXISTS rental_contracts (id TEXT PRIMARY KEY, reservation_id TEXT NOT NULL, data TEXT NOT NULL, signed_at TEXT)');await query('CREATE UNIQUE INDEX IF NOT EXISTS rental_contracts_one_signed ON rental_contracts(reservation_id) WHERE signed_at IS NOT NULL')}
 export async function hasPreparedContract(reservation:string){await schema();return (await query('SELECT id FROM rental_contracts WHERE reservation_id=$1 LIMIT 1',[reservation])).length>0}
@@ -42,7 +42,7 @@ export async function getContract(reservation:string,token:string,create=false){
       booking=await bookingFor(reservation,token)
     }
   }
-  const signed=existing.find(item=>item.clientSignature)
+  const signed=existing.find(contractSigned)
   if(signed)return signed
   if(!['confirmed','active','in_progress','completed'].includes(booking.status))throw new BackendError('Le contrat sera disponible après confirmation de la réservation par l’agence.',409)
   const hash=signatureDigest(JSON.stringify({presentationVersion:4,booking}))
@@ -60,7 +60,7 @@ export async function getContract(reservation:string,token:string,create=false){
 }
 export async function signContract(reservation:string,token:string,body:Record<string,unknown>){
   const current=await getContract(reservation,token)
-  if(current.clientSignature)throw new BackendError('Ce contrat est déjà signé. Téléchargez votre exemplaire.',409)
+  if(contractSigned(current))throw new BackendError('Ce contrat est déjà signé. Téléchargez votre exemplaire.',409)
   if(!(await signatureRecord())?.contractEnabled)throw new BackendError('L’agence a suspendu la signature des contrats. Contactez-la.',409)
   if(body.id!==current.id||body.hash!==signatureDigest(JSON.stringify(current))||body.consent!==true)throw new BackendError('Le contrat a changé ou le consentement est manquant. Rechargez-le.',409)
   {const missing=missingContractDetails(current.details,new Date(),current.returnAt,current.pickupAt);if(missing.length)throw new BackendError('Complétez le contrat avant signature : '+missing.join(', ')+'.',400)}
@@ -74,7 +74,7 @@ export async function signContract(reservation:string,token:string,body:Record<s
   if(!rows.length)throw new BackendError('Un exemplaire a déjà été signé. Rechargez la page.',409)
   return signed
 }
-export async function contractArchive(){await schema();return(await query('SELECT data FROM rental_contracts WHERE signed_at IS NOT NULL ORDER BY signed_at DESC')).map(row=>{const c=JSON.parse(String(row.data)) as Contract;return{id:c.id,reservationId:c.reservationId,reference:c.reference,client:c.customer.name,signedAt:c.clientSignature!.signedAt,hash:c.clientSignature!.documentHash}})}
+export async function contractArchive(){await schema();return(await query('SELECT data FROM rental_contracts WHERE signed_at IS NOT NULL ORDER BY signed_at DESC')).map(row=>{const c=JSON.parse(String(row.data)) as Contract;return{id:c.id,reservationId:c.reservationId,reference:c.reference,client:c.customer.name,signedAt:contractSignedAt(c),hash:c.clientSignature?.documentHash??c.paperSignature?.documentHash,method:c.paperSignature?'paper':'digital'}})}
 export async function archivedContract(id:string){await schema();const rows=await query('SELECT data FROM rental_contracts WHERE id=$1 AND signed_at IS NOT NULL',[id]);if(!rows.length)throw new BackendError('Contrat introuvable.',404);return JSON.parse(String(rows[0].data)) as Contract}
 
 async function preparationSchema(){await schema();await query('CREATE TABLE IF NOT EXISTS rental_contract_preparation (reservation_id TEXT PRIMARY KEY, data TEXT NOT NULL)')}
@@ -84,7 +84,7 @@ export async function contractPreparationState(reservation:string){
  const saved=await preparedContractDetails(reservation)
  const rows=await query('SELECT data FROM rental_contracts WHERE reservation_id=$1 AND signed_at IS NOT NULL LIMIT 1',[reservation])
  const signed=rows.length?JSON.parse(String(rows[0].data)) as Contract:null
- return {details:signed?{...saved,...signed.details}:saved,signedContract:signed?{id:signed.id,signedAt:signed.clientSignature!.signedAt}:null}
+ return {details:signed?{...saved,...signed.details}:saved,signedContract:signed?{id:signed.id,signedAt:contractSignedAt(signed),method:signed.paperSignature?'paper':'digital'}:null}
 }
 export async function saveContractDetails(reservation:string,value:unknown){
  if(!/^[0-9a-f-]{36}$/i.test(reservation))throw new BackendError('Réservation invalide.',400)

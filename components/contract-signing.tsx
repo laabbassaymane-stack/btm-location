@@ -6,7 +6,7 @@ import Link from 'next/link'
 import {useSite} from './site-provider'
 import {ContractTerms} from './client/contract-terms'
 import {DocumentUnavailable} from './client/document-unavailable'
-import { contractConsent, type Contract } from '@/lib/contract-types'
+import { contractConsent, contractSigned, type Contract } from '@/lib/contract-types'
 import { canEnterSigning } from '@/lib/signature-workflow'
 
 export function ContractSigning({reservation,token}:{reservation:string;token:string}){
@@ -27,16 +27,16 @@ export function ContractSigning({reservation,token}:{reservation:string;token:st
   async function sign(){if(!contract||!canvas.current||busy||missing.length||!consent||!hasInk||!name.trim())return;setBusy(true);setError('');try{const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:contract!.id,hash,name,image:canvas.current!.toDataURL('image/png'),consent})});const d=await r.json();if(!r.ok)throw new Error(d.message);setContract(d.contract);setDateLabels(d.dateLabels ?? {});result.reveal()}catch(e){failure.reveal();setError(e instanceof Error&&e.message?e.message:t('docSignFailure'))}finally{setBusy(false)}}
   const date=(v:string)=>dateLabels[v] ?? '—'
   if(!contract&&error)return <DocumentUnavailable/>
-  return <section className="receipt-page client-document-page"><article className={`receipt-document client-contract ${contract&&!contract.clientSignature&&stage===2?'contract-signing-active':''}`}>
+  return <section className="receipt-page client-document-page"><article className={`receipt-document client-contract ${contract&&!contractSigned(contract)&&stage===2?'contract-signing-active':''}`}>
     <h1>{t('docTitle')}</h1>{error&&<p className="form-error" role="alert" ref={failure.ref} tabIndex={-1}>{error}</p>}{!contract&&!error&&<p role="status">{t('docLoading')}</p>}
-    {contract&&<><p className="document-reference">{t('docReference')} : <bdi>{contract.reference}</bdi> · {contract.agency.name}</p>{(contract.clientSignature||stage===0)&&<a className="btn btn-red document-primary-pdf" href={contract.clientSignature?`${url}&pdf=1`:`${url}&pdf=1&draft=1`} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">{t('docContractFull')}</a>}<dl className="receipt-grid document-key-summary">
+    {contract&&<><p className="document-reference">{t('docReference')} : <bdi>{contract.reference}</bdi> · {contract.agency.name}</p>{(contractSigned(contract)||stage===0)&&<a className="btn btn-red document-primary-pdf" href={contractSigned(contract)?`${url}&pdf=1`:`${url}&pdf=1&draft=1`} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">{t('docContractFull')}</a>}<dl className="receipt-grid document-key-summary">
       <div><dt>{t('selectCar')}</dt><dd>{contract.vehicle.name} · <bdi>{contract.vehicle.registration}</bdi></dd></div>
       <div><dt>{t('docTenant')}</dt><dd>{contract.customer.name}</dd></div>
       <div><dt>{t('start')}</dt><dd>{date(contract.pickupAt)} · {contractLocationLabel(contract.pickupLocation)}</dd></div>
       <div><dt>{t('end')}</dt><dd>{date(contract.returnAt)} · {contractLocationLabel(contract.returnLocation)}</dd></div>
       <div className="document-excess"><dt>{t('clientExcessTitle')}</dt><dd>{contract.details?.insuranceExcess ? `${contract.details.insuranceExcess} DH` : t('docMissingValue')}</dd></div>
     </dl>
-    {contract.clientSignature?<div className="document-signed" ref={result.ref} tabIndex={-1} role="region" aria-label={t('docSigned')}><h2>{t('docSigned')}</h2><img src={contract.clientSignature.image} alt={t('docClientSignatureAlt')} className="document-signature-image"/><p>{t('docSignedAt').replace('{date}',date(contract.clientSignature.signedAt))}</p><a className="btn btn-ghost" href={`${url}&pdf=1`} download referrerPolicy="no-referrer">{t('docDownloadSigned')}</a><ContractTerms terms={contract.terms}/></div>:<>
+    {contract.paperSignature?<div className="document-signed" role="region" aria-label={t('docSignedPaper')}><h2>{t('docSignedPaper')}</h2><p>{t('docPaperRecordedAt').replace('{date}',date(contract.paperSignature.recordedAt))}</p><a className="btn btn-ghost" href={`${url}&pdf=1`} download referrerPolicy="no-referrer">{t('docDownloadSigned')}</a></div>:contract.clientSignature?<div className="document-signed" ref={result.ref} tabIndex={-1} role="region" aria-label={t('docSigned')}><h2>{t('docSigned')}</h2><img src={contract.clientSignature.image} alt={t('docClientSignatureAlt')} className="document-signature-image"/><p>{t('docSignedAt').replace('{date}',date(contract.clientSignature.signedAt))}</p><a className="btn btn-ghost" href={`${url}&pdf=1`} download referrerPolicy="no-referrer">{t('docDownloadSigned')}</a><ContractTerms terms={contract.terms}/></div>:<>
       <ol className="document-journey" aria-label={t('docTitle')}>{(['docRead','docConsentStep','docSignStep'] as const).map((key,i)=><li key={key} aria-current={stage===i?'step':undefined} className={stage===i?'current':undefined}><span aria-hidden="true">{i+1}</span>{t(key)}</li>)}</ol>
       <div className="document-stage" ref={journey.ref} tabIndex={-1} role="region" aria-label={t((['docRead','docConsentStep','docSignStep'] as const)[stage])}>
       <section hidden={stage!==0} className="document-reading">

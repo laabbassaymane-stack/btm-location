@@ -71,6 +71,10 @@ test('signed contract reads require active staff and an RLS-visible reservation;
         assert.match(await pdf.text(), /^%PDF-/)
       }
     }
+    const paper={...signed,clientSignature:null,paperSignature:{signedAt:'2026-10-13T17:00:00Z',recordedAt:'2026-10-13T17:00:00Z',recordedBy:'staff',recordedByName:'Reception',documentHash:'draft-hash',attachmentHash:'file-hash'}}
+    fixture({role:'receptionist',rows:[{data:JSON.stringify(paper)}]})
+    assert.deepEqual(await (await routes.signed.GET(request())).json(),{signedContract:{signedAt:paper.paperSignature.signedAt,method:'paper'}})
+    assert.equal((await routes.signed.GET(request('&pdf=1'))).status,200)
     fixture({ rows: [] })
     assert.deepEqual(await (await routes.signed.GET(request())).json(), { signedContract: null })
     assert.equal((await routes.signed.GET(request('&pdf=1'))).status, 404)
