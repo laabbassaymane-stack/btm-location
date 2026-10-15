@@ -1,7 +1,7 @@
 export type DemoOutcome = 'success' | 'refused' | 'cancelled' | 'pending'
 export type CheckoutMethod = 'online' | 'pay_later'
 export type ReservationCheckout = { reservationId:string; publicToken:string; reference:string; holdExpiresAt:string; paymentAttemptKey?:string; checkoutMethod:CheckoutMethod; payment:{ mode:'deposit'|'full'; amountDh:number; currency:'MAD' } }
-export type ReservationRequest = { vehicleSlug:string; pickupAt:string; returnAt:string; pickupLocation:string; returnLocation:string; deliveryAddress:string; flightNumber:string; locale:'fr'|'en'|'ar'; optionIds:string[]; paymentMode:'deposit'|'full'; checkoutMethod:CheckoutMethod; termsAccepted:true; customer:{ name:string; phone:string; email:string; message:string } }
+export type ReservationRequest = { requestKey:string; vehicleSlug:string; pickupAt:string; returnAt:string; pickupLocation:string; returnLocation:string; deliveryAddress:string; flightNumber:string; locale:'fr'|'en'|'ar'; optionIds:string[]; paymentMode:'deposit'|'full'; checkoutMethod:CheckoutMethod; termsAccepted:true; customer:{ name:string; phone:string; email:string; message:string } }
 export type PaymentResult = { status:DemoOutcome; simulated:boolean; paidAmount:number; reference:string; transactionReference?:string|null; paidAt?:string }
 export type AvailabilityResult = { pickupAt:string; returnAt:string; availability:Record<string,boolean> }
 export const checkoutMethodEnabled=(method:CheckoutMethod)=>method==='pay_later'

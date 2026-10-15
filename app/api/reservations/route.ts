@@ -5,6 +5,7 @@ import { discountedEstimate } from "@/lib/site-content"
 import { checkoutMethodEnabled } from "@/lib/payment-service"
 import type { Json } from "@/types/database.types"
 import { JsonRequestError, limitedJson } from "@/lib/limited-json"
+import { createHash } from 'node:crypto'
 
 const HOLD_MINUTES = 15
 const MAX_RENTAL_DAYS = 90
@@ -32,6 +33,10 @@ export async function POST(request: Request) {
     return Response.json({ message: "Données invalides." }, { status: 400 })
   }
   const input = body as Record<string, unknown>
+  const requestKey=typeof input.requestKey==='string'?input.requestKey:''
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestKey)){
+    return Response.json({message:'Rechargez la page pour envoyer cette demande.'},{status:400})
+  }
   const customer = input.customer && typeof input.customer === "object" && !Array.isArray(input.customer)
     ? input.customer as Record<string, unknown> : {}
   const vehicleSlug = clean(input.vehicleSlug, 100)
@@ -51,6 +56,11 @@ export async function POST(request: Request) {
   const optionIds = Array.isArray(input.optionIds)
     ? [...new Set(input.optionIds.filter((value): value is string => typeof value === "string"))]
     : []
+  const requestHash=createHash('sha256').update(JSON.stringify({vehicleSlug,pickupAt:input.pickupAt,returnAt:input.returnAt,pickupLocation,returnLocation,deliveryAddress,flightNumber,customerName,customerPhone,customerEmail,customerMessage,paymentMode,checkoutMethod,optionIds:[...optionIds].sort(),termsAccepted:input.termsAccepted})).digest('hex')
+  const supabase=createAdminClient()
+  const recovered=await supabase.rpc('create_public_reservation_once',{p_request_key:requestKey,p_request_hash:requestHash,p_request:null})
+  if(recovered.error)return bookingError(recovered.error)
+  if(recovered.data?.[0])return bookingResponse(recovered.data[0],200)
   const content = await publicContent()
   const { agency, pickupLocations, rentalOptions, discountTiers } = content
 
@@ -88,7 +98,6 @@ export async function POST(request: Request) {
     return Response.json({ message: "L’adresse de livraison est obligatoire." }, { status: 400 })
   }
 
-  const supabase = createAdminClient()
   const { data: vehicle, error: vehicleError } = await supabase.from("vehicles")
     .select("id, daily_rate, security_deposit, status").eq("slug", vehicleSlug).maybeSingle()
   if (vehicleError) {
@@ -122,7 +131,7 @@ export async function POST(request: Request) {
     totalAmountDh: totalAmount, requiredAdvanceDh: requiredAdvance,
     securityDepositDh: vehicle.security_deposit }
 
-  const { data, error } = await supabase.rpc("create_public_reservation", {
+  const { data, error } = await supabase.rpc("create_public_reservation_once", {p_request_key:requestKey,p_request_hash:requestHash,p_request:{
     p_vehicle_id: vehicle.id, p_pickup_at: pickupAt.toISOString(),
     p_return_at: returnAt.toISOString(), p_pickup_location: pickupLocation,
     p_return_location: returnLocation, p_delivery_address: deliveryAddress,
@@ -133,38 +142,31 @@ export async function POST(request: Request) {
     p_total_amount: totalAmount, p_required_advance: requiredAdvance,
     p_selected_options: optionSnapshot as Json, p_pricing_snapshot: pricingSnapshot,
     p_hold_expires_at: holdExpiresAt,
-  })
+  }})
   if (error) {
-    if (error.code === "P0001" || error.code === "23P01") {
-      return Response.json({ message: "Ce véhicule n’est plus disponible pour cette période." }, { status: 409 })
-    }
-    console.error("Unable to create public reservation:", error)
-    return Response.json({ message: "Impossible de créer la réservation." }, { status: 500 })
+    return bookingError(error)
   }
   const reservation = data?.[0]
   if (!reservation) {
     return Response.json({ message: "Impossible de créer la réservation." }, { status: 500 })
   }
 
-  if (checkoutMethod === "pay_later") {
-    const { error: releaseError } = await supabase
-      .from("reservation_holds")
-      .update({
-        released_at: new Date().toISOString(),
-        release_reason: "pay_later_pending_review",
-      })
-      .eq("reservation_id", reservation.reservation_id)
-      .is("released_at", null)
+  return bookingResponse(reservation,201)
+}
 
-    if (releaseError) {
-      console.error("Unable to release pay-later hold:", releaseError)
-    }
-  }
-
+function bookingResponse(reservation:{reservation_id:string;public_token:string;booking_reference:string;hold_expires_at:string;checkout_method:string|null;payment_mode:string;payment_amount:number},status:number){
   return Response.json({ reservationId: reservation.reservation_id,
     publicToken: reservation.public_token, reference: reservation.booking_reference,
     holdExpiresAt: reservation.hold_expires_at,
-    checkoutMethod,
-    payment: { mode: paymentMode, amountDh: requiredAdvance, currency: "MAD" } },
-  { status: 201 })
+    checkoutMethod:reservation.checkout_method,
+    payment: { mode: reservation.payment_mode, amountDh: reservation.payment_amount, currency: "MAD" } },
+  { status,headers:{'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'} })
+}
+
+function bookingError(error:{code?:string;message:string}){
+  if(error.message==='booking_retry_changed')return Response.json({message:'Cette tentative existe avec des informations différentes. Vérifiez votre demande avant de recommencer.'},{status:409})
+  if(error.code==='PGRST202'||error.code==='42P01')return Response.json({message:'Le service de réservation est temporairement indisponible. Réessayez plus tard.'},{status:503})
+  if(error.code==='P0001'||error.code==='23P01')return Response.json({message:'Ce véhicule n’est plus disponible pour cette période.'},{status:409})
+  console.error('Unable to process public reservation:',{code:error.code})
+  return Response.json({message:'Impossible de vérifier la demande. Réessayez sans changer les informations.'},{status:503})
 }

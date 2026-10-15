@@ -808,6 +808,10 @@ export type Database = {
         Returns: boolean
       }
       activate_staff_invitation: { Args: never; Returns: string }
+      create_public_reservation_once: {
+        Args: {p_request_key:string;p_request_hash:string;p_request:Json}
+        Returns: {reservation_id:string;public_token:string;booking_reference:string;hold_expires_at:string;payment_amount:number;payment_mode:string;checkout_method:string|null}[]
+      }
       create_public_reservation: {
         Args: {
           p_customer_email: string
