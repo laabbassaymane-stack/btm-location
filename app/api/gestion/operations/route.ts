@@ -34,7 +34,10 @@ export async function GET(request:Request){try{
   else throw new BackendError('Export inconnu.',400)
   return new Response('\ufeff'+matrix.map(row=>row.map(csvCell).join(';')).join('\r\n'),{headers:{...headers,'Content-Type':'text/csv; charset=utf-8','Content-Disposition':`attachment; filename="BTM-${scope}.csv"`}})
  }
- return Response.json({alerts:agencyAlerts(catalog,visible,await signedReservationIds(),new Date(),await workflowActions(),actor.role==='owner')},{headers})
+ // Balance arithmetic must include settlements even when their detailed history is owner-only.
+ // Pass amounts only; private dossiers and payment references remain outside the response.
+ const settlements=all.filter(x=>x.kind==='extraPayment').map(x=>({reservationId:String(x.data.reservationId),amountDh:Number(x.data.amount)*(x.data.direction==='Remboursement'?-1:1)}))
+ return Response.json({alerts:agencyAlerts(catalog,visible,await signedReservationIds(),new Date(),await workflowActions(),actor.role==='owner',settlements)},{headers})
 }catch(e){return cmsError(e)}}
 export async function PUT(request:Request){if(!validOrigin(request))return Response.json({message:'Origine non autorisée.'},{status:403});try{
  const actor=await operationsActor(),raw=await request.text();if(raw.length>500000)throw new BackendError('Dossier trop volumineux.',413);const body=JSON.parse(raw)
