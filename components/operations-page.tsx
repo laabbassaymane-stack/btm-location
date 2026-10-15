@@ -1,6 +1,7 @@
 'use client'
 import {PaperInspection} from './paper-inspection'
 import {GuaranteeFeeSettlement} from './guarantee-fee-settlement'
+import {InvoiceDraftPreview,type InvoiceDraftSummary} from './invoice-draft-preview'
 import {InspectionSections} from './carbone/inspection-sections'
 import {DataTable} from './carbone/data-table'
 import {useEffect,useRef,useState,type PointerEvent} from 'react'
@@ -12,7 +13,6 @@ import {moneyDh} from '@/lib/admin-types'
 import {expenseFleetVehicle} from '@/lib/practical-prefill'
 import {casablancaLocalTime} from '@/lib/casablanca-time'
 const base='/api/gestion/operations'
-type InvoiceDraftSummary={reference:string;vehicle:string;rentalTotal:number;extraTotal:number;total:number;paid:number;balance:number;missing:string[]}
 type InvoiceDraftResponse={data:Operation['data'];summary:InvoiceDraftSummary}|{record:Operation}
 export async function operationRequest<T>(url:string,init?:RequestInit):Promise<T>{const r=await fetch(url,{...init,cache:'no-store'}),d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.message||'Opération impossible. Réessayez.');return d as T}
 const blankCatalog:OperationsCatalog={vehicles:[],customers:[],reservations:[]}
@@ -45,7 +45,7 @@ export function OperationsPage({kind,initialRecordId,initialReservationId}:{kind
  const filtered=items.filter(x=>(labelFor(x)+' '+Object.values(x.data).join(' ')).toLocaleLowerCase().includes(query.toLocaleLowerCase())),r=catalog.reservations.find(r=>r.id===data.reservationId)
  const feeLabels:Record<(typeof feeKeys)[number],string>={fuelFee:'Carburant',damageFee:'Dommages',cleaningFee:'Nettoyage',delayFee:'Retard',extraKmFee:'Kilomètres supplémentaires'}
  const feeRemaining=workflow?.remainingDh??workflow?.amountDh??0
- const workflowPanel=selected&&workflow&&kind==='inspection'?<section className="cb-subpanel" aria-label="Traitement des frais de retour">
+ const workflowPanel=kind==='invoice'&&!selected&&!busy&&invoiceSummary&&invoiceSummary.reference===r?.booking_reference?<InvoiceDraftPreview summary={invoiceSummary}/>:selected&&workflow&&kind==='inspection'?<section className="cb-subpanel" aria-label="Traitement des frais de retour">
   <h3>Suite des frais de retour</h3><p>Source : cet état des lieux validé · <strong>{moneyDh(workflow.amountDh)}</strong></p>
   <ul>{feeKeys.filter(key=>Number(selected.data[key]||0)>0).map(key=><li key={key}>{feeLabels[key]} : {moneyDh(Number(selected.data[key]))}</li>)}</ul>
   {workflow.status==='pending'&&<>{owner?<><AdminMessage kind="info">Ces frais attendent votre décision. Les informations et preuves restent dans ce dossier source.</AdminMessage><label className="cb-control">Note de décision<textarea value={decisionNote} minLength={3} maxLength={1000} onChange={e=>setDecisionNote(e.target.value)} placeholder="Motif de l’approbation ou du rejet"/></label><div className="cb-inline"><button className="cb-button cb-button-primary cb-approve" type="button" disabled={busy||decisionNote.trim().length<3} onClick={()=>void decideReturnFees('approved')}>Approuver les frais</button><button className="cb-button cb-button-ghost cb-refuse" type="button" disabled={busy||decisionNote.trim().length<3} onClick={()=>void decideReturnFees('rejected')}>Rejeter les frais</button></div></>:<AdminMessage kind="info">Frais transmis au propriétaire pour décision.</AdminMessage>}</>}
