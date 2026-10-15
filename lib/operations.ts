@@ -2,7 +2,8 @@ export type OperationKind = 'inspection'|'maintenance'|'expense'|'partner'|'inci
 export type Field = {key:string;label:string;type?:'text'|'textarea'|'number'|'date'|'datetime-local'|'vehicle'|'reservation'|'customer'|'select'|'checkbox';required?:boolean;options?:string[]}
 export type InspectionPaperSignature = {fileId:string;attachmentHash:string;registeredBy:string;registeredAt:string;sourceRevision:number}
 export type Operation = {id:string;kind:OperationKind;revision:number;data:Record<string,string|boolean>;createdAt:string;updatedAt:string;createdBy:string;assignmentLocked?:boolean;signature?:string;paperSignature?:InspectionPaperSignature;files?:PrivateFile[]}
-export type WorkflowAction = {id:string;sourceId:string;kind:'return_fees';reservationId:string;status:'pending'|'approved'|'rejected'|'completed';amountDh:number;createdAt:string;createdBy:string;decidedAt?:string;decidedBy?:string;decisionNote?:string;completedAt?:string;completedBy?:string}
+export type WorkflowAction = {id:string;sourceId:string;kind:'return_fees';reservationId:string;status:'pending'|'approved'|'rejected'|'completed';amountDh:number;settledDh?:number;remainingDh?:number;createdAt:string;createdBy:string;decidedAt?:string;decidedBy?:string;decisionNote?:string;completedAt?:string;completedBy?:string}
+export type GuaranteeFeeOption={id:string;amountDh:number;reason:string}
 export type PrivateFile = {id:string;recordId:string;name:string;mime:string;size:number;createdAt:string}
 const f=(key:string,label:string,type:Field['type']='text',required=false,options?:string[]):Field=>({key,label,type,required,options})
 export const operationModules:Record<OperationKind,{title:string;description:string;ownerOnly?:boolean;fields:Field[]}> = {
@@ -21,7 +22,7 @@ export const operationModules:Record<OperationKind,{title:string;description:str
  invoice:{title:'Factures',description:'Factures numérotées, figées à l’émission, imprimables et exportables. Montants calculés depuis la réservation.',ownerOnly:true,fields:[
  f('reservationId','Réservation à facturer','reservation',true),f('date','Date de facture','date',true),f('billingName','Nom / raison sociale à facturer','text',true),f('billingAddress','Adresse de facturation','textarea',true),f('billingTaxId','ICE / identifiant du client (si applicable)'),f('taxRate','Taux de taxe inclus dans le total (%) — à confirmer avec votre comptable','number',true),f('notes','Mention / modalités de règlement','textarea')]},
  extraPayment:{title:'Historique des frais de retour',description:'Règlements créés depuis leur état des lieux source après décision du propriétaire. Aucune ressaisie manuelle.',ownerOnly:true,fields:[
- f('reservationId','Réservation','reservation',true),f('direction','Opération','select',true,['Encaissement','Remboursement']),f('date','Date','date',true),f('amount','Montant (DH)','number',true),f('method','Mode','select',true,['Espèces','Virement','Carte']),f('title','Référence / motif','text',true)]}
+ f('reservationId','Réservation','reservation',true),f('direction','Opération','select',true,['Encaissement','Remboursement']),f('date','Date','date',true),f('amount','Montant (DH)','number',true),f('method','Mode','select',true,['Espèces','Virement','Carte','Retenue sur franchise assurance']),f('title','Référence / motif','text',true),f('reference','Référence du règlement / de la retenue')]}
 }
 export function isOperationKind(v:string):v is OperationKind{return Object.hasOwn(operationModules,v)}
 export const feeKeys=['fuelFee','damageFee','cleaningFee','delayFee','extraKmFee'] as const

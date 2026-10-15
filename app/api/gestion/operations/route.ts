@@ -8,10 +8,12 @@ import {casablancaTimeToIso} from '@/lib/casablanca-time'
 import {assignPartnerVehicle,releasePartnerVehicle} from '@/lib/partner-assignment-store'
 import {randomUUID} from 'node:crypto'
 import {ensureInspectionDrafts} from '@/lib/operations-store'
+import {guaranteeFeeOptions,settleReturnFeesFromGuarantee} from '@/lib/return-fee-settlement'
 export const runtime='nodejs'
 const headers={'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'}
 export async function GET(request:Request){try{
  const actor=await operationsActor(),url=new URL(request.url),mode=url.searchParams.get('mode'),kind=url.searchParams.get('kind'),id=url.searchParams.get('id')
+ if(mode==='guaranteeFeeOptions')return Response.json(await guaranteeFeeOptions(url.searchParams.get('workflow')??''),{headers})
  if(mode==='invoiceSettings'){if(actor.role!=='owner')throw new BackendError('Accès réservé au propriétaire.',403);return Response.json(await invoiceSettings(),{headers})}
  if(mode==='invoiceDraft'){if(actor.role!=='owner')throw new BackendError('Accès réservé au propriétaire.',403);return Response.json(await invoiceDraft(url.searchParams.get('reservation')??''),{headers})}
  if(id){const record=await operationById(id);requireOperationAccess(actor,record.kind);return Response.json({record:{...record,files:await operationFiles(id)},workflow:record.kind==='inspection'?await workflowForSource(id):undefined},{headers})}
@@ -40,6 +42,7 @@ export async function PUT(request:Request){if(!validOrigin(request))return Respo
  if(body.action==='prepareInspections'){if(body.kind!=='inspection')throw new BackendError('Action invalide.',400);return Response.json({items:await ensureInspectionDrafts(actor,await operationsCatalog())},{headers})}
  if(body.action==='decideReturnFees'){if(body.kind!=='inspection'||!['approved','rejected'].includes(body.decision))throw new BackendError('Décision invalide.',400);return Response.json({workflow:await decideWorkflowAction(actor,String(body.workflowId),body.decision,String(body.note??''))},{headers})}
  if(body.action==='collectReturnFees'){if(body.kind!=='inspection')throw new BackendError('Action invalide.',400);return Response.json(await collectWorkflowAction(actor,String(body.workflowId),{method:body.method,reference:body.reference,confirmed:body.confirmed}),{headers})}
+ if(body.action==='settleReturnFeesFromGuarantee'){if(body.kind!=='inspection')throw new BackendError('Action invalide.',400);return Response.json(await settleReturnFeesFromGuarantee(actor,String(body.workflowId),{deductionId:body.deductionId,confirmed:body.confirmed}),{headers})}
  if(body.action==='settings'){if(body.kind!=='invoice')throw new BackendError('Action invalide.',400);return Response.json(await saveInvoiceSettings(actor,body.data,body.revision),{headers})}
  if(body.action==='assignPartner'||body.action==='releasePartner'){
   if(body.kind!=='partner')throw new BackendError('Action invalide.',400)
