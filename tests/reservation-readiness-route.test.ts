@@ -8,7 +8,7 @@ test('actual status route rejects missing documents before RPC, fails closed and
     signed:false,phase:'Départ',validated:false,rpcCalls:0}
   const id='11111111-1111-4111-8111-111111111111'
   const bundle=await build({entryPoints:['app/api/gestion/data/[...segments]/route.ts'],bundle:true,write:false,platform:'node',format:'cjs',plugins:[{name:'fixture',setup(b){
-    b.onResolve({filter:/^@\//},a=>a.path.endsWith('/reservation-readiness')?undefined:{path:a.path,namespace:'fixture'})
+    b.onResolve({filter:/^@\//},a=>a.path.endsWith('/reservation-readiness')||a.path.endsWith('/payment-movement')?undefined:{path:a.path,namespace:'fixture'})
     b.onLoad({filter:/.*/,namespace:'fixture'},({path})=>({resolveDir:process.cwd(),contents:
       path.endsWith('supabase/server')?`export async function createClient(){return {auth:{async getClaims(){return {data:{claims:{sub:f.authenticated?'staff':null}},error:null}}},from(table){return {select(){return this},eq(){return this},async single(){return {data:{role:'receptionist',is_active:f.active},error:null}},async maybeSingle(){return {data:f.visible?{status:f.current}:null,error:f.lookupError?new Error('lookup'):null}}}},async rpc(){f.rpcCalls++;return {data:[{reservation_id:'${id}'}],error:null}}}}`:
       path.endsWith('supabase/admin')?`export function createAdminClient(){return {async rpc(name,args){if(name!=='server_update_rental_status'||args.p_actor!=='staff')throw new Error('invalid trusted actor');f.rpcCalls++;return {data:[{reservation_id:'${id}'}],error:null}}}}`:

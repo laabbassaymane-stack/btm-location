@@ -46,7 +46,7 @@ export async function GET(request:Request) {
     if(bookings.error||profiles.error)return fail('Paiements indisponibles.',503)
     return ok(result.data.map(p=>({id:p.id,reservationId:p.reservation_id,reservationReference:bookings.data?.find(r=>r.id===p.reservation_id)?.booking_reference??'—',amountDh:p.amount,date:p.received_at,dateLabel:dateTime(p.received_at),verifiedAt:p.completed_at,verifiedLabel:p.completed_at?dateTime(p.completed_at):null,method:p.method,direction:p.direction,
       status:p.direction==='refund'&&p.status==='completed'?'refunded':p.status==='completed'?'validated':['failed','cancelled'].includes(p.status)?'refused':'pending',source:p.method==='online'?'online':'manual',reference:p.external_reference??'',notes:p.notes??'',recordedBy:profiles.data?.find(a=>a.id===p.recorded_by)?.full_name??'Serveur',
-      verifiable:p.method==='bank_transfer'&&p.status==='pending'&&Boolean(p.staff_request_key),isDemo:(p.external_reference??'').startsWith('DEMO-'),hasReceipt:p.status==='completed'&&p.direction==='payment'})))
+      verifiable:p.method==='bank_transfer'&&p.status==='pending'&&Boolean(p.staff_request_key),isDemo:(p.external_reference??'').startsWith('DEMO-'),hasReceipt:p.status==='completed'&&p.direction==='payment',adjustmentKind:(p.receipt_snapshot as {adjustmentKind?:string}|null)?.adjustmentKind==='correction'?'correction':p.direction==='refund'?'refund':undefined})))
   }catch{return fail('Service de paiements indisponible.',503)}
 }
 export async function POST(request:Request) {

@@ -1,4 +1,5 @@
 import {partnerPublicVehicle} from '@/lib/partner-vehicle'
+import {isAccountingCorrection} from '@/lib/payment-movement'
 import {requireReservationReadiness} from '@/lib/reservation-readiness-store'
 import {ReservationReadinessError} from '@/lib/reservation-readiness'
 import { createClient } from "@/lib/supabase/server"
@@ -64,7 +65,7 @@ type ReservationQueryRow = Pick<
     payments: Array<
       Pick<
         Database["public"]["Tables"]["payments"]["Row"],
-        "amount" | "direction" | "status"
+        "amount" | "direction" | "status" | "receipt_snapshot"
       >
     >
   }
@@ -78,6 +79,7 @@ type PaymentQueryRow = Pick<
   | "method"
   | "status"
   | "direction"
+  | "receipt_snapshot"
 >
 
 async function getAuthenticatedStaff() {
@@ -217,7 +219,7 @@ async function getPaymentsFromSupabase() {
   const { data, error } = await staff.supabase
     .from("payments")
     .select(
-      "id, reservation_id, amount, received_at, method, status, direction"
+      "id, reservation_id, amount, received_at, method, status, direction, receipt_snapshot"
     )
     .order("received_at", { ascending: false })
 
@@ -264,6 +266,7 @@ async function getPaymentsFromSupabase() {
       references.get(payment.reservation_id) ?? "Réservation inconnue",
     amountDh: payment.amount,
     date: payment.received_at,
+    adjustmentKind: isAccountingCorrection(payment.receipt_snapshot)?'correction':payment.direction==='refund'?'refund':undefined,
     method: payment.method,
     status:
       payment.direction === "refund" && payment.status === "completed"
@@ -315,7 +318,7 @@ async function getReservationsFromSupabase() {
   const { data, error } = await supabase
     .from("reservations")
     .select(
-      "id, booking_reference, pickup_at, return_at, pickup_location, return_location, status, total_amount, internal_notes, actual_vehicle, customer:customers!reservations_customer_id_fkey(full_name, phone), vehicle:vehicles!reservations_vehicle_id_fkey(brand, model), payments(amount, direction, status)"
+      "id, booking_reference, pickup_at, return_at, pickup_location, return_location, status, total_amount, internal_notes, actual_vehicle, customer:customers!reservations_customer_id_fkey(full_name, phone), vehicle:vehicles!reservations_vehicle_id_fkey(brand, model), payments(amount, direction, status, receipt_snapshot)"
     )
     .order("created_at", { ascending: false })
 
@@ -360,7 +363,7 @@ async function getReservationsFromSupabase() {
       (payment) => payment.status === "pending"
     )
     const hasCompletedRefund = completedPayments.some(
-      (payment) => payment.direction === "refund"
+      (payment) => payment.direction === "refund" && !isAccountingCorrection(payment.receipt_snapshot)
     )
 
     let paymentStatus: StaffReservation["paymentStatus"]

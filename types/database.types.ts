@@ -8,7 +8,7 @@
 
 export type GuaranteeEntryRow = { id:string;reservation_id:string;request_key:string;request:Json;kind:'collection'|'return'|'deduction';status:'pending'|'completed'|'failed';amount:number;method:string;reference:string|null;reason:string;recorded_by:string;created_at:string;verified_at:string|null;receipt_snapshot:Json|null }
 export type GuaranteeDeductionRow = {id:string;reservation_id:string;request_key:string;request:Json;amount:number;reason:string;evidence:string;status:'pending'|'approved'|'rejected';requested_by:string;created_at:string;decided_by:string|null;decided_at:string|null;decision_reason:string|null}
-export type PaymentAdjustmentRow = {id:string;request_key:string;request:Json;reservation_id:string;payment_id:string;kind:'refund'|'correction';amount:number;reason:string;evidence:string;refund_method:string|null;external_reference:string|null;status:'pending'|'approved'|'rejected';requested_by:string;created_at:string;decided_by:string|null;decided_at:string|null;decision_reason:string|null;resulting_payment_id:string|null}
+export type PaymentAdjustmentRow = {id:string;request_key:string;request:Json;reservation_id:string;payment_id:string;kind:'refund'|'correction';amount:number;reason:string;evidence:string;refund_method:string|null;external_reference:string|null;status:'pending'|'authorized'|'approved'|'rejected';workflow_version:number;executed_by:string|null;executed_at:string|null;execution_reason:string|null;requested_by:string;created_at:string;decided_by:string|null;decided_at:string|null;decision_reason:string|null;resulting_payment_id:string|null}
 export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
@@ -791,6 +791,7 @@ export type Database = {
       collect_staff_payment: { Args: { p_request:Json }; Returns: string }
       manage_franchise_assurance: { Args: { p_request:Json }; Returns: string }
       manage_payment_adjustment: { Args: { p_request:Json }; Returns: string }
+      manage_payment_adjustment_v2: { Args: { p_request:Json }; Returns: string }
       verify_staff_transfer: { Args: { p_payment:string; p_accept:boolean; p_reason:string }; Returns: string }
       server_update_rental_status: { Args: {p_actor:string;p_reservation_id:string;p_status:Database['public']['Enums']['reservation_status'];p_internal_notes:string|null};Returns:{reservation_id:string}[] }
       manage_signed_extension: {Args:{p_actor:string|null;p_action:string;p_request:Json;p_document?:Json};Returns:Json}
