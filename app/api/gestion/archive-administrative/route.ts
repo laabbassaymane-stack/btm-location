@@ -17,7 +17,7 @@ export async function GET(){
       readAdministrativeBatches((from,to)=>db.from('payments').select('id,reservation_id,direction,status,amount,method,provider,provider_status,external_reference,notes,received_at,completed_at,created_at,updated_at,recorded_by').order('id').range(from,to)),
       readAdministrativeBatches((from,to)=>db.from('guarantee_entries').select('id,reservation_id,kind,status,amount,method,reference,reason,recorded_by,created_at,verified_at').order('id').range(from,to)),
       readAdministrativeBatches((from,to)=>db.from('guarantee_deductions').select('id,reservation_id,amount,reason,evidence,status,requested_by,created_at,decided_by,decided_at,decision_reason').order('id').range(from,to)),
-      readAdministrativeBatches((from,to)=>db.from('payment_adjustments').select('id,reservation_id,payment_id,kind,amount,reason,evidence,refund_method,external_reference,status,requested_by,created_at,decided_by,decided_at,decision_reason,resulting_payment_id').order('id').range(from,to)),
+      readAdministrativeBatches((from,to)=>db.from('payment_adjustments').select('id,reservation_id,payment_id,kind,amount,reason,evidence,refund_method,external_reference,status,requested_by,created_at,decided_by,decided_at,decision_reason,resulting_payment_id,workflow_version,executed_by,executed_at,execution_reason').order('id').range(from,to)),
       readAdministrativeBatches((from,to)=>db.from('audit_logs').select('id,table_name,record_id,action,changed_at,changed_by,old_data,new_data').order('id').range(from,to)),
     ])
     // The session was checked above. Tokens, signatures and copies are excluded
