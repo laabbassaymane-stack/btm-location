@@ -50,3 +50,10 @@ test('archive retrieval continues beyond a single Supabase response limit',async
   assert.deepEqual(rows.map(row=>row.id),source.map(row=>row.id))
   assert.deepEqual(calls.map(([from])=>from),[0,200,400,600,800,1000,1200,1201])
 })
+
+test('refund archive preserves separate owner authorization and staff execution without private request data',()=>{
+  const row={id:'refund',workflow_version:2,decided_by:'owner',decided_at:'2026-10-15T01:00:00Z',decision_reason:'Approved',executed_by:'staff',executed_at:'2026-10-15T02:00:00Z',execution_reason:'Transfer checked',request_key:'secret',request:{customer:'private'},signature:'secret'}
+  const expected={id:'refund',decided_by:'owner',decided_at:row.decided_at,decision_reason:'Approved',workflow_version:2,executed_by:'staff',executed_at:row.executed_at,execution_reason:'Transfer checked'}
+  assert.deepEqual(projectAdministrativeRow('payment_adjustments',row),expected)
+  assert.deepEqual(projectAdministrativeAudit({table_name:'payment_adjustments',new_data:row}).new_data,expected)
+})

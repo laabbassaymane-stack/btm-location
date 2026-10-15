@@ -4,6 +4,7 @@ import { publicContent } from "@/lib/cms-store"
 import { discountedEstimate } from "@/lib/site-content"
 import { checkoutMethodEnabled } from "@/lib/payment-service"
 import type { Json } from "@/types/database.types"
+import { JsonRequestError, limitedJson } from "@/lib/limited-json"
 
 const HOLD_MINUTES = 15
 const MAX_RENTAL_DAYS = 90
@@ -13,14 +14,20 @@ const clean = (value: unknown, maximum: number) =>
 
 export async function POST(request: Request) {
   const origin = request.headers.get("origin")
-  if (origin && new URL(origin).host !== new URL(request.url).host) {
-    return Response.json({ message: "Origine non autorisée." }, { status: 403 })
-  }
-  if (Number(request.headers.get("content-length") ?? 0) > 20_000) {
-    return Response.json({ message: "Demande trop volumineuse." }, { status: 413 })
+  if (origin) {
+    try {
+      if(new URL(origin).host !== new URL(request.url).host)throw new Error('foreign_origin')
+    } catch {
+      return Response.json({ message: "Origine non autorisée." }, { status: 403 })
+    }
   }
 
-  const body = await request.json().catch(() => null)
+  let body:unknown
+  try { body=await limitedJson(request,20_000) }
+  catch(error){
+    return Response.json({message:error instanceof JsonRequestError?error.message:'Données invalides.'},
+      {status:error instanceof JsonRequestError?error.status:400})
+  }
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return Response.json({ message: "Données invalides." }, { status: 400 })
   }
