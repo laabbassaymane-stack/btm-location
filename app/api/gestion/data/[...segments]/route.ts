@@ -1,5 +1,6 @@
 import {partnerPublicVehicle} from '@/lib/partner-vehicle'
 import {isAccountingCorrection} from '@/lib/payment-movement'
+import {readDatabaseRows} from '@/lib/database-pages'
 import {requireReservationReadiness} from '@/lib/reservation-readiness-store'
 import {ReservationReadinessError} from '@/lib/reservation-readiness'
 import { createClient } from "@/lib/supabase/server"
@@ -124,20 +125,15 @@ async function getClientsFromSupabase() {
   const staff = await getAuthenticatedStaff()
   if (staff.error) return staff.error
 
-  const { data, error } = await staff.supabase
-    .from("customers")
-    .select("id, full_name, phone, email, reservations(count)")
-    .order("full_name", { ascending: true })
-
-  if (error) {
-    console.error("Unable to load clients:", error)
-    return Response.json(
-      { message: "Impossible de charger les clients." },
-      { status: 500 }
-    )
-  }
-
-  const clients = toStaffClients(data ?? [])
+  let clients
+  try {
+    const rows=await readDatabaseRows((after,size)=>{
+      let q=staff.supabase.from('customers').select('id,full_name,phone,email,reservations(count)').order('id').limit(size)
+      if(after)q=q.gt('id',after)
+      return q
+    })
+    clients=toStaffClients(rows.sort((a,b)=>a.full_name.localeCompare(b.full_name)||a.id.localeCompare(b.id)))
+  } catch {return Response.json({message:'Impossible de charger tous les clients.'},{status:503})}
 
   return Response.json(clients, {
     headers: { "Cache-Control": "no-store" },
@@ -315,21 +311,16 @@ async function getReservationsFromSupabase() {
     )
   }
 
-  const { data, error } = await supabase
-    .from("reservations")
-    .select(
-      "id, booking_reference, pickup_at, return_at, pickup_location, return_location, status, total_amount, internal_notes, actual_vehicle, customer:customers!reservations_customer_id_fkey(full_name, phone), vehicle:vehicles!reservations_vehicle_id_fkey(brand, model), payments(amount, direction, status, receipt_snapshot)"
-    )
-    .order("created_at", { ascending: false })
-
-  if (error) {
-    console.error("Unable to load reservations:", error)
-
-    return Response.json(
-      { message: "Impossible de charger les réservations." },
-      { status: 500 }
-    )
-  }
+  let data:ReservationQueryRow[]
+  try {
+    const [bookings,payments]=await Promise.all([
+      readDatabaseRows((after,size)=>{let q=supabase.from('reservations').select('id,created_at,booking_reference,pickup_at,return_at,pickup_location,return_location,status,total_amount,internal_notes,actual_vehicle,customer:customers!reservations_customer_id_fkey(full_name,phone),vehicle:vehicles!reservations_vehicle_id_fkey(brand,model)').order('id').limit(size);if(after)q=q.gt('id',after);return q}),
+      readDatabaseRows((after,size)=>{let q=supabase.from('payments').select('id,reservation_id,amount,direction,status,receipt_snapshot').order('id').limit(size);if(after)q=q.gt('id',after);return q}),
+    ])
+    const byReservation=new Map<string,ReservationQueryRow['payments']>()
+    for(const {reservation_id,amount,direction,status,receipt_snapshot} of payments){const group=byReservation.get(reservation_id)??[];group.push({amount,direction,status,receipt_snapshot});byReservation.set(reservation_id,group)}
+    data=bookings.sort((a,b)=>b.created_at.localeCompare(a.created_at)||b.id.localeCompare(a.id)).map(row=>({...row,payments:byReservation.get(row.id)??[]})) as ReservationQueryRow[]
+  } catch {return Response.json({message:'Impossible de charger toutes les réservations et leurs règlements.'},{status:503})}
 
   const statusMap: Record<
     Database["public"]["Enums"]["reservation_status"],
