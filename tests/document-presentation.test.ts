@@ -24,7 +24,7 @@ test('receipt redesign preserves every query, aggregate and Casablanca date form
  assert.doesNotMatch(view,/Math\.|new Date|Intl\.|createAdminClient|\.from\(/)
 })
 
-// Protected-file hashes deliberately refreshed for the paper-method extension.
+// Protected-file hashes refreshed for paper methods and the approved licence-policy snapshot.
 // Keep the electronic signature mutation itself identical, except its shared signed guard.
 test('paper-aware document APIs remain pinned and electronic signing mutation is preserved',()=>{
  for(const [path,digest] of Object.entries(baseline.protectedFiles))assert.equal(createHash('sha256').update(readFileSync(resolve(root,path))).digest('hex'),digest,path)

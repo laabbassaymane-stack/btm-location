@@ -48,6 +48,11 @@ export async function originalContractPdf(c:Contract){
  const verso=pdf.addPage([W,H]);const back=await pdf.embedPng(await readFile(path.join(process.cwd(),'public/contracts/verso.png')));verso.drawImage(back,{x:0,y:0,width:W,height:H})
  // The conditions image has dimensions 1041 × 1511.
  const vx=W/1041,vy=H/1511
+ // Only new snapshots replace the scanned legacy line; signed archives retain their original wording.
+ if(c.minimumLicenseYears!==undefined){
+  verso.drawRectangle({x:51*vx,y:H-251*vy,width:465*vx,height:25*vy,color:rgb(1,1,1)})
+  verso.drawText(`(permis délivré depuis au moins ${c.minimumLicenseYears} ans).`,{x:56*vx,y:H-243*vy,size:9.5,font:serif,color:rgb(0,0,0)})
+ }
  verso.drawRectangle({x:540*vx,y:H-735*vy,width:470*vx,height:140*vy,color:rgb(1,1,1)})
  verso.drawRectangle({x:540*vx,y:H-625*vy,width:470*vx,height:29*vy,color:rgb(.95,.88,.85)})
  verso.drawText('FRANCHISE ASSURANCE - PROLONGATION',{x:549*vx,y:H-616*vy,size:10,font:serifBold,color:rgb(0,0,0)})

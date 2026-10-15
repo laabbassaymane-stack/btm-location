@@ -5,7 +5,7 @@ import { query, contentRecord } from './cms-store'
 import { signatureRecord } from './signature-store'
 import { BackendError } from './admin-backend'
 import { signatureDigest, validateSignature } from './agency-signature'
-import { validateContractDetails, missingContractDetails, clientContractDetails, type ContractDetails } from './contract-details'
+import { validateContractDetails, missingContractDetails, clientContractDetails, MIN_LICENSE_YEARS, type ContractDetails } from './contract-details'
 import {partnerPublicVehicle} from './partner-vehicle'
 import { contractConsent, contractSigned, contractSignedAt, type Contract } from './contract-types'
 
@@ -46,7 +46,7 @@ export async function getContract(reservation:string,token:string,create=false){
   if(signed)return signed
   if(!['confirmed','active','in_progress','completed'].includes(booking.status))throw new BackendError('Le contrat sera disponible après confirmation de la réservation par l’agence.',409)
   const hash=signatureDigest(JSON.stringify({presentationVersion:4,booking}))
-  const draft=existing.find(item=>item.bookingHash===hash&&new Date(item.expiresAt).getTime()>Date.now())
+  const draft=existing.find(item=>item.minimumLicenseYears===MIN_LICENSE_YEARS&&item.bookingHash===hash&&new Date(item.expiresAt).getTime()>Date.now())
   if(draft)return draft
   if(!create)throw new BackendError('Ouvrez le contrat pour préparer votre signature.',409)
   const setting=await signatureRecord()
@@ -55,6 +55,7 @@ export async function getContract(reservation:string,token:string,create=false){
   const c=booking.customer,v=booking.vehicle
   if(!c||!v)throw new BackendError('Dossier de location incomplet.',409)
   const contract:Contract={templateVersion:2,details:clientContractDetails(booking.contractDetails),id:randomUUID(),reservationId:reservation,reference:booking.booking_reference,createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+7*86400000).toISOString(),bookingHash:hash,agency:{name:content.agency.name,address:content.agency.address,phone:content.agency.phoneDisplay,email:content.agency.email},customer:{name:c.full_name,phone:c.phone,email:c.email??''},vehicle:{name:booking.contractDetails.vehicleName||`${v.brand} ${v.model}`,registration:booking.contractDetails.registration||v.registration_number,deposit:booking.franchise_assurance_amount,includedKm:v.included_km,extraKm:v.extra_km_rate},pickupAt:booking.pickup_at,returnAt:booking.return_at,pickupLocation:booking.pickup_location,returnLocation:booking.return_location,dailyRate:booking.daily_rate_locked,total:booking.total_amount,terms:setting.contractTerms.replace(/caution/gi,'franchise assurance'),agencySignature:{name:setting.name,role:setting.role,image:setting.image,revision:setting.revision},clientSignature:null}
+  contract.minimumLicenseYears=MIN_LICENSE_YEARS
   await query('INSERT INTO rental_contracts (id,reservation_id,data) VALUES ($1,$2,$3)',[contract.id,reservation,JSON.stringify(contract)])
   return contract
 }

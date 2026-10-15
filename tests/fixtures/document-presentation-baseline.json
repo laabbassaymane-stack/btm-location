@@ -5,9 +5,9 @@
   "missing": "  const missing=contract?.templateVersion===2&&!contract.clientSignature?missingContractDetails(contract.details,new Date(),contract.returnAt,contract.pickupAt):[]",
   "disabled": "busy||missing.length>0||!consent||!hasInk||!name.trim()",
   "protectedFiles": {
-    "lib/contract-types.ts": "d9fb8b448c1a8feef297a9b5aa02150f9599a408b28a88b9610b942aa2fa7099",
+    "lib/contract-types.ts": "7201a48ca02e1192174aaa797a70ef2d201954902225084185bbb6094d6b1edd",
     "lib/contract-details.ts": "962ca29d097e337e521bf654df9f35b34741cc206335836b8c51193e9f9c1366",
-    "lib/contract-store.ts": "7baf9b1bbdcd9d7bd6eba0732107e63c297929554e587bef5cb7777275d2b024",
+    "lib/contract-store.ts": "dcd712955a8078367ed29961d6ccf08945f35bd570245af313affacbac1fdf73",
     "app/api/reservations/contract/route.ts": "b82879ecb01271da1207fd83a9079fe382cceadef89d733d662170745496cc62",
     "app/api/reservations/receipt/route.ts": "a92cd0db5070e44d31e9e8a99d30cbee7a4739d4c7e253ac83f1128f4cfad119"
   },
