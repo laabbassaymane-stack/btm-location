@@ -1,0 +1,80 @@
+.public-surface .receipt-page{background:var(--ui-pearl);padding:48px 24px 80px;min-height:75vh}
+.public-surface .receipt-document{max-width:930px;border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:48px;box-shadow:var(--ui-shadow);overflow-wrap:anywhere}
+.public-surface .receipt-document h1{font-size:clamp(1.9rem,3vw,2.8rem);line-height:1.2;margin-block-end:18px}
+.public-surface .receipt-document h2{font-size:20px;margin-block:36px 18px;line-height:1.4}
+.public-surface .receipt-document>p{color:var(--ui-muted);font-size:12px;margin-block-end:10px}
+.public-surface .receipt-document>p:first-of-type{color:var(--ui-black);font-weight:600}
+.public-surface .receipt-document header{gap:var(--ui-space-6);border-bottom:1px solid var(--ui-border);padding-block-end:24px;align-items:center}
+.public-surface .receipt-document header>strong{font-size:10px;letter-spacing:.06em;color:var(--ui-success-ink);background:#edf8f0;padding:10px 14px;border:1px solid #cee6d4;border-radius:8px;white-space:nowrap}
+.public-surface .receipt-document .receipt-warning{border-inline-start:3px solid var(--ui-warning-ink);background:#fff8eb;color:#795712;padding:18px 20px;border-radius:var(--ui-control-radius);font-size:12px;line-height:1.8}
+.public-surface .receipt-grid{gap:16px;margin-block:28px;grid-template-columns:1fr 1fr}
+.public-surface .receipt-grid>div{background:var(--ui-pearl);padding:18px 20px;border:0;border-radius:var(--ui-control-radius);min-width:0}
+.public-surface .receipt-grid dt{font-size:10px;color:var(--ui-muted);margin-block-end:8px;line-height:1.5}
+.public-surface .receipt-grid dd{font-size:13px;line-height:1.65;overflow-wrap:anywhere}
+.public-surface .receipt-document iframe{border-radius:var(--ui-control-radius);border:1px solid var(--ui-border)!important;background:var(--ui-pearl);width:100%!important;height:600px!important}
+.public-surface .receipt-document .cms-field{display:grid;gap:10px;font-size:12px;font-weight:600;margin-block-start:24px}
+.public-surface .receipt-document .cms-field input{width:100%;min-height:52px;background:var(--ui-pearl);border:1px solid var(--ui-border);padding:15px}
+.public-surface .receipt-document canvas{border:2px dashed #adb4c1!important;border-radius:var(--ui-radius);background:linear-gradient(to bottom,white 89%,#f1f3f6 89%);box-shadow:inset 0 2px 8px #00000003;min-height:150px;max-height:260px;width:100%!important;margin-block:22px!important}
+.public-surface .receipt-document canvas:focus-visible{outline:3px solid var(--ui-red);outline-offset:4px}
+.public-surface .receipt-document>div[aria-label="Contrat signé"]{background:#edf8f0;border:1px solid #cee6d4;border-radius:var(--ui-radius);padding:28px;margin-block-start:30px}
+.public-surface .receipt-document>div[aria-label="Contrat signé"] h2{color:var(--ui-success-ink);margin-block-start:0}
+.public-surface .receipt-document>div[aria-label="Contrat signé"] p{color:#306b43;font-size:12px}
+.public-surface .receipt-document .btn{margin-block:8px;gap:10px}
+.public-surface .receipt-document label:has(input[type=checkbox]){display:flex;align-items:flex-start;gap:12px;min-height:44px;line-height:1.8;font-size:12px;padding-block:16px;cursor:pointer}
+.public-surface .receipt-document input[type=checkbox]{min-height:20px;width:20px;height:20px;flex-shrink:0;margin-block-start:3px}
+.public-surface .receipt-document footer{font-size:10px;padding-block-start:24px;border-top:1px solid var(--ui-border)}
+.public-surface .receipt-document [role=status]{padding:var(--ui-space-6);background:var(--ui-pearl);border-radius:var(--ui-control-radius)}
+@media(max-width:768px){.public-surface .receipt-document{padding:30px}.public-surface .receipt-page{padding:30px 18px 64px}.public-surface .receipt-document iframe{height:440px!important}}
+@media(max-width:600px){.public-surface .receipt-document{padding:var(--ui-space-6) 20px;border-radius:var(--ui-radius)}.public-surface .receipt-grid{grid-template-columns:1fr;gap:10px}.public-surface .receipt-grid>div{padding:16px}.public-surface .receipt-document header{display:block}.public-surface .receipt-document header>strong{display:inline-block;margin-block-start:12px}.public-surface .receipt-document .btn{width:100%;font-size:11px}.public-surface .receipt-document canvas{min-height:140px}.public-surface .receipt-document iframe{height:360px!important}.public-surface .receipt-document>div[aria-label="Contrat signé"]{padding:20px}}
+@media print{.public-surface .receipt-page{background:white;padding:0}.public-surface .receipt-document{border:0;border-radius:0;padding:0;box-shadow:none}.public-surface .receipt-grid>div{background:white;border-bottom:1px solid #ddd}.public-surface .receipt-document .btn{display:none}.public-surface .receipt-document iframe{height:780px!important}}
+
+.public-surface .licence-guidance{padding:18px 20px;margin-block:20px;border:1px solid var(--ui-border);border-radius:var(--ui-control-radius);background:var(--ui-pearl);font-size:12px;color:var(--ui-muted-on-pearl)}.public-surface .licence-guidance strong{display:block;margin-block-end:6px;color:var(--ui-black)}.public-surface .licence-guidance p{margin:0}
+/* Lot e: document presentation only. */
+.public-surface .client-document-page{padding:32px 16px 64px}
+.public-surface .client-document-page .receipt-document{padding:32px;background:white}
+.public-surface .client-document-page .receipt-document>p{font-size:16px;line-height:1.7;color:#465061}
+.public-surface .client-document-page .receipt-grid dt{font-size:14px;color:#465061}
+.public-surface .client-document-page .receipt-grid dd{font-size:16px}
+.public-surface .client-document-page .receipt-warning{font-size:16px}
+.public-surface .client-document-page footer{font-size:14px;color:#465061}
+.public-surface .client-document-page .btn{min-height:48px;font-size:15px;white-space:normal;text-align:center}
+.public-surface .document-actions,.public-surface .document-signature-tools{display:flex;flex-wrap:wrap;gap:12px;margin-block:20px}
+.public-surface .document-key-summary{margin-block:24px}
+.public-surface .document-key-summary .document-excess{border:1px solid var(--client-border);background:white}
+.public-surface .document-journey{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:0;margin-block:28px}
+.public-surface .document-journey li{display:flex;align-items:center;gap:12px;padding:12px;color:#465061;font-weight:600;border-bottom:3px solid var(--client-border)}
+.public-surface .document-journey li.current{border-color:var(--client-primary);color:var(--client-primary-hover)}
+.public-surface .document-journey li span{display:grid;place-items:center;width:32px;height:32px;flex-shrink:0;background:var(--client-background);border-radius:50%}
+.public-surface .document-stage{outline-offset:6px}
+.public-surface .document-stage [hidden]{display:none!important}
+.public-surface .document-clause,.public-surface .document-pdf-preview{border:1px solid var(--client-border);border-radius:12px;padding-inline:16px;margin-block:16px}
+.public-surface .client-document-page summary{min-height:48px;cursor:pointer;padding-block:16px;font-weight:600;font-size:16px}
+.public-surface .document-terms-text{white-space:pre-wrap;line-height:1.8;padding-block:4px 20px;font-size:16px}
+.public-surface .document-signature-image{max-width:260px;max-height:90px;object-fit:contain}
+.public-surface .document-signing .cms-field{font-size:16px}
+.public-surface .document-signing .cms-field input{font-size:16px}
+.public-surface .document-signing .document-signature-canvas{height:260px!important;min-height:260px;max-height:none;margin-block:24px!important}
+.public-surface .document-signature-tools .btn{flex:1 1 150px;margin:0}
+.public-surface .client-document-page .document-consent{font-size:16px;line-height:1.7}
+.public-surface .document-consent span{display:block;text-align:start}
+.public-surface .document-security-note,.public-surface .document-consent-hint{font-size:14px;line-height:1.7;color:#465061}
+.public-surface .document-exit{display:inline-flex;align-items:center;min-height:48px;text-decoration:underline;font-weight:600}
+.public-surface .document-validate{margin-inline-end:12px}
+.public-surface .document-signed{border:1px solid #cee6d4;background:#edf8f0;border-radius:16px;padding:24px}
+.public-surface:has(.contract-signing-active)>.client-tab-bar{display:none}
+.public-surface:has(.contract-signing-active){padding-block-end:0}
+.public-surface .client-receipt .document-actions{margin-block:24px}
+.public-surface .document-unavailable p{font-size:16px;line-height:1.7}
+.public-surface .client-document-page :is(input,button,a,summary,[tabindex]){scroll-margin-block:calc(var(--client-header-offset) + 16px) calc(var(--client-tab-offset) + 16px)}
+@media(max-width:767px){
+ .public-surface .client-document-page .receipt-document{padding:24px 16px}
+ .public-surface .client-document-page .receipt-grid{grid-template-columns:minmax(0,1fr)}
+ .public-surface .document-journey{gap:6px}
+ .public-surface .document-journey li{flex-direction:column;text-align:center;padding-inline:6px;font-size:14px}
+ .public-surface .document-signing .document-signature-canvas{height:280px!important;min-height:280px}
+ .public-surface .document-pdf-preview iframe{pointer-events:none}
+ .public-surface .document-primary-pdf{width:100%}
+ .public-surface .document-actions>.btn{width:100%}
+ .public-surface .document-signature-tools{display:grid;grid-template-columns:1fr}
+}
+@media print{.public-surface .document-journey,.public-surface .document-exit,.public-surface .document-signature-tools{display:none}}

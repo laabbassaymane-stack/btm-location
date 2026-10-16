@@ -1,0 +1,66 @@
+@config "../../tailwind.config.ts";
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities);
+
+:root {
+  --ui-red:#d91e2a; --ui-red-hover:#a8141e; --ui-black:#0b0b0d;
+  --ui-anthracite:#1a1a1f; --ui-white:#fff; --ui-pearl:#f5f5f7;
+  --ui-muted:#6b7280; --ui-muted-on-pearl:#626976; --ui-gold:#c9a96a; --ui-success:#16a34a; --ui-success-ink:#15803d;
+  --ui-warning:#f59e0b; --ui-warning-ink:#a16207; --ui-error:#9f1239; --ui-border:#e4e5e9;
+  --ui-radius:16px; --ui-control-radius:12px;
+  --ui-shadow:0 12px 36px rgb(11 11 13 / 6%);
+  --ui-shadow-hover:0 22px 50px rgb(11 11 13 / 12%);
+  --ui-space:8px; --ui-space-3:12px; --ui-space-4:16px; --ui-space-6:24px; --ui-space-8:32px; --ui-space-12:48px; --ui-content:1320px; --ui-transition:240ms;
+}
+.public-surface {
+  --client-primary:#d91e2a; --client-primary-hover:#a8141e; --client-on-primary:#fff;
+  --client-background:#f5f5f7; --client-surface:#fff; --client-chrome:#0b0b0d;
+  --client-text:#0b0b0d; --client-muted:#626976; --client-border:#e4e5e9; --client-control-border:#818896;
+  --client-success:#15803d; --client-success-surface:#edf8f0;
+  --client-warning:#795712; --client-warning-surface:#fff8eb;
+  --client-error:#9f1239; --client-error-surface:#fff1f5; --client-focus:#a8141e;
+  --client-radius-control:12px; --client-radius-card:16px; --client-radius-sheet:24px;
+  --client-space-1:4px; --client-space-2:8px; --client-space-3:12px; --client-space-4:16px;
+  --client-space-6:24px; --client-space-8:32px; --client-space-12:48px;
+  --client-font-body:var(--font-body),"Segoe UI",sans-serif;
+  --client-font-display:var(--font-display),var(--font-body),sans-serif;
+  --client-text-body:16px; --client-text-secondary:14px; --client-text-nav:12px;
+  --client-touch-target:44px; --client-header-height:64px; --client-tab-height:64px;
+  --client-header-offset:calc(var(--client-header-height) + env(safe-area-inset-top,0px));
+  --client-tab-offset:calc(var(--client-tab-height) + env(safe-area-inset-bottom,0px));
+  --client-motion:180ms;
+  --red:var(--ui-red); --red-hover:var(--ui-red-hover); --black:var(--ui-black);
+  --anthracite:var(--ui-anthracite); --white:var(--ui-white); --muted:var(--ui-muted);
+  --soft:var(--ui-pearl); --line:var(--ui-border); --radius:var(--ui-radius); --shadow:var(--ui-shadow);
+  font-family:var(--font-body),"Segoe UI",sans-serif; color:var(--ui-black); background:var(--ui-white);
+}
+[dir=rtl] .public-surface{--client-font-body:var(--font-arabic),sans-serif;--client-font-display:var(--font-arabic),sans-serif}
+.public-surface :is(h1,h2,h3,h4,.big-price,.vehicle-price strong) {font-family:var(--font-display),var(--font-body),sans-serif; font-weight:800;letter-spacing:-.045em;text-wrap:balance}
+[dir=rtl] .public-surface,[dir=rtl] .public-surface :is(h1,h2,h3,h4,.big-price,.vehicle-price strong){font-family:var(--font-arabic),sans-serif;letter-spacing:0}
+.public-surface .container{width:min(calc(100% - 64px),var(--ui-content))}
+.public-surface p{line-height:1.8}
+.public-surface :is(.benefit,.booking-side-card,.receipt-grid>div){--ui-muted:var(--ui-muted-on-pearl);--muted:var(--ui-muted-on-pearl)}
+.public-surface .section{padding-block:100px}
+.public-surface .eyebrow{font-size:11px;letter-spacing:.16em;font-weight:800}
+.public-surface .btn{min-height:48px;border-radius:var(--ui-control-radius);font-size:13px;padding:14px 22px;transition:background var(--ui-transition),box-shadow var(--ui-transition),transform var(--ui-transition)}
+.public-surface .btn-red{box-shadow:0 5px 14px rgb(217 30 42 / 15%)}
+.public-surface .btn:hover{transform:translateY(-2px);box-shadow:var(--ui-shadow)}
+.public-surface .btn:disabled{transform:none;box-shadow:none}
+.public-surface :is(input,select,textarea){border-radius:var(--ui-control-radius);min-height:48px;font-size:14px;accent-color:var(--ui-red)}
+.public-surface :is(input,select,textarea):focus-visible{outline:3px solid var(--ui-black);outline-offset:3px}
+.public-surface :is(a,button,summary):focus-visible{outline:3px solid var(--ui-red);outline-offset:4px}
+.public-surface .form-error{color:var(--ui-error);background:#fff1f5;border:1px solid #f4c4d3;border-inline-start:4px solid var(--ui-error);padding:16px 20px;border-radius:var(--ui-control-radius)}
+.public-surface .form-notice,.public-surface .availability-note{color:var(--ui-success-ink)}
+.public-surface .availability-note.unavailable{color:var(--ui-error)}
+.public-surface .page-intro{padding-block:70px 76px;background:var(--ui-black);position:relative;overflow:hidden}
+.public-surface .page-intro:after{content:"";position:absolute;inset-block:0;inset-inline-end:0;width:30%;background:repeating-linear-gradient(120deg,transparent 0 50px,#ffffff03 50px 52px);pointer-events:none}
+.public-surface .page-intro h1{font-size:clamp(2.4rem,4.4vw,4.4rem);max-width:880px}
+.public-surface .page-intro .eyebrow,.public-surface .section-dark .eyebrow{color:#ff727c}
+.public-surface .page-intro p{font-size:15px;max-width:660px;color:#c4c4cc}
+[dir=rtl] .public-surface :is(.btn,.text-link,.detail-breadcrumb,.category-card)>svg:last-child{transform:scaleX(-1)}
+.public-surface .skip-link{position:fixed;inset-block-start:10px;inset-inline-start:16px;z-index:200;background:white;color:var(--ui-black);padding:14px 18px;transform:translateY(-160%);border-radius:var(--ui-control-radius)}
+.public-surface .skip-link:focus{transform:translateY(0)}
+@media(max-width:768px){.public-surface .container{width:calc(100% - 36px)}.public-surface .section{padding-block:64px}.public-surface .page-intro{padding-block:44px 50px}}
+@media(max-width:400px){.public-surface .container{width:calc(100% - 28px)}}
+@media(prefers-reduced-motion:no-preference){.public-surface .section-heading{animation:ui-enter .6s both}@keyframes ui-enter{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}}
+@media(prefers-reduced-motion:reduce){.public-surface *{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
