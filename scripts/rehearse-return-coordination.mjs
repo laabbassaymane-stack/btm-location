@@ -3,7 +3,10 @@ import {readFileSync} from 'node:fs'
 import {randomUUID} from 'node:crypto'
 import assert from 'node:assert/strict'
 if(!process.argv.includes('--local-docker'))throw Error('Only --local-docker is supported; no hosted connection')
-const container='supabase_db_casa-drive-rental-agency-prototype',source='btm_restore_qa_73f7279d530b4ecab344dbf41ff7248d'
+const container='supabase_db_casa-drive-rental-agency-prototype'
+const sourceIndex=process.argv.indexOf('--source-restored-db')
+const source=sourceIndex<0?'btm_restore_qa_73f7279d530b4ecab344dbf41ff7248d':process.argv[sourceIndex+1]
+if(!/^btm_restore_qa_[a-f0-9]{32}$/.test(source??''))throw Error('Expected a uniquely named local restored backup database')
 const activation=readFileSync('../output/return-coordination-activation/activate.sql','utf8'),status=readFileSync('../output/return-coordination-activation/status.sql','utf8')
 function create(){const name='btm_return_activation_'+randomUUID().replaceAll('-','');execFileSync('docker',['exec',container,'createdb','-U','postgres','--template='+source,name]);return name}
 function run(database,input){

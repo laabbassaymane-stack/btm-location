@@ -1,6 +1,13 @@
-# Return / extension coordination — staged, not activated
+# Return / extension coordination — database activated, preview verification pending
 
-The isolated defect was reproduced: the old extension service could check for a validated return, then accept an extension while the other store changed. The new migration and application change close that boundary; they are not yet installed on the shared database.
+The isolated defect was reproduced: the old extension service could check for a validated return, then accept an extension while the other store changed. The new migration and application change coordinate that boundary. On 2026-10-16 the user reported successful shared activation and all seven independent SELECT-only status flags true. The matching application still requires preview deployment and hosted verification; older return writers do not create the new intents.
+
+## Current checkpoint
+
+- Fresh SQL export `btm-pre-launchfixes-20261016-114455Z` restored locally to `btm_restore_qa_c04e35d63ded4a3a87831ea7674502a9`; all 52 exported table counts matched.
+- Exact activation/status and injected rollback rehearsals passed on separate clones of that fresh restore.
+- Shared activation result supplied by the user: `applied_and_verified`; all seven independent status flags true. This is user-supplied dashboard evidence, not a direct agent query.
+- Uploaded-object recovery, joint Neon recovery and older-preview write retirement remain separate gates. No production promotion is implied.
 
 ## Protocol
 
