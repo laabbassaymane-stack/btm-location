@@ -5,6 +5,7 @@ import {clientDateLabel,clientTripInstants,estimateClientTrip,validateClientTrip
 import {BottomSheet} from './client/bottom-sheet'
 import {BookingTripStep,BookingPlacesStep,BookingClientStep,BookingTerms,wizardStages,wizardErrorField} from './client/booking-steps'
 import {useBookingLeaveGuard,useBookingKeyboard} from './client/booking-behavior'
+import {useClientClock} from './client/use-client-clock'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useContentReveal, revealContent } from '@/lib/use-content-reveal'
 import { ArrowLeft, ArrowRight, Check, Copy, MessageCircle, ShieldCheck } from 'lucide-react'
@@ -41,6 +42,17 @@ export function BookingPage({vehicleSlug}:{vehicleSlug?:string}) {
   const submitLock=useRef(false)
   const requestAttempt=useRef<BookingAttempt|null>(null)
   const keyboardOpen=useBookingKeyboard()
+  const now=useClientClock()
+  const priceBar=useRef<HTMLDivElement>(null)
+  useEffect(()=>{
+    const bar=priceBar.current,surface=bar?.closest<HTMLElement>('.reservation-surface')
+    if(!bar||!surface)return
+    const update=()=>{if(bar.offsetHeight)surface.style.setProperty('--wizard-price-height',`${bar.offsetHeight}px`)}
+    update()
+    const observer=new ResizeObserver(update)
+    observer.observe(bar)
+    return()=>{observer.disconnect();surface.style.removeProperty('--wizard-price-height')}
+  },[])
   const [processing,setProcessing]=useState(false)
   const [result,setResult]=useState<PaymentResult|null>(null)
   const [checkout,setCheckout]=useState<ReservationCheckout|null>(null)
@@ -51,7 +63,7 @@ export function BookingPage({vehicleSlug}:{vehicleSlug?:string}) {
   const calc=useMemo(()=>vehicle?estimateClientTrip(vehicle,trip,optionIds,content):null,[vehicle,trip,optionIds,content])
   const locationName=(id:string)=>pickupLocations.find(p=>p.id===id)?.name[locale]??id
   const dateFormat=(value:string)=>clientDateLabel(value,locale)
-  const dateIssue=validateClientTrip({...trip,pickup:'agency',dropoff:'agency',address:''})
+  const dateIssue=validateClientTrip({...trip,pickup:'agency',dropoff:'agency',address:''},now??undefined)
   useEffect(()=>{setCheckout(null);setResult(null);setAccepted(false);setError(null);setApiError('')},[checkoutFingerprint])
   const dirty=step<4&&Object.values(client).some(value=>value.trim())
   useBookingLeaveGuard(dirty,t('wizardLeave'))
@@ -61,6 +73,10 @@ export function BookingPage({vehicleSlug}:{vehicleSlug?:string}) {
   const summary=()=>{if(!vehicle||!calc)return '';return [`${agency.brand} — ${t('recap')}`,`${t('selectCar')}: ${vehicle.brand} ${vehicle.model}`,`${t('start')}: ${dateFormat(trip.start)} — ${locationName(trip.pickup)}`,`${t('end')}: ${dateFormat(trip.end)} — ${locationName(trip.dropoff)}`,trip.address?`${t('address')}: ${trip.address}`:'',`${t('duration')}: ${calc.days} ${t('days')}`,`${t('dailyPrice')}: ${calc.days} × ${money(vehicle.price)} = ${money(calc.base)}`,calc.discountDh>0?`${t('discount')}: -${money(calc.discountDh)} (${calc.discountPercent}%)`:'',...calc.options.map(o=>`${o.name[locale]}: ${money(o.total)}`),`${t('deliveryFees')}: ${money(calc.delivery)}`,`${t('total')}: ${money(calc.total)}`,`${t('clientExcessTitle')}: ${money(calc.deposit)} (${t('clientExcessSeparate')})`,`${t('fullName')}: ${client.name}`,`${t('phone')}: ${client.phone}`,client.email?`${t('email')}: ${client.email}`:'',client.flight?`${t('flight')}: ${client.flight}`:'',client.comment?`${t('comment')}: ${client.comment}`:'',t('estimateNote'),t('availability')].filter(Boolean).join('\n')}
   function reject(issue:TranslationKey,target:number){setError(issue);setStep(target);requestAnimationFrame(()=>revealContent(document.getElementById(wizardErrorField(issue))))}
   function next(){
+    // Every stage must recheck the dates at click time, even if an old render
+    // or availability response still considered them usable.
+    const currentDateIssue=validateClientTrip({...trip,pickup:'agency',dropoff:'agency',address:''})
+    if(currentDateIssue){reject(currentDateIssue,0);return}
     let issue:TranslationKey|null=null
     if(step===0){if(!vehicle)issue='errVehicle';else if(availability?.[vehicle.slug]===false)issue='errUnavailable';else if(!verified)issue='clientAvailabilityError';else issue=validateClientTrip({...trip,pickup:'agency',dropoff:'agency',address:''})}
     if(step===1)issue=validateClientTrip(trip)
@@ -111,11 +127,12 @@ export function BookingPage({vehicleSlug}:{vehicleSlug?:string}) {
       {step===2&&<BookingClientStep client={client} onClient={setClient} airport={trip.pickup==='airport'||trip.dropoff==='airport'} error={error}/>}
       {step===3&&<><div className="wizard-edit-links">{wizardStages.slice(0,3).map((key,i)=><button className="btn btn-ghost" type="button" key={key} onClick={()=>edit(i)}>{t('wizardEdit')} · {t(key)}</button>)}</div><Recap/><ClientRecap/><p className="wizard-payment-note"><ShieldCheck size={20} aria-hidden="true"/>{t('wizardAgencyPayment')}</p><BookingTerms accepted={accepted} onAccepted={setAccepted} error={error}/><SecondaryActions/></>}
       {step===4&&result&&<><div className="result-box result-pending"><span className="result-icon"><ShieldCheck size={30} aria-hidden="true"/></span><strong>{t('wizardSent')}</strong></div><div className="status-grid"><div><span>{t('paymentStatus')}</span><strong>{t('noPaymentRecorded')}</strong></div><div><span>{t('wizardReference')}</span><strong><bdi>{result.reference}</bdi></strong></div></div><Recap/><p>{t('payAtAgencyNextSteps')}</p><p>{t('wizardContractLater')}</p><SecondaryActions/><div className="contact-confirm"><a href={`tel:+${agency.phoneE164}`}>{agency.phoneDisplay}</a><a href={agency.mapsUrl} target="_blank" rel="noopener noreferrer">{agency.city} · {t('map')}</a></div></>}
-      {availabilityFailed&&step>0&&step<4&&<div role="alert"><p>{t('clientAvailabilityError')}</p><button type="button" className="btn btn-ghost" onClick={()=>{setError(null);setApiError('');availabilityCheck.retry()}}>{t('clientRetryAvailability')}</button></div>}{error&&<p className="form-error" role="alert">{t(error)}</p>}{apiError&&<p className="form-error" role="alert">{apiError}</p>}{notice&&<p className="form-notice" role="status">{t(notice)}</p>}
+      {dateIssue&&step>0&&step<4&&<div className="wizard-date-problem form-error" role="alert"><p>{t(dateIssue)}</p><button type="button" className="btn btn-ghost" onClick={()=>edit(0)}>{t('clientEditDates')}</button></div>}
+      {!dateIssue&&availabilityFailed&&step>0&&step<4&&<div role="alert"><p>{t('clientAvailabilityError')}</p><button type="button" className="btn btn-ghost" onClick={()=>{setError(null);setApiError('');availabilityCheck.retry()}}>{t('clientRetryAvailability')}</button></div>}{error&&<p className="form-error" role="alert">{t(error)}</p>}{apiError&&<p className="form-error" role="alert">{apiError}</p>}{notice&&<p className="form-notice" role="status">{t(notice)}</p>}
       {step<4&&<div className="form-actions">{step>0?<button type="button" className="btn btn-ghost" onClick={back}><ArrowLeft size={17} aria-hidden="true"/>{t('back')}</button>:<Link className="btn btn-ghost" href="/vehicules"><ArrowLeft size={17} aria-hidden="true"/>{t('vehicles')}</Link>}{step<3?<button className="btn btn-red" type="button" disabled={processing||!verified||Boolean(dateIssue)} onClick={next}>{t('next')} <ArrowRight size={17} aria-hidden="true"/></button>:<button className="btn btn-red" type="button" disabled={processing||!verified||Boolean(dateIssue)} onClick={pay}>{processing?t('wizardSending'):t('submitRequest')} <ArrowRight size={17} aria-hidden="true"/></button>}</div>}
       </fieldset>
     </div></div><aside className="booking-side"><div className="booking-side-card">{vehicle&&<Image src={vehicle.image} alt={vehicleAlt(vehicle,locale)} width={600} height={350} sizes="350px" unoptimized={vehicle.image.startsWith('http')}/>}<h3>{vehicle?`${vehicle.brand} ${vehicle.model}`:t('chooseCar')}</h3><PriceLines/></div></aside></div>
-    <div className="wizard-price-bar"><div><span>{!dateIssue&&calc?t('clientTripEstimate'):t('clientDailyRate')}</span><strong>{vehicle?money(!dateIssue&&calc?calc.total:vehicle.price):'—'}</strong>{!dateIssue&&calc&&<small>{calc.days} {t('days')}</small>}</div><button className="btn btn-ghost" type="button" onClick={()=>setPriceOpen(true)}>{t('wizardPriceDetails')}</button></div>
+    <div className="wizard-price-bar" ref={priceBar}><div><span>{!dateIssue&&calc?t('clientTripEstimate'):t('clientDailyRate')}</span><strong>{vehicle?money(!dateIssue&&calc?calc.total:vehicle.price):'—'}</strong>{!dateIssue&&calc&&<small>{calc.days} {t('days')}</small>}</div><button className="btn btn-ghost" type="button" onClick={()=>setPriceOpen(true)}>{t('wizardPriceDetails')}</button></div>
     <BottomSheet open={priceOpen} title={t('wizardPriceDetails')} onClose={()=>setPriceOpen(false)}><div className="wizard-price-sheet"><PriceLines/></div></BottomSheet>
   </div></>
 

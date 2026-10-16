@@ -1,8 +1,26 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { clientDateBounds, clientDateLabel, clientTripInstants, estimateClientTrip, validateClientTrip } from '../components/client/trip-time'
+import { clientDateBounds, clientDateLabel, clientMinimumStart, clientTripInstants, estimateClientTrip, validateClientTrip } from '../components/client/trip-time'
 import { initialTrip } from '../lib/rental'
 import { defaultSiteContent } from '../lib/site-content'
+
+test('yesterday is rejected even when return and duration are otherwise valid', () => {
+  const now=Date.parse('2026-10-16T18:16:00Z')
+  const trip={...initialTrip,start:'2026-10-15T18:14',end:'2026-10-19T18:14'}
+  for(const zone of ['UTC','America/New_York','Asia/Tokyo','Africa/Casablanca']){
+    const original=process.env.TZ
+    try{process.env.TZ=zone;assert.equal(validateClientTrip(trip,now),'errPast');assert.equal(clientMinimumStart(now),'2026-10-16T18:16')}
+    finally{if(original===undefined)delete process.env.TZ;else process.env.TZ=original}
+  }
+})
+
+test('departure expires while filling later stages; a corrected future trip remains valid', () => {
+  const now=Date.parse('2026-10-16T18:14:00Z')
+  const trip={...initialTrip,start:'2026-10-16T18:14',end:'2026-10-19T18:14'}
+  assert.equal(validateClientTrip(trip,now),null)
+  assert.equal(validateClientTrip(trip,now+120_000),'errPast')
+  assert.equal(validateClientTrip({...trip,start:'2026-10-17T18:14',end:'2026-10-20T18:14'},now+120_000),null)
+})
 
 test('public Casablanca form conversion and labels are independent of the device timezone', () => {
   const original = process.env.TZ

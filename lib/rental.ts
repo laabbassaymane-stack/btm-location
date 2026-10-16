@@ -9,11 +9,11 @@ export const initialClient: Client = { name:'', phone:'', email:'', comment:'', 
 export const MIN_RENTAL_DAYS = 3
 export const MIN_RENTAL_MS = MIN_RENTAL_DAYS * 86_400_000
 
-export function validateTrip(trip: Trip): TranslationKey | null {
+export function validateTrip(trip: Trip, now = Date.now()): TranslationKey | null {
   if (!trip.start || !trip.end) return 'errDates'
   const start = new Date(trip.start).getTime(), end = new Date(trip.end).getTime()
   if (!Number.isFinite(start) || !Number.isFinite(end)) return 'errDates'
-  if (start < Date.now() - 60_000) return 'errPast'
+  if (start < now - 60_000) return 'errPast'
   if (end <= start) return 'errOrder'
   if (end - start < MIN_RENTAL_MS) return 'errMinDays'
   if ((trip.pickup === 'delivery' || trip.dropoff === 'delivery') && !trip.address.trim()) return 'errAddress'

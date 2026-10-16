@@ -56,7 +56,7 @@
 @media(max-width:600px){.public-surface .booking-side{top:78px}.public-surface .booking-panel{padding:20px}.public-surface .panel-title h2{font-size:24px}.public-surface .form-actions .btn{padding-inline:14px;font-size:11px}.public-surface .booking-steps small{font-size:8px}.public-surface .recap-lines{padding-inline:16px}.public-surface .recap-lines>div{gap:14px}.public-surface .recap-lines>div strong{overflow-wrap:anywhere}.public-surface .payment-summary{padding-inline:16px}}
 @media print{.public-surface .booking-side{display:none}}
 /* Lot d: one bottom price region; the reservation route replaces the tab bar. */
-.public-surface.reservation-surface{padding-block-end:110px}
+.public-surface.reservation-surface{padding-block-end:calc(var(--wizard-price-height,110px) + 24px)}
 .public-surface.reservation-surface #main-content{padding-block-start:var(--client-header-offset)}
 .public-surface .booking-wizard{padding-block:24px 48px}
 .public-surface .wizard-progress{font-size:16px;font-weight:700;margin-block:0 18px}
@@ -94,7 +94,7 @@
 .public-surface .booking-wizard .form-actions .btn{font-size:15px;white-space:normal;min-height:48px}
 .public-surface .booking-wizard .booking-alt{display:flex;flex-wrap:wrap;gap:8px}
 .public-surface .booking-wizard .booking-alt .btn{font-size:14px;white-space:normal}
-.public-surface .booking-wizard :is(input,select,textarea,button,a,[tabindex]){scroll-margin-block:calc(var(--client-header-offset) + 16px) 130px}
+.public-surface .booking-wizard :is(input,select,textarea,button,a,[tabindex]){scroll-margin-block:calc(var(--client-header-offset) + 16px) calc(var(--wizard-price-height,110px) + 24px)}
 .public-surface .booking-wizard .result-box strong{font-size:24px;line-height:1.5}
 .public-surface .booking-wizard .status-grid{margin-block:24px}
 @media(max-width:1023px){
@@ -119,3 +119,15 @@
 @media print{.public-surface .wizard-price-bar{display:none}.public-surface.reservation-surface{padding-block-end:0}}
 .public-surface .booking-wizard .check-option small{color:#465061}
 .public-surface .booking-wizard .check-option:has(input:checked) small{color:#465061}
+/* iOS native date controls must not impose their intrinsic width on a grid. */
+.public-surface :is(.client-date-fields,.booking-wizard .form-grid,.search-grid)>label{min-width:0;max-width:100%}
+.public-surface input[type=datetime-local]{display:block;box-sizing:border-box;width:100%;max-width:100%;min-width:0;min-inline-size:0;appearance:none;-webkit-appearance:none}
+.public-surface input[type=datetime-local]::-webkit-date-and-time-value{min-width:0;text-align:start;overflow:hidden;text-overflow:ellipsis}
+.public-surface input[type=datetime-local]::-webkit-datetime-edit{min-width:0;padding:0}
+.public-surface .wizard-date-problem p{margin-block:0 12px}
+.public-surface .wizard-date-problem .btn{white-space:normal}
+.public-surface .booking-wizard :is(.booking-main,.booking-panel,.form-grid,.wizard-controls){min-width:0;max-width:100%}
+@media(max-width:600px){
+ .public-surface .booking-wizard .form-grid{grid-template-columns:minmax(0,1fr)}
+ .public-surface .booking-wizard .form-actions .btn{flex:1;min-width:0}
+}

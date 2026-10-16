@@ -10,14 +10,19 @@ export function clientTripInstants(trip: Trip): Trip {
   return { ...trip, start: casablancaTimeToIso(trip.start), end: casablancaTimeToIso(trip.end) }
 }
 
-export function validateClientTrip(trip: Trip): TranslationKey | null {
+export function validateClientTrip(trip: Trip, now = Date.now()): TranslationKey | null {
   if (!trip.start || !trip.end) return 'errDates'
   let instants: Trip
   try { instants = clientTripInstants(trip) } catch { return 'clientErrClockTime' }
-  const issue = validateTrip(instants)
+  const issue = validateTrip(instants, now)
   if (issue) return issue
   if (Date.parse(instants.end) - Date.parse(instants.start) > MAX_CLIENT_RENTAL_MS) return 'clientErrMaxDays'
   return null
+}
+
+// Native datetime-local controls display agency wall time, not the phone's zone.
+export function clientMinimumStart(now = Date.now()) {
+  return casablancaLocalTime(new Date(now).toISOString())
 }
 
 export function clientDateBounds(start: string) {

@@ -1,5 +1,6 @@
 'use client'
-import {clientDateBounds} from './trip-time'
+import {clientDateBounds,clientMinimumStart} from './trip-time'
+import {useClientClock} from './use-client-clock'
 import {useSite} from '../site-provider'
 import {money, type Client, type Trip} from '@/lib/rental'
 import type {TranslationKey} from '@/lib/i18n'
@@ -15,9 +16,10 @@ function errorProps(field:string,error:TranslationKey|null){return {'aria-invali
 
 export function BookingTripStep({slug,onSlug,trip,onTrip,error,availability,availabilityText,checking,availabilityGood,canRetry,onRetry}:{slug:string;onSlug:(slug:string)=>void;trip:Trip;onTrip:(trip:Trip)=>void;error:TranslationKey|null;availability:Record<string,boolean>|null;availabilityText:string;checking:boolean;availabilityGood:boolean;canRetry:boolean;onRetry:()=>void}){
  const {t,vehicles}=useSite()
+ const now=useClientClock()
  return <><div className="form-grid">
   <label className="span-2" htmlFor="wizard-vehicle">{t('selectCar')}<select id="wizard-vehicle" value={slug} onChange={e=>onSlug(e.target.value)} {...errorProps('wizard-vehicle',error)}><option value="">{t('chooseCar')}</option>{vehicles.map(v=><option key={v.slug} value={v.slug}>{v.brand} {v.model} · {money(v.price)} / {t('clientPerDay')}{availability?.[v.slug]===false?' · '+t('unavailableForDates'):''}</option>)}</select><FieldError field="wizard-vehicle" error={error}/></label>
-  <label htmlFor="wizard-start">{t('start')}<input id="wizard-start" type="datetime-local" value={trip.start} onChange={e=>onTrip({...trip,start:e.target.value})} {...errorProps('wizard-start',error)}/><FieldError field="wizard-start" error={error}/></label>
+  <label htmlFor="wizard-start">{t('start')}<input id="wizard-start" type="datetime-local" min={now===null?undefined:clientMinimumStart(now)} value={trip.start} onChange={e=>onTrip({...trip,start:e.target.value})} {...errorProps('wizard-start',error)}/><FieldError field="wizard-start" error={error}/></label>
   <label htmlFor="wizard-end">{t('end')}<input id="wizard-end" type="datetime-local" value={trip.end} min={clientDateBounds(trip.start).min||undefined} max={clientDateBounds(trip.start).max||undefined} onChange={e=>onTrip({...trip,end:e.target.value})} {...errorProps('wizard-end',error)}/><FieldError field="wizard-end" error={error}/></label>
  </div><p className="muted">{t('clientDateRules')}</p><p className={`availability-note ${availabilityGood?'':'unavailable'}`} role="status">{availabilityText}</p>{!checking&&canRetry&&<button type="button" className="btn btn-ghost" onClick={onRetry}>{t('clientRetryAvailability')}</button>}</>
 }
