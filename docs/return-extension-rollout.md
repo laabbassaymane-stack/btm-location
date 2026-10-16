@@ -1,6 +1,20 @@
-# Return / extension coordination — database activated, preview verification pending
+# Return / extension coordination — activated, sequential preview flow verified
 
-The isolated defect was reproduced: the old extension service could check for a validated return, then accept an extension while the other store changed. The new migration and application change coordinate that boundary. On 2026-10-16 the user reported successful shared activation and all seven independent SELECT-only status flags true. The matching application still requires preview deployment and hosted verification; older return writers do not create the new intents.
+The isolated defect was reproduced: the old extension service could check for a validated return, then accept an extension while the other store changed. The new migration and application change coordinate that boundary. On 2026-10-16 the user reported successful shared activation and all seven independent SELECT-only status flags true. The matching preview passed the sequential pending-proposal/refusal/cancel/same-return-retry/post-return-denial flow described below. Older return writers do not create the new intents; retirement remains a launch gate.
+
+## Hosted acceptance — 16 October
+
+Preview `btm-location-recette-jortyw9uf.vercel.app`; fictional TEST WORKFLOW / BTM-B8FB0D7083 only. User personally signed original contract, first extension, departure and return. No agent-created customer signature, paper attestation, contact or real money transfer.
+
+- First extension signing moved return Nov13 -> Nov14 and rent1170 ->1560 while paid remained1170; separate fictional390 receipt required. Guarantee stayed3000, separate from rental.
+- Departure digitally validated and immutable; normal guarded start succeeded after test receipts.
+- Second unsigned extension proposed Nov14 -> Nov15, rent1560 ->1950, but booking remained unchanged.
+- Return335bfb73-b5f6-4bea-9b86-cc5156c9bee3 rejected atversion4 with pending-extension message. Owner cancelled only that unsigned proposal; its old client link became non-signable, first signed extension preserved.
+- User retried the same return without redraw/reload: savedversion5 at14:13, digitally validated and immutable. No second return created.
+- New extension preview then refused: `Un retour est déjà validé. La prolongation est bloquée.` This UI path exercises the application guard, not an independent direct SQL attempt to bypass it.
+- Fictional rental closed normally. Rental1560 paid1560/balance0; guarantee3000 explicitly simulated returned, held0, no retention. No invoice issued or official invoice number consumed. TEST WEDN not edited.
+
+Hosted simultaneous sessions, injected network/private-write failures, direct SQL guard bypass attempts and independent fence-row/audit count checks were NOT performed. Independent PostgreSQL locking and fault injection remain local test evidence only. Signature-consent placement confused the user; post-save refresh stalled once and reload recovered the saved draft without resubmission. These usability/recovery follow-ups remain open; do not call the whole site launch-ready.
 
 ## Current checkpoint
 
