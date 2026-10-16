@@ -10,6 +10,7 @@ import {validateSignature} from './agency-signature'
 import {paperFilePdf,paperFileHash} from './paper-contract-file'
 import {casablancaTimeToIso} from './casablanca-time'
 import {inspectionDrafts,inspectionPlanRefreshes} from './inspection-drafts'
+import {coordinateReturn} from './return-coordination'
 import {parseOperation,operationModules,operationFees,type Operation,type OperationKind,type OperationsCatalog,type PrivateFile,type WorkflowAction} from './operations'
 export async function operationsActor(){const db=await createClient();const{data,error}=await db.auth.getClaims();const id=data?.claims?.sub;if(error||!id)throw new BackendError('Connexion requise.',401);const p=await db.from('profiles').select('role,is_active,full_name').eq('id',id).single();if(p.error||!p.data?.is_active||!['owner','receptionist'].includes(p.data.role))throw new BackendError('Accès non autorisé.',403);return{id,role:p.data.role,name:p.data.full_name}}
 export type OperationsActor=Awaited<ReturnType<typeof operationsActor>>
@@ -145,6 +146,16 @@ export async function saveOperation(actor:OperationsActor,kind:OperationKind,bod
  }
 
 
+ // Reserve only after all form/signature/photo checks, before the private write.
+ // The durable Supabase fence deliberately survives a failed or ambiguous write.
+ const validatingReturn=kind==='inspection'&&data.phase==='Retour'&&data.status==='Validé'
+ if(validatingReturn){
+  // Freeze the source revision first. Deletion, photo changes and draft edits
+  // use immutable=0 CAS too, so cannot remove the only retryable source.
+  const locked=await query('UPDATE agency_operations SET immutable=2 WHERE id=$1 AND revision=$2 AND immutable IN (0,2) RETURNING id',[id,previous!.revision])
+  if(!locked.length)throw new BackendError('Ce constat a changé. Rechargez le même dossier de retour.',409)
+  await coordinateReturn(actor.id,String(data.reservationId),id,reservation!)
+ }
  const now=new Date().toISOString(),payload=JSON.stringify({data,...(signature?{signature}:{}),...(paperSignature?{paperSignature}:{})}),mutation=randomUUID(),immutable=kind==='invoice'||(kind==='inspection'&&data.status==='Validé')||previous?.assignmentLocked?1:0
  const statements:{sql:string;parameters:(string|number|null)[]}[]=[]
  if(kind==='partner'){
@@ -152,7 +163,7 @@ export async function saveOperation(actor:OperationsActor,kind:OperationKind,bod
   statements.push({sql:'INSERT INTO agency_partner_locks (vehicle_key,revision) VALUES ($1,1) ON CONFLICT(vehicle_key) DO UPDATE SET revision=agency_partner_locks.revision+1',parameters:[vehicleKey]},{sql:'INSERT INTO agency_mutation_guards (id,accepted) VALUES ($1,(SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM agency_partner_slots WHERE vehicle_key=$2 AND id<>$3 AND active=1 AND starts_at<$4 AND ends_at>$5) OR $6=0))',parameters:[mutation,vehicleKey,id,end,start,active]},{sql:'INSERT INTO agency_partner_slots (id,vehicle_key,starts_at,ends_at,active) VALUES ($1,$2,$3,$4,$5) ON CONFLICT(id) DO UPDATE SET vehicle_key=excluded.vehicle_key,starts_at=excluded.starts_at,ends_at=excluded.ends_at,active=excluded.active',parameters:[id,vehicleKey,start,end,active]})
  }
 
- const write=previous?{sql:'UPDATE agency_operations SET data=$1,slot=$2,revision=revision+1,updated_at=$3,immutable=$4,last_mutation=$5 WHERE id=$6 AND revision=$7 AND (immutable=0 OR kind=\'partner\') RETURNING id',parameters:[payload,slot,now,immutable,mutation,id,previous.revision]}:{sql:'INSERT INTO agency_operations (id,kind,slot,data,revision,created_at,updated_at,created_by,immutable) VALUES ($1,$2,$3,$4,1,$5,$6,$7,$8) RETURNING id',parameters:[id,kind,slot,payload,now,now,actor.id,immutable]}
+ const write=previous?{sql:'UPDATE agency_operations SET data=$1,slot=$2,revision=revision+1,updated_at=$3,immutable=$4,last_mutation=$5 WHERE id=$6 AND revision=$7 AND (immutable=0 OR kind=\'partner\' OR (immutable=2 AND $8=1)) RETURNING id',parameters:[payload,slot,now,immutable,mutation,id,previous.revision,validatingReturn?1:0]}:{sql:'INSERT INTO agency_operations (id,kind,slot,data,revision,created_at,updated_at,created_by,immutable) VALUES ($1,$2,$3,$4,1,$5,$6,$7,$8) RETURNING id',parameters:[id,kind,slot,payload,now,now,actor.id,immutable]}
  if(kind==='invoice')statements.push({sql:'INSERT INTO agency_invoice_counters (year,value) VALUES ($1,1) ON CONFLICT (year) DO UPDATE SET value=agency_invoice_counters.value+1',parameters:[String(data.date).slice(0,4)]})
  const writeIndex=statements.length;statements.push(write)
  if(kind==='invoice'){

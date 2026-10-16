@@ -795,6 +795,7 @@ export type Database = {
       verify_staff_transfer: { Args: { p_payment:string; p_accept:boolean; p_reason:string }; Returns: string }
       server_update_rental_status: { Args: {p_actor:string;p_reservation_id:string;p_status:Database['public']['Enums']['reservation_status'];p_internal_notes:string|null};Returns:{reservation_id:string}[] }
       manage_signed_extension: {Args:{p_actor:string|null;p_action:string;p_request:Json;p_document?:Json};Returns:Json}
+      reserve_rental_return: {Args:{p_actor:string;p_reservation:string;p_inspection:string;p_expected:Json|null;p_action?:string};Returns:Json}
       create_staff_reservation: {
         Args: { p_actor: string; p_request: Json; p_quote: Json }
         Returns: { id: string; reference: string; status: Database['public']['Enums']['reservation_status'] }[]

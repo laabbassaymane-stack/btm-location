@@ -1,6 +1,6 @@
 import {createRequire} from 'node:module'
 import {resolve} from 'node:path'
-import {readFileSync,readdirSync,mkdirSync} from 'node:fs'
+import {readFileSync,readdirSync,mkdirSync,mkdtempSync} from 'node:fs'
 import {randomUUID} from 'node:crypto'
 import {build} from 'esbuild'
 import assert from 'node:assert/strict'
@@ -21,10 +21,17 @@ const originals=new Map(),{PDFDocument}=require('pdf-lib'),UPNG=require('@pdf-li
 const pixels=new Uint8Array(400*120*4);for(let x=20;x<380;x++){const i=(60*400+x)*4;pixels[i+3]=255}
 const image='data:image/png;base64,'+Buffer.from(UPNG.encode([pixels.buffer],400,120,0)).toString('base64')
 globalThis.extensionFixture={actor:{id:owner,name:'TEST OWNER',role:'owner'},image,originals,validatedReturn:false,enabled:true}
-async function booking(options=[]){
+async function booking(options=[],status='confirmed'){
  const car=randomUUID(),id=randomUUID()
  await db.query("insert into public.vehicles(id,slug,brand,model,registration_number,category,transmission,fuel,seats,daily_rate,security_deposit,status) values($1,$2,'TEST','EXTENSION',$3,'SUV','manual','diesel',5,100,1000,'active')",[car,car,car])
  await db.query("insert into public.reservations(id,customer_id,vehicle_id,pickup_at,return_at,pickup_location,return_location,daily_rate_locked,total_amount,status,contract_prepared_at,selected_options) values($1,$2,$3,now()+interval '10 days',now()+interval '13 days','agency','agency',100,300,'confirmed',now(),$4)",[id,customer,car,JSON.stringify(options)])
+ if(status==='in_progress'){
+  await db.query("select set_config('request.jwt.claim.sub',$1,false),set_config('request.jwt.claim.role','authenticated',false)",[staff])
+  await db.query('select public.collect_staff_payment($1)',[JSON.stringify({reservationId:id,requestKey:randomUUID(),amountDh:300,method:'cash',confirmed:true})])
+  await db.query('select public.manage_franchise_assurance($1)',[JSON.stringify({reservationId:id,requestKey:randomUUID(),action:'collect',amountDh:1000,method:'cash',reason:'TEST isolated return coordination',confirmed:true})])
+  await db.query("select set_config('request.jwt.claim.role','service_role',false)")
+  await db.query("select public.server_update_rental_status($1,$2,'in_progress','TEST isolated return coordination')",[staff,id])
+ }
  const b=(await db.query('select to_jsonb(r) data from public.reservations r where id=$1',[id])).rows[0].data
  originals.set(id,{id:randomUUID(),reservationId:id,reference:b.booking_reference,pickupAt:b.pickup_at,returnAt:b.return_at,customer:{name:'TEST EXTENSION'},vehicle:{name:'TEST EXTENSION',registration:car},agency:{name:'TEST AGENCY'},details:{driverIdentity:'TEST-CIN',driverLicense:'TEST-LICENCE',driverLicenseDate:'2020-01-01',driverLicenseExpiry:'2035-01-01',insuranceExcess:'1000'},clientSignature:{name:'TEST EXTENSION',image,signedAt:'2026-10-01T10:00:00Z'}})
  return b
@@ -116,5 +123,98 @@ const reviewed=await api.createExtension(owner,reviewRequest)
 await db.query('update public.reservations set total_amount=total_amount+1 where id=$1',[reviewedBooking.id])
 await assert.rejects(api.createExtension(owner,{...reviewRequest,preview:false,reviewHash:reviewed.document.reviewHash}),/Recalculez/)
 for(const role of ['anon','authenticated'])assert.equal((await db.query("select has_function_privilege($1,'public.manage_signed_extension(uuid,text,jsonb,jsonb)','EXECUTE') allowed",[role])).rows[0].allowed,false)
+// Durable guard regressions: actual migrated PostgreSQL plus application route.
+const fenced=await booking([],'in_progress'),inspection=randomUUID()
+const expected=x=>({vehicleId:x.vehicle_id,pickupAt:x.pickup_at,returnAt:x.return_at,totalAmount:x.total_amount})
+const reserve=(actor,b,id=inspection,baseline=expected(b),action='reserve')=>db.query('select public.reserve_rental_return($1,$2,$3,$4,$5) data',[actor,b.id,id,JSON.stringify(baseline),action])
+await reserve(staff,fenced)
+await reserve(owner,fenced) // same source retry, one durable intent/audit
+assert.equal((await db.query('select count(*)::int n from public.rental_return_fences where reservation_id=$1',[fenced.id])).rows[0].n,1)
+assert.equal((await db.query("select count(*)::int n from public.audit_logs where record_id=$1 and action='RETURN_VALIDATION_STARTED'",[fenced.id])).rows[0].n,1)
+await assert.rejects(reserve(staff,fenced,randomUUID()),/return_reserved/)
+await assert.rejects(reserve(staff,fenced,inspection,null,'check_delete'),/return_reserved/)
+await assert.rejects(create(owner,{...request,id:randomUUID(),reservationId:fenced.id}),/retour est engagée/)
+await assert.rejects(db.query('update public.reservations set return_at=return_at+interval \'1 day\' where id=$1',[fenced.id]),/extension_return_started/)
+const racing=await booking([],'in_progress'),racingOffer=await create(owner,{...request,id:randomUUID(),reservationId:racing.id})
+await assert.rejects(reserve(staff,racing,randomUUID()),/return_extension_pending/)
+assert.equal((await db.query('select count(*)::int n from public.rental_return_fences where reservation_id=$1',[racing.id])).rows[0].n,0)
+await api.acceptExtension(null,racingOffer.id,racingOffer.token,{documentHash:racingOffer.document.documentHash,name:'TEST EXTENSION',image,consent:true})
+await assert.rejects(reserve(staff,racing,randomUUID()),/return_reservation_changed/)
+const refreshed=(await db.query('select to_jsonb(r) data from public.reservations r where id=$1',[racing.id])).rows[0].data
+await reserve(staff,refreshed,randomUUID())
+assert.equal((await api.acceptExtension(null,racingOffer.id,racingOffer.token,{})).status,'signed','Archived retry remains unchanged after return intent')
+// SQL trigger guards legacy callers too. No original extension RPC rewrite.
+const staleOffer=await booking([],'in_progress'),staleOfferDoc=await create(owner,{...request,id:randomUUID(),reservationId:staleOffer.id})
+await api.cancelExtension(owner,staleOfferDoc.id)
+await reserve(staff,staleOffer,randomUUID())
+await assert.rejects(db.query("update public.signed_rental_extensions set status='awaiting_signature' where id=$1",[staleOfferDoc.id]),/extension_return_started/)
+for(const role of ['anon','authenticated']){
+ assert.equal((await db.query("select has_function_privilege($1,'public.reserve_rental_return(uuid,uuid,uuid,jsonb,text)','EXECUTE') allowed",[role])).rows[0].allowed,false)
+ assert.equal((await db.query("select has_table_privilege($1,'public.rental_return_fences','SELECT') allowed",[role])).rows[0].allowed,false)
+}
+await db.query('update public.profiles set is_active=false where id=$1',[staff])
+await assert.rejects(reserve(staff,fenced),/staff_required/)
+await db.query('update public.profiles set is_active=true where id=$1',[staff])
+console.log('PASS durable return coordination: pending offer blocks return, extension-first rejects stale return, return-first blocks new extension and rental edits, idempotent retry/audit, immutable signed replay and service-only permissions.')
+// Actual private-store save + actual Supabase SQL coordination, isolated stores.
+process.env.CMS_DATA_DIR=mkdtempSync(resolve('tmp/return-coordination-'));delete process.env.DATABASE_URL;delete process.env.VERCEL
+const privatePostgres=process.argv.includes('--private-postgres')
+if(privatePostgres){globalThis.returnPrivatePg=new PGlite();process.env.DATABASE_URL='postgres://isolated-return-docs'}
+const opsFile=resolve(process.env.CMS_DATA_DIR,'operations.cjs')
+await build({stdin:{contents:`export * from './lib/operations-store';export * from './lib/cms-store';`,resolveDir:process.cwd()},bundle:true,platform:'node',format:'cjs',packages:'external',outfile:opsFile,plugins:[{name:'two-store',setup(b){
+ if(privatePostgres){
+  b.onResolve({filter:/^@neondatabase\/serverless$/},()=>({path:'neon',namespace:'private-pg'}))
+  b.onLoad({filter:/.*/,namespace:'private-pg'},()=>({contents:`export function neon(){return {query(sql,parameters){return {sql,parameters,then(resolve,reject){return globalThis.returnPrivatePg.query(sql,parameters).then(r=>resolve(r.rows),reject)}}},async transaction(statements){return globalThis.returnPrivatePg.transaction(async tx=>{const results=[];for(const s of statements)results.push((await tx.query(s.sql,s.parameters)).rows);return results})}}}`}))
+ }
+ b.onResolve({filter:/^server-only$/},()=>({path:'empty',namespace:'return-fixture'}))
+ b.onResolve({filter:/supabase\/(server|admin)$/},()=>({path:'db',namespace:'return-fixture'}))
+ b.onResolve({filter:/admin-backend$/},()=>({path:'error',namespace:'return-fixture'}))
+ b.onLoad({filter:/.*/,namespace:'return-fixture'},({path})=>({contents:path==='empty'?'':path==='error'?`export class BackendError extends Error{constructor(m,status=500){super(m);this.status=status}}`:`export function createAdminClient(){return globalThis.returnCoordinationDb};export function createClient(){return globalThis.returnCoordinationDb}`}))
+}}]})
+let failCoordination=false,loseCoordinationResponse=false
+globalThis.returnCoordinationDb={async rpc(name,args){
+ assert.equal(name,'reserve_rental_return')
+ if(failCoordination)return {error:{code:'PGRST202',message:'missing'}}
+ try{
+  await db.query("select set_config('request.jwt.claim.role','service_role',false)")
+  const r=await db.query('select public.reserve_rental_return($1,$2,$3,$4,$5) data',[args.p_actor,args.p_reservation,args.p_inspection,JSON.stringify(args.p_expected),args.p_action])
+  if(loseCoordinationResponse){loseCoordinationResponse=false;return {error:{message:'response lost'}}}
+  return {data:r.rows[0].data,error:null}
+ }catch(e){return {error:{code:e.code,message:e.message}}}
+}}
+const ops=require(opsFile),active=await booking([],'in_progress')
+const catalog={vehicles:[{id:active.vehicle_id,brand:'TEST',model:'EXTENSION',registration_number:active.vehicle_id}],customers:[{id:customer,full_name:'TEST EXTENSION',phone:'0600000000'}],reservations:[{...active,customerName:'TEST EXTENSION',vehicleName:'TEST EXTENSION',registration:active.vehicle_id,paid:300,simulated:0,payments:[]}]}
+const observations={reservationId:active.id,date:'2030-01-01T10:00',mileage:'100',fuel:'4/4',damages:'TEST ONLY',clientName:'TEST EXTENSION',status:'Brouillon'}
+let dep=await ops.saveOperation(reception,'inspection',{id:randomUUID(),data:{...observations,phase:'Départ'}},catalog)
+const imageBytes=Buffer.from(image.split(',')[1],'base64')
+await ops.uploadOperationFile(reception,dep,new File([imageBytes],'test-car.png'));dep=await ops.operationById(dep.id)
+dep=await ops.saveOperation(reception,'inspection',{id:dep.id,revision:dep.revision,data:{...dep.data,status:'Validé',clientApproved:true},signature:image},catalog)
+let ret=await ops.saveOperation(reception,'inspection',{id:randomUUID(),data:{...observations,phase:'Retour',date:'2030-01-02T10:00',mileage:'150'}},catalog)
+await ops.uploadOperationFile(reception,ret,new File([imageBytes],'test-return.png'));ret=await ops.operationById(ret.id)
+const validateReturn=()=>ops.saveOperation(reception,'inspection',{id:ret.id,revision:ret.revision,data:{...ret.data,status:'Validé',clientApproved:true},signature:image},catalog)
+failCoordination=true
+await assert.rejects(validateReturn(),/Coordination du retour indisponible/)
+assert.equal((await ops.operationById(ret.id)).data.status,'Brouillon','No false validation when migration/access unavailable')
+assert.equal((await db.query('select count(*)::int n from public.rental_return_fences where reservation_id=$1',[active.id])).rows[0].n,0)
+await assert.rejects(ops.removeOperation({id:owner,role:'owner',name:'TEST OWNER'},ret.id,ret.revision),/changé|validé/,'Pending source cannot disappear during remote reservation')
+await assert.rejects(ops.uploadOperationFile(reception,ret,new File([imageBytes],'another.png')),/changé|validé|Conflit/)
+failCoordination=false;loseCoordinationResponse=true
+await assert.rejects(validateReturn(),/Coordination du retour indisponible/)
+assert.equal((await ops.operationById(ret.id)).data.status,'Brouillon')
+assert.equal((await db.query('select count(*)::int n from public.rental_return_fences where reservation_id=$1',[active.id])).rows[0].n,1,'Lost response retains intent, never unlocks by elapsed time')
+if(privatePostgres){
+ await ops.query(`CREATE FUNCTION fail_return_write() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.id='${ret.id}' AND NEW.immutable=1 THEN RAISE EXCEPTION 'TEST private store unavailable'; END IF; RETURN NEW; END $$`)
+ await ops.query('CREATE TRIGGER fail_return_write BEFORE UPDATE ON agency_operations FOR EACH ROW EXECUTE FUNCTION fail_return_write()')
+}else await ops.query(`CREATE TRIGGER fail_return_write BEFORE UPDATE ON agency_operations WHEN NEW.id='${ret.id}' AND NEW.immutable=1 BEGIN SELECT RAISE(ABORT,'TEST private store unavailable'); END`)
+await assert.rejects(validateReturn(),/TEST private store unavailable/)
+assert.equal((await ops.operationById(ret.id)).data.status,'Brouillon')
+await ops.query(privatePostgres?'DROP TRIGGER fail_return_write ON agency_operations':'DROP TRIGGER fail_return_write')
+const attempts=await Promise.allSettled([validateReturn(),validateReturn()])
+assert.equal(attempts.filter(x=>x.status==='fulfilled').length,1)
+assert.equal((await ops.operationById(ret.id)).data.status,'Validé')
+assert.equal((await db.query("select count(*)::int n from public.audit_logs where record_id=$1 and action='RETURN_VALIDATION_STARTED'",[active.id])).rows[0].n,1)
+await assert.rejects(create(owner,{...request,id:randomUUID(),reservationId:active.id}),/retour est engagée/)
+console.log('PASS two isolated stores: actual return save, missing coordination fail-closed, protected retry source, committed intent/lost response, private-write rollback, same-source retry, one concurrent winner and extension denial.')
+if(privatePostgres){await globalThis.returnPrivatePg.close();delete process.env.DATABASE_URL;console.log('Private-store SQL branch: PostgreSQL (separate PGlite database; not independent concurrent PostgreSQL sessions).')}
 await db.close()
 console.log('PASS extension: real PostgreSQL transaction, owner approval, frozen prices/daily options, availability hold, digital and paper acceptance, original immutability, separate money ledger, replay, stale/expired/cancelled proposals and private route projections.')
