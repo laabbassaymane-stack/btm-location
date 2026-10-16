@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { auditCategories, parseAuditFilters, projectAuditEvent } from '@/lib/audit-history'
+import { readDatabaseRows } from '@/lib/database-pages'
 
 export const runtime='nodejs'
 const respond=(body:unknown,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store'}})
@@ -23,9 +24,12 @@ export async function GET(request:Request) {
       if(booking.error)throw new Error('lookup')
       if(!booking.data)return respond({items:[],nextCursor:null,actors:[]})
       const id=booking.data.id
-      const related=await Promise.all(['payments','guarantee_entries','guarantee_deductions','payment_adjustments'].map(table=>db.from(table as 'payments').select('id').eq('reservation_id',id).limit(1001)))
-      if(related.some(result=>result.error||(result.data?.length??0)>1000))throw new Error('lookup')
-      const ids=[id,...related.flatMap(result=>(result.data??[]).map(row=>row.id))]
+      const related=await Promise.all(['payments','guarantee_entries','guarantee_deductions','payment_adjustments'].map(table=>readDatabaseRows((after,size)=>{
+        let relation=db.from(table as 'payments').select('id').eq('reservation_id',id).order('id').limit(size)
+        if(after)relation=relation.gt('id',after)
+        return relation
+      },1000)))
+      const ids=[id,...related.flatMap(result=>result.map(row=>row.id))]
       query=query.in('record_id',ids)
     }
     const result=await query

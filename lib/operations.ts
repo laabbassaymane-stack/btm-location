@@ -2,7 +2,8 @@ export type OperationKind = 'inspection'|'maintenance'|'expense'|'partner'|'inci
 export type Field = {key:string;label:string;type?:'text'|'textarea'|'number'|'date'|'datetime-local'|'vehicle'|'reservation'|'customer'|'select'|'checkbox';required?:boolean;options?:string[]}
 export type InspectionPaperSignature = {fileId:string;attachmentHash:string;registeredBy:string;registeredAt:string;sourceRevision:number}
 export type Operation = {id:string;kind:OperationKind;revision:number;data:Record<string,string|boolean>;createdAt:string;updatedAt:string;createdBy:string;assignmentLocked?:boolean;signature?:string;paperSignature?:InspectionPaperSignature;files?:PrivateFile[]}
-export type WorkflowAction = {id:string;sourceId:string;kind:'return_fees';reservationId:string;status:'pending'|'approved'|'rejected'|'completed';amountDh:number;createdAt:string;createdBy:string;decidedAt?:string;decidedBy?:string;decisionNote?:string;completedAt?:string;completedBy?:string}
+export type WorkflowAction = {id:string;sourceId:string;kind:'return_fees';reservationId:string;status:'pending'|'approved'|'rejected'|'completed';amountDh:number;settledDh?:number;remainingDh?:number;createdAt:string;createdBy:string;decidedAt?:string;decidedBy?:string;decisionNote?:string;completedAt?:string;completedBy?:string}
+export type GuaranteeFeeOption={id:string;amountDh:number;reason:string}
 export type PrivateFile = {id:string;recordId:string;name:string;mime:string;size:number;createdAt:string}
 const f=(key:string,label:string,type:Field['type']='text',required=false,options?:string[]):Field=>({key,label,type,required,options})
 export const operationModules:Record<OperationKind,{title:string;description:string;ownerOnly?:boolean;fields:Field[]}> = {
@@ -21,7 +22,7 @@ export const operationModules:Record<OperationKind,{title:string;description:str
  invoice:{title:'Factures',description:'Factures numérotées, figées à l’émission, imprimables et exportables. Montants calculés depuis la réservation.',ownerOnly:true,fields:[
  f('reservationId','Réservation à facturer','reservation',true),f('date','Date de facture','date',true),f('billingName','Nom / raison sociale à facturer','text',true),f('billingAddress','Adresse de facturation','textarea',true),f('billingTaxId','ICE / identifiant du client (si applicable)'),f('taxRate','Taux de taxe inclus dans le total (%) — à confirmer avec votre comptable','number',true),f('notes','Mention / modalités de règlement','textarea')]},
  extraPayment:{title:'Historique des frais de retour',description:'Règlements créés depuis leur état des lieux source après décision du propriétaire. Aucune ressaisie manuelle.',ownerOnly:true,fields:[
- f('reservationId','Réservation','reservation',true),f('direction','Opération','select',true,['Encaissement','Remboursement']),f('date','Date','date',true),f('amount','Montant (DH)','number',true),f('method','Mode','select',true,['Espèces','Virement','Carte']),f('title','Référence / motif','text',true)]}
+ f('reservationId','Réservation','reservation',true),f('direction','Opération','select',true,['Encaissement','Remboursement']),f('date','Date','date',true),f('amount','Montant (DH)','number',true),f('method','Mode','select',true,['Espèces','Virement','Carte','Retenue sur franchise assurance']),f('title','Référence / motif','text',true),f('reference','Référence du règlement / de la retenue')]}
 }
 export function isOperationKind(v:string):v is OperationKind{return Object.hasOwn(operationModules,v)}
 export const feeKeys=['fuelFee','damageFee','cleaningFee','delayFee','extraKmFee'] as const
@@ -60,8 +61,9 @@ export type OperationsCatalog = {
  reservations:{id:string;booking_reference:string;customer_id:string;vehicle_id:string;partner_operation_id?:string|null;updated_at?:string;status:string;pickup_at:string;return_at:string;total_amount:number;daily_rate_locked:number;customerName:string;vehicleName:string;registration:string;paid:number;simulated:number;payments?:{amount:number;direction:string;status:string;provider:string|null;received_at:string}[]}[]
 }
 export type AgencyAlert={id:string;severity:'urgent'|'warning'|'info';title:string;detail:string;href:string;action?:string}
-export function agencyAlerts(c:OperationsCatalog,records:Operation[],signedReservations:string[],now=new Date(),workflows:WorkflowAction[]=[],owner=false):AgencyAlert[]{
+export function agencyAlerts(c:OperationsCatalog,records:Operation[],signedReservations:string[],now=new Date(),workflows:WorkflowAction[]=[],owner=false,settlements?:ReadonlyArray<{reservationId:string;amountDh:number}>):AgencyAlert[]{
  const alerts:AgencyAlert[]=[],fmt=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Casablanca',year:'numeric',month:'2-digit',day:'2-digit'}),day=fmt.format(now)
+ const feeSettlements=settlements??records.filter(x=>x.kind==='extraPayment').map(x=>({reservationId:String(x.data.reservationId),amountDh:Number(x.data.amount)*(x.data.direction==='Remboursement'?-1:1)}))
  const add=(id:string,severity:AgencyAlert['severity'],title:string,detail:string,href:string,action?:string)=>alerts.push({id,severity,title,detail,href,action})
  for(const r of c.reservations){
   const reservationHref=`/gestion/reservations?reservation=${encodeURIComponent(r.id)}#reservation-detail`
@@ -76,7 +78,7 @@ export function agencyAlerts(c:OperationsCatalog,records:Operation[],signedReser
   if(fmt.format(new Date(r.return_at))===day&&!inspection('Retour'))add(`${r.id}-return`,'info','Retour aujourd’hui',`${r.booking_reference} · ${r.vehicleName}`,inspectionHref('Retour'),'Contrôler')
   if(['active','in_progress'].includes(r.status)&&Date.parse(r.return_at)<now.getTime()&&!inspection('Retour'))add(`${r.id}-late`,'urgent','Retour en retard',`${r.booking_reference} · ${r.customerName}`,inspectionHref('Retour'),'Traiter')
   const fees=workflows.filter(x=>x.reservationId===r.id&&['approved','completed'].includes(x.status)).reduce((n,x)=>n+x.amountDh,0)
-  const extras=records.filter(x=>x.kind==='extraPayment'&&x.data.reservationId===r.id).reduce((n,x)=>n+Number(x.data.amount)*(x.data.direction==='Remboursement'?-1:1),0)
+  const extras=feeSettlements.filter(x=>x.reservationId===r.id).reduce((n,x)=>n+x.amountDh,0)
   const rentalDue=Math.max(0,r.total_amount-r.paid),extraDue=Math.max(0,fees-extras)
   if(rentalDue>.01)add(`${r.id}-balance`,'warning','Solde à encaisser',`${r.booking_reference} · ${rentalDue.toFixed(2)} DH`,`/gestion/paiements?reservation=${encodeURIComponent(r.id)}`,'Encaisser')
   if(extraDue>.01){const source=workflows.find(x=>x.reservationId===r.id&&x.status==='approved');add(`${r.id}-extra-balance`,'warning','Frais de retour à encaisser',`${r.booking_reference} · ${extraDue.toFixed(2)} DH`,source?`/gestion/operations/inspection?dossier=${encodeURIComponent(source.sourceId)}`:'/gestion/operations/inspection','Encaisser')}

@@ -15,6 +15,7 @@ import {useVerifiedVehicleAvailability} from '@/lib/use-vehicle-availability'
 import { useSite } from './site-provider'
 import { PageIntro } from './public-pages'
 import type { TranslationKey } from '@/lib/i18n'
+import {bookingAttempt,type BookingAttempt} from '@/lib/booking-attempt'
 export function BookingPage({vehicleSlug}:{vehicleSlug?:string}) {
   const {locale,t,trip,setTrip,vehicles,content}=useSite()
   const {agency,pickupLocations}=content
@@ -38,6 +39,7 @@ export function BookingPage({vehicleSlug}:{vehicleSlug?:string}) {
   const availabilityFailed=availabilityCheck.status==='error'||(availabilityCheck.status==='ready'&&Boolean(slug)&&availability?.[slug]===undefined)
   const [priceOpen,setPriceOpen]=useState(false)
   const submitLock=useRef(false)
+  const requestAttempt=useRef<BookingAttempt|null>(null)
   const keyboardOpen=useBookingKeyboard()
   const [processing,setProcessing]=useState(false)
   const [result,setResult]=useState<PaymentResult|null>(null)
@@ -89,7 +91,8 @@ export function BookingPage({vehicleSlug}:{vehicleSlug?:string}) {
       checkPassed=true
       let current=checkout
       if(!current||current.checkoutMethod!==checkoutMethod){
-        current=await createReservation({vehicleSlug:vehicle.slug,pickupAt:clientTripInstants(trip).start,returnAt:clientTripInstants(trip).end,pickupLocation:trip.pickup,returnLocation:trip.dropoff,deliveryAddress:trip.address,flightNumber:client.flight,locale,optionIds,paymentMode:mode,checkoutMethod,termsAccepted:true,customer:{name:client.name,phone:client.phone,email:client.email,message:client.comment}})
+        requestAttempt.current=bookingAttempt(requestAttempt.current,checkoutFingerprint,()=>crypto.randomUUID())
+        current=await createReservation({requestKey:requestAttempt.current.key,vehicleSlug:vehicle.slug,pickupAt:clientTripInstants(trip).start,returnAt:clientTripInstants(trip).end,pickupLocation:trip.pickup,returnLocation:trip.dropoff,deliveryAddress:trip.address,flightNumber:client.flight,locale,optionIds,paymentMode:mode,checkoutMethod,termsAccepted:true,customer:{name:client.name,phone:client.phone,email:client.email,message:client.comment}})
         setCheckout(current)
       }
       setResult(agencyPaymentResult(current));setStep(4)

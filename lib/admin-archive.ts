@@ -28,7 +28,7 @@ const fields:Record<string,readonly string[]>={
   payments:['id','reservation_id','direction','status','amount','method','provider','provider_status','external_reference','notes','received_at','completed_at','created_at','updated_at','recorded_by'],
   guarantee_entries:['id','reservation_id','kind','status','amount','method','reference','reason','recorded_by','created_at','verified_at'],
   guarantee_deductions:['id','reservation_id','amount','reason','evidence','status','requested_by','created_at','decided_by','decided_at','decision_reason'],
-  payment_adjustments:['id','reservation_id','payment_id','kind','amount','reason','evidence','refund_method','external_reference','status','requested_by','created_at','decided_by','decided_at','decision_reason','resulting_payment_id'],
+  payment_adjustments:['id','reservation_id','payment_id','kind','amount','reason','evidence','refund_method','external_reference','status','requested_by','created_at','decided_by','decided_at','decision_reason','resulting_payment_id','workflow_version','executed_by','executed_at','execution_reason'],
   signed_rental_extensions:['id','reservation_id','status','approved_by','created_at','expires_at','signed_at','document','signature'],
 }
 

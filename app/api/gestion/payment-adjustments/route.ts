@@ -3,6 +3,7 @@ import { validOrigin } from '@/lib/admin-backend'
 import { dateTime } from '@/lib/admin-types'
 import { parsePaymentAdjustment } from '@/lib/payment-adjustment'
 import type { Json } from '@/types/database.types'
+import { readDatabaseRows, readDatabaseIds } from '@/lib/database-pages'
 
 const fail=(message:string,status=400)=>Response.json({message},{status,headers:{'Cache-Control':'private, no-store'}})
 const ok=(body:unknown)=>Response.json(body,{headers:{'Cache-Control':'private, no-store'}})
@@ -16,11 +17,26 @@ function rpcError(error:{code?:string;message:string}){
 }
 export async function GET(){try{
   const actor=await staff();if(actor.error)return actor.error
-  const result=await actor.db.from('payment_adjustments').select('*').order('created_at',{ascending:false}).limit(1000)
-  if(result.error)return rpcError(result.error)
+  const adjustments=await readDatabaseRows((after,size)=>{
+    let query=actor.db.from('payment_adjustments').select('*').order('id').limit(size)
+    if(after)query=query.gt('id',after)
+    return query
+  })
+  const result={data:adjustments.sort((a,b)=>b.created_at.localeCompare(a.created_at)||b.id.localeCompare(a.id))}
   const reservationIds=[...new Set(result.data.map(row=>row.reservation_id))],personIds=[...new Set(result.data.flatMap(row=>[row.requested_by,row.decided_by,row.executed_by]).filter((id):id is string=>Boolean(id)))]
-  const [bookings,people]=await Promise.all([reservationIds.length?actor.db.from('reservations').select('id,booking_reference').in('id',reservationIds):{data:[],error:null},personIds.length?actor.db.from('profiles').select('id,full_name').in('id',personIds):{data:[],error:null}])
-  if(bookings.error||people.error)return fail('Demandes indisponibles.',503)
+  const [bookingRows,personRows]=await Promise.all([
+    readDatabaseIds(reservationIds,(batch,after,size)=>{
+      let query=actor.db.from('reservations').select('id,booking_reference').in('id',batch).order('id').limit(size)
+      if(after)query=query.gt('id',after)
+      return query
+    }),
+    readDatabaseIds(personIds,(batch,after,size)=>{
+      let query=actor.db.from('profiles').select('id,full_name').in('id',batch).order('id').limit(size)
+      if(after)query=query.gt('id',after)
+      return query
+    }),
+  ])
+  const bookings={data:bookingRows},people={data:personRows}
   const name=(id:string|null)=>people.data?.find(person=>person.id===id)?.full_name??(id?'Ancien membre':'—')
   return ok(result.data.map(row=>({id:row.id,reservationId:row.reservation_id,reservationReference:bookings.data?.find(booking=>booking.id===row.reservation_id)?.booking_reference??'—',paymentId:row.payment_id,kind:row.kind,amountDh:row.amount,reason:row.reason,evidence:row.evidence,refundMethod:row.refund_method??'',reference:row.external_reference??'',status:row.status,requestedBy:name(row.requested_by),createdAt:row.created_at,dateLabel:dateTime(row.created_at),decidedBy:name(row.decided_by),decidedAt:row.decided_at,decisionLabel:row.decided_at?dateTime(row.decided_at):null,decisionReason:row.decision_reason??'',resultingPaymentId:row.resulting_payment_id,workflowVersion:row.workflow_version,executedBy:name(row.executed_by),executionLabel:row.executed_at?dateTime(row.executed_at):null,executionReason:row.execution_reason??''})))
 }catch{return fail('Demandes indisponibles.',503)}}

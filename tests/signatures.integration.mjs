@@ -3,6 +3,7 @@ import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { mkdtempSync, mkdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
+import {DatabaseSync} from 'node:sqlite'
 const require=createRequire(import.meta.url)
 mkdirSync(resolve('tmp'),{recursive:true})
 process.env.CMS_DATA_DIR=mkdtempSync(resolve('tmp/signature-qa-'))
@@ -29,6 +30,15 @@ book.status='pending';await assert.rejects(api.getContract(book.id,'signature-te
 await assert.rejects(api.saveContractDetails(book.id,{insuranceExcess:'-1'}),/positifs/)
 await assert.rejects(api.saveContractDetails(book.id,{partnerAgency:'Partenaire'}),/Précisez/)
 const obsolete=await api.getContract(book.id,'signature-test-token',true)
+assert.equal(obsolete.minimumLicenseYears,2)
+const policyDb=new DatabaseSync(resolve(process.env.CMS_DATA_DIR,'btm-content.sqlite'))
+const legacyDraft={...obsolete};delete legacyDraft.minimumLicenseYears
+policyDb.prepare('UPDATE rental_contracts SET data=? WHERE id=?').run(JSON.stringify(legacyDraft),obsolete.id)
+await assert.rejects(api.getContract(book.id,'signature-test-token'),/préparer/)
+const updatedPolicyDraft=await api.getContract(book.id,'signature-test-token',true)
+assert.notEqual(updatedPolicyDraft.id,obsolete.id,'Unsigned legacy draft must be regenerated before signing')
+assert.equal(updatedPolicyDraft.minimumLicenseYears,2)
+await assert.rejects(api.signContract(book.id,'signature-test-token',{id:obsolete.id,hash:api.signatureDigest(JSON.stringify(legacyDraft)),consent:true}),/changé/)
 assert.equal((await api.contractPreparationState(book.id)).signedContract,null)
 await api.saveContractDetails(book.id,{vehicleName:'Renault Clio',registration:'PARTNER-123',insuranceExcess:'5000',partnerAgency:'Agence partenaire test',partnerContact:'CONTACT-INTERNE',partnerAuthorization:'AUT-123',driverIdentity:'CIN-TEST',driverLicense:'PERMIS-TEST',driverLicenseDate:'2020-01-01',driverLicenseExpiry:'2030-10-02',fuel:'3/4',insurance:true,departureKm:'12000'})
 await assert.rejects(api.signContract(book.id,'signature-test-token',{id:obsolete.id,hash:api.signatureDigest(JSON.stringify(obsolete)),name:book.customer.full_name,image,consent:true}),/préparer|changé/)
@@ -82,5 +92,12 @@ const fs=require('node:fs');fs.mkdirSync('tmp/pdfs',{recursive:true});const pdfB
 const document=await PDFDocument.load(pdfBytes);assert.ok(document.getPageCount()>=3)
 for(const page of document.getPages()){const{width,height}=page.getSize();assert.ok(Math.abs(width-595.28)<0.1);assert.ok(Math.abs(height-841.89)<0.1)}
 await assert.rejects(api.contractPdf({...signed,total:signed.total+1}),/integrity/)
+const legacySigned={...signed};delete legacySigned.minimumLicenseYears
+legacySigned.clientSignature={...signed.clientSignature,documentHash:api.signatureDigest(JSON.stringify({...legacySigned,clientSignature:null}))}
+policyDb.prepare('UPDATE rental_contracts SET data=? WHERE id=?').run(JSON.stringify(legacySigned),signed.id)
+assert.deepEqual(await api.getContract(book.id,'signature-test-token'),legacySigned,'Already-signed legacy snapshot must not be regenerated')
+await api.contractPdf(legacySigned)
+policyDb.prepare('UPDATE rental_contracts SET data=? WHERE id=?').run(JSON.stringify(signed),signed.id)
+policyDb.close()
 fs.writeFileSync('tmp/signature-qa-fixture.json',JSON.stringify({contract:signed,hash:api.signatureDigest(JSON.stringify(signed)),signature:await api.signatureRecord(),history:await api.signatureHistory()}))
 console.log('PASS: private versions, conflicts, frozen snapshots, invalid tokens, confirmation, consent, name, changed booking, concurrent signature, immutable signed archive; PDF generated.')

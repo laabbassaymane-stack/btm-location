@@ -5,6 +5,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { parseStaffBooking, staffBookingQuote } from '@/lib/staff-booking'
 import type { Json } from '@/types/database.types'
 import { loadAmendment, saveAmendment } from '@/lib/staff-amendment-server'
+import { readDatabaseRows } from '@/lib/database-pages'
 
 async function staff() {
   const db = await createClient()
@@ -21,12 +22,11 @@ export async function GET(request:Request) {
     if(new URL(request.url).searchParams.has('id'))return await loadAmendment(request)
     const db = createAdminClient()
     const [content, vehicles, customers] = await Promise.all([
-      publicContent(), db.from('vehicles').select('id,brand,model,slug,registration_number').eq('status','active').order('brand'),
-      db.from('customers').select('id,full_name,phone,email').neq('status','blocked').order('full_name').limit(1000),
+      publicContent(), readDatabaseRows((after,size)=>{let q=db.from('vehicles').select('id,brand,model,slug,registration_number').eq('status','active').order('id').limit(size);if(after)q=q.gt('id',after);return q}),
+      readDatabaseRows((after,size)=>{let q=db.from('customers').select('id,full_name,phone,email').neq('status','blocked').order('id').limit(size);if(after)q=q.gt('id',after);return q}),
     ])
-    if (vehicles.error || customers.error) throw new Error('Configuration unavailable')
     return Response.json({ pickupLocations:content.pickupLocations, rentalOptions:content.rentalOptions, payment:content.agency.payment,
-      vehicles:vehicles.data, customers:customers.data }, { headers:{'Cache-Control':'private, no-store'} })
+      vehicles:vehicles.sort((a,b)=>a.brand.localeCompare(b.brand)||a.id.localeCompare(b.id)), customers:customers.sort((a,b)=>a.full_name.localeCompare(b.full_name)||a.id.localeCompare(b.id)) }, { headers:{'Cache-Control':'private, no-store'} })
   } catch { return Response.json({ message:'Impossible de charger le formulaire.' }, { status:503 }) }
 }
 export async function PATCH(request:Request) {

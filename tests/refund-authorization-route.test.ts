@@ -4,7 +4,7 @@ import {build} from 'esbuild'
 test('refund API keeps owner decisions separate from staff execution and fails closed without v2 migration',async()=>{
  const f={role:'receptionist',active:true,origin:true,calls:0,migrated:true}
  const bundle=await build({entryPoints:['app/api/gestion/payment-adjustments/route.ts'],bundle:true,write:false,platform:'node',format:'cjs',plugins:[{name:'fixture',setup(b){
-  b.onResolve({filter:/^@\//},a=>a.path.endsWith('payment-adjustment')?undefined:{path:a.path,namespace:'fixture'})
+  b.onResolve({filter:/^@\//},a=>/\/(payment-adjustment|database-pages)$/.test(a.path)?undefined:{path:a.path,namespace:'fixture'})
   b.onLoad({filter:/.*/,namespace:'fixture'},({path})=>({contents:path.endsWith('supabase/server')?`export async function createClient(){return {auth:{async getUser(){return {data:{user:{id:'TEST'}},error:null}}},from(){return {select(){return this},eq(){return this},async single(){return {data:{role:f.role,is_active:f.active},error:null}}}},async rpc(name,input){if(name!=='manage_payment_adjustment_v2')throw Error('unsafe legacy RPC');f.calls++;return f.migrated?{data:'TEST',error:null}:{data:null,error:{code:'PGRST202',message:'missing'}}}}}`:path.endsWith('admin-backend')?`export function validOrigin(){return f.origin}`:path.endsWith('admin-types')?`export function dateTime(v){return v}`:''}))
  }}]})
  const module={exports:{} as {POST:(r:Request)=>Promise<Response>}};new Function('module','exports','f',bundle.outputFiles[0].text)(module,module.exports,f)

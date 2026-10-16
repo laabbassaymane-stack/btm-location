@@ -795,6 +795,7 @@ export type Database = {
       verify_staff_transfer: { Args: { p_payment:string; p_accept:boolean; p_reason:string }; Returns: string }
       server_update_rental_status: { Args: {p_actor:string;p_reservation_id:string;p_status:Database['public']['Enums']['reservation_status'];p_internal_notes:string|null};Returns:{reservation_id:string}[] }
       manage_signed_extension: {Args:{p_actor:string|null;p_action:string;p_request:Json;p_document?:Json};Returns:Json}
+      reserve_rental_return: {Args:{p_actor:string;p_reservation:string;p_inspection:string;p_expected:Json|null;p_action?:string};Returns:Json}
       create_staff_reservation: {
         Args: { p_actor: string; p_request: Json; p_quote: Json }
         Returns: { id: string; reference: string; status: Database['public']['Enums']['reservation_status'] }[]
@@ -808,6 +809,10 @@ export type Database = {
         Returns: boolean
       }
       activate_staff_invitation: { Args: never; Returns: string }
+      create_public_reservation_once: {
+        Args: {p_request_key:string;p_request_hash:string;p_request:Json}
+        Returns: {reservation_id:string;public_token:string;booking_reference:string;hold_expires_at:string;payment_amount:number;payment_mode:string;checkout_method:string|null}[]
+      }
       create_public_reservation: {
         Args: {
           p_customer_email: string
