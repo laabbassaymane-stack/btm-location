@@ -81,7 +81,7 @@
 .public-surface .client-sheet-actions{display:flex;flex-wrap:wrap;gap:12px;position:sticky;inset-block-end:calc(-1 * max(24px,env(safe-area-inset-bottom)));padding-block:20px max(20px,env(safe-area-inset-bottom));background:white;margin-block-start:20px}
 .public-surface .client-sheet-actions .btn{flex:1;white-space:normal;min-height:48px;font-size:16px}
 .public-surface .client-trip-form{display:grid;gap:16px}
-.public-surface .client-date-fields{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.public-surface .client-date-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;min-width:0}
 .public-surface .client-minimum{margin:0;font-size:14px;font-weight:600;color:var(--client-muted)}
 .public-surface .client-date-adjusted{font-size:14px;background:var(--client-warning-surface);color:var(--client-warning);padding:12px;border-radius:12px;margin:0}
 .public-surface .client-trip-form .btn{font-size:16px;min-height:48px}
