@@ -97,6 +97,12 @@
 .public-surface .booking-wizard :is(input,select,textarea,button,a,[tabindex]){scroll-margin-block:calc(var(--client-header-offset) + 16px) calc(var(--wizard-price-height,110px) + 24px)}
 .public-surface .booking-wizard .result-box strong{font-size:24px;line-height:1.5}
 .public-surface .booking-wizard .status-grid{margin-block:24px}
+.public-surface.reservation-surface .page-intro{padding-block:32px}
+/* Desktop already has a full price sidebar. Keep a single price region there. */
+@media(min-width:1024px){
+ .public-surface .wizard-price-bar{display:none}
+ .public-surface.reservation-surface{padding-block-end:0}
+}
 @media(max-width:1023px){
  .public-surface .booking-wizard .booking-layout{grid-template-columns:minmax(0,1fr)}
  .public-surface .booking-wizard .booking-side{display:none}
