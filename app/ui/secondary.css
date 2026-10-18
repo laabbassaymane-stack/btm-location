@@ -3,31 +3,34 @@
 .public-surface .service-card:hover{transform:translateY(-4px);box-shadow:var(--ui-shadow)}
 .public-surface .service-index{font:800 46px var(--font-display),sans-serif;color:#858b98;inset-inline-end:24px;inset-inline-start:auto;inset-block-start:22px}
 .public-surface .service-card h2{font-size:21px;line-height:1.4;margin-block:28px 14px}
-.public-surface .service-card p{font-size:13px;color:var(--ui-muted)}
-.public-surface .service-card .text-link{font-size:12px;margin-block-start:auto}
+.public-surface .service-card p{font-size:16px;color:var(--ui-muted)}
+.public-surface .service-card .text-link{font-size:16px;margin-block-start:auto;min-height:44px;white-space:normal}
 .public-surface .about-grid{gap:70px;align-items:center}
 .public-surface .about-logo{padding:50px;background:var(--ui-pearl);border-radius:var(--ui-radius);border:0;box-shadow:none}
 .public-surface .about-logo img{width:100%;height:auto;object-fit:contain;border-radius:var(--ui-control-radius)}
-.public-surface .about-grid h2{font-size:clamp(2rem,3.4vw,3.2rem)}
+.public-surface .about-grid h2{font-size:clamp(24px,3vw,32px)}
 .public-surface .about-grid .lead{font-size:16px;color:var(--ui-muted)}
-.public-surface .about-grid p:not(.lead){font-size:12px;color:var(--ui-muted)}
+.public-surface .about-grid p:not(.lead){font-size:14px;color:var(--ui-muted)}
 .public-surface .contact-grid{gap:28px}
 .public-surface .contact-panel{border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:36px;box-shadow:var(--ui-shadow)}
 .public-surface .contact-panel h2{font-size:26px;margin-block-end:26px}
 .public-surface .contact-row{gap:16px;border-color:var(--ui-border);padding-block:23px;min-height:70px}
 .public-surface .contact-row svg{color:var(--ui-red);stroke-width:1.5}
-.public-surface .contact-row strong{font-size:14px}
-.public-surface .contact-row small{font-size:10px;color:var(--ui-muted)}
+.public-surface .contact-row>svg{flex-shrink:0}
+.public-surface .contact-row>span{min-width:0;overflow-wrap:anywhere}
+.public-surface .contact-row strong{font-size:16px;line-height:1.6}
+.public-surface .contact-row small{font-size:14px;color:var(--ui-muted)}
 .public-surface .map-panel{background:var(--ui-pearl);box-shadow:none;border:0;position:relative;overflow:hidden}
 .public-surface .map-panel:before{content:"";position:absolute;inset:0;background:linear-gradient(135deg,transparent 49.5%,#e8eaef 50%,transparent 50.5%);background-size:60px 60px;pointer-events:none;opacity:.4}
 .public-surface .map-panel>*{position:relative}
 .public-surface .map-pin{width:74px;height:74px;border-radius:var(--ui-radius);background:white;color:var(--ui-red);box-shadow:var(--ui-shadow);margin-block-end:28px}
-.public-surface .map-panel p{font-size:13px}
-.public-surface .map-panel .btn{min-height:48px}
+.public-surface .map-panel p{font-size:16px}
+.public-surface .map-panel .btn{min-height:48px;font-size:16px;white-space:normal;text-align:center}
 .public-surface .prose-panel{border:1px solid var(--ui-border);border-radius:var(--ui-radius);padding:44px;box-shadow:var(--ui-shadow)}
 .public-surface .prose-panel h2{font-size:24px;margin-block:36px 20px}
-.public-surface .prose-panel p{font-size:14px;line-height:1.9;color:#535c6b}
+.public-surface .prose-panel p{font-size:16px;line-height:1.9;color:#535c6b}
+.public-surface .prose-panel>div>section:first-child h2{margin-block-start:0}
 .public-surface .demo-label{display:inline-block;background:#fff8eb;color:#795712;border:1px solid #ecd9ad;padding:10px 14px;border-radius:8px;font-size:10px;margin-block-end:22px}
 @media(max-width:1024px){.public-surface .service-grid{grid-template-columns:1fr 1fr}.public-surface .about-grid{gap:36px}}
 @media(max-width:768px){.public-surface .about-grid{grid-template-columns:1fr}.public-surface .about-logo{max-width:480px;padding:35px;justify-self:center}.public-surface .contact-grid{grid-template-columns:1fr}.public-surface .contact-panel{padding:28px}.public-surface .prose-panel{padding:30px}}
-@media(max-width:600px){.public-surface .service-grid{grid-template-columns:1fr;gap:16px}.public-surface .service-card{padding:28px;min-height:280px}.public-surface .contact-row strong{font-size:12px}.public-surface .contact-row{gap:12px}.public-surface .prose-panel{padding:var(--ui-space-6)}.public-surface .prose-panel p{font-size:13px}.public-surface .prose-panel h2{font-size:21px}}
+@media(max-width:600px){.public-surface .service-grid{grid-template-columns:1fr;gap:16px}.public-surface .service-card{padding:24px;min-height:0}.public-surface .service-card .text-link{margin-block-start:12px}.public-surface .contact-panel{padding:20px}.public-surface .contact-row{gap:12px}.public-surface .map-panel .btn{width:100%}.public-surface .prose-panel{padding:var(--ui-space-6)}.public-surface .prose-panel h2{font-size:21px}}

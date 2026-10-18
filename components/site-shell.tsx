@@ -63,6 +63,17 @@ function LegacySiteHeader() {
   </div>{open&&<nav className="mobile-nav" id="mobile-nav" aria-label={t('menu')}>{nav.map(([href,key])=><Link key={href} href={href} onClick={()=>setOpen(false)}>{t(key)}</Link>)}<Link href="/reservation" onClick={()=>setOpen(false)}>{t('request')}</Link><a className="btn btn-red" href={`https://wa.me/${agency.whatsapp}`} target="_blank" rel="noopener noreferrer" onClick={()=>setOpen(false)}>{t('whatsapp')}</a></nav>}</header>
 }
 
-export function SiteFooter(){const {locale,t,content}=useSite();const agency=content.agency;return <footer className="site-footer"><div className="container footer-grid"><div><Link className="brand brand-footer" href="/" aria-label={`${agency.brand} accueil`}><Image className="footer-logo" src={agency.logoUrl} alt={`Logo ${agency.brand}`} width={164} height={164} unoptimized={agency.logoUrl.startsWith('http')} /></Link><p className="muted">{t('heroText')}</p><p className="micro muted">{t('demoNotice')}</p></div><div><h3>{t('links')}</h3><Link href="/vehicules">{t('vehicles')}</Link><Link href="/services">{t('services')}</Link><Link href="/a-propos">{t('about')}</Link><Link href="/contact">{t('contact')}</Link></div><div><h3>{t('contact')}</h3><a href={`tel:+${agency.phoneE164}`}><Phone size={16}/> {agency.phoneDisplay}</a><a href={agency.mapsUrl} target="_blank" rel="noopener noreferrer"><MapPin size={16}/> {agency.address}</a>{agency.email&&<a href={`mailto:${agency.email}`}>{agency.email}</a>}<a href={agency.instagram} target="_blank" rel="noopener noreferrer"><Camera size={16}/> {t('instagram')}</a><p className="muted">{t('hours')} : {agency.hours[locale]}</p></div><div><h3>{t('conditions')}</h3><Link href="/conditions">{t('conditions')}</Link><Link href="/confidentialite">{t('privacy')}</Link><Link href="/mentions-legales">{t('legal')}</Link><a href={agency.reviewsUrl} target="_blank" rel="noopener noreferrer">{t('reviews')}</a></div></div><div className="container footer-bottom"><span>© {new Date().getFullYear()} {agency.name} · {agency.city}</span><span>{t('demoNotice')}</span></div></footer>}
+export function SiteFooter(){
+ const {locale,t,content}=useSite(),agency=content.agency
+ return <footer className="site-footer">
+  <div className="container footer-grid">
+   <div><Link className="brand brand-footer" href="/" aria-label={`${agency.brand} · ${t('clientHome')}`}><Image className="footer-logo" src={agency.logoUrl} alt={`Logo ${agency.brand}`} width={164} height={164} unoptimized={agency.logoUrl.startsWith('http')}/></Link></div>
+   <div><h3>{t('links')}</h3><Link href="/vehicules">{t('vehicles')}</Link><Link href="/services">{t('services')}</Link><Link href="/a-propos">{t('about')}</Link><Link href="/contact">{t('contact')}</Link></div>
+   <div><h3>{t('contact')}</h3><a href={`tel:+${agency.phoneE164}`}><Phone size={16} aria-hidden="true"/> {agency.phoneDisplay}</a><a href={agency.mapsUrl} target="_blank" rel="noopener noreferrer"><MapPin size={16} aria-hidden="true"/> {agency.address}</a>{agency.email&&<a href={`mailto:${agency.email}`}>{agency.email}</a>}<a href={agency.instagram} target="_blank" rel="noopener noreferrer"><Camera size={16} aria-hidden="true"/> {t('instagram')}</a><p className="muted">{t('hours')} : {agency.hours[locale]}</p></div>
+   <div><h3>{t('conditions')}</h3><Link href="/conditions">{t('conditions')}</Link><Link href="/confidentialite">{t('privacy')}</Link><Link href="/mentions-legales">{t('legal')}</Link><a href={agency.reviewsUrl} target="_blank" rel="noopener noreferrer">{t('reviews')}</a></div>
+  </div>
+  <div className="container footer-bottom"><span>© {new Date().getFullYear()} {agency.name} · {agency.city}</span><span>{t('demoNotice')}</span></div>
+ </footer>
+}
 
 
