@@ -20,10 +20,23 @@ function pdfUrl(item: SavedContract, preview = false) {
 }
 
 function PdfActions({ item }: { item: SavedContract }) {
-  return <div className="contract-actions">
-    <a className="cb-button cb-button-primary" href={pdfUrl(item)}><Download size={16} aria-hidden="true" /> Télécharger le PDF</a>
-    <a className="cb-button cb-button-secondary" href={pdfUrl(item, true)} target="_blank" rel="noopener noreferrer"><Printer size={16} aria-hidden="true" /> Ouvrir pour imprimer</a>
-  </div>
+  const [showDownloadHelp, setShowDownloadHelp] = useState(false)
+  const preview = pdfUrl(item, true)
+  return <>
+    <div className="contract-actions">
+      <a className="cb-button cb-button-primary" href={pdfUrl(item)} download onClick={() => setShowDownloadHelp(true)}>
+        <Download size={16} aria-hidden="true" /> Télécharger le PDF
+      </a>
+      <a className="cb-button cb-button-secondary" href={preview} target="_blank" rel="noopener noreferrer">
+        <Printer size={16} aria-hidden="true" /> Ouvrir pour imprimer
+      </a>
+    </div>
+    {showDownloadHelp && <p className="contract-download-help" role="status">
+      Vérifiez le dossier Téléchargements. Sur iPhone, si le fichier n’y apparaît pas,{' '}
+      <a href={preview} target="_blank" rel="noopener noreferrer">ouvrez le PDF</a>{' '}
+      puis choisissez Partager → Enregistrer dans Fichiers.
+    </p>}
+  </>
 }
 
 function Field({ name, label, type = 'text', required = false, defaultValue }: {

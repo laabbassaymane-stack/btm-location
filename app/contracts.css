@@ -141,6 +141,17 @@
   margin-top: 16px;
 }
 
+.contract-app .contract-download-help {
+  margin: 10px 0 0;
+  color: var(--cb-secondary);
+  font-size: 13px;
+}
+
+.contract-download-help a {
+  color: var(--cb-text);
+  text-decoration: underline;
+}
+
 .contract-archive {
   display: grid;
   gap: 12px;
