@@ -1,7 +1,7 @@
 'use client'
 
 import Image from 'next/image'
-import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent, type PointerEvent } from 'react'
 import { Archive as ArchiveIcon, Download, FilePlus2, LockKeyhole, LogOut, Moon, Printer, Sun } from 'lucide-react'
 import { adminClient } from '@/lib/admin-client'
 import { formatCasablanca } from '@/lib/casablanca-time'
@@ -19,19 +19,75 @@ function pdfUrl(item: SavedContract, preview = false) {
   return `${endpoint}?${params}`
 }
 
+function isIOSHomeScreenApp() {
+  const iosNavigator = navigator as Navigator & { standalone?: boolean }
+  if (iosNavigator.standalone) return true
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent)
+    || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
+  return isIOS && window.matchMedia('(display-mode: standalone)').matches
+}
+
 function PdfActions({ item }: { item: SavedContract }) {
   const [showDownloadHelp, setShowDownloadHelp] = useState(false)
+  const [preparedPdf, setPreparedPdf] = useState<File | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [downloadError, setDownloadError] = useState('')
+  const download = pdfUrl(item)
   const preview = pdfUrl(item, true)
+
+  async function downloadPdf(event: MouseEvent<HTMLAnchorElement>) {
+    setShowDownloadHelp(true)
+    if (!isIOSHomeScreenApp() || !navigator.share || !navigator.canShare) return
+
+    event.preventDefault()
+    if (busy) return
+    setBusy(true)
+    setDownloadError('')
+    let file = preparedPdf
+    try {
+      if (!file) {
+        const response = await fetch(download, { cache: 'no-store' })
+        if (!response.ok || !response.headers.get('content-type')?.startsWith('application/pdf')) {
+          throw new Error('Téléchargement indisponible. Actualisez la page, puis réessayez.')
+        }
+        const filename = `Contrat-${item.reference.replace(/[^a-z0-9_-]/gi, '-').slice(0, 80)}.pdf`
+        file = new File([await response.blob()], filename, { type: 'application/pdf' })
+      }
+      const shareData = { files: [file] }
+      if (!navigator.canShare(shareData)) {
+        setDownloadError('Ouvrez le site dans Safari pour enregistrer le PDF.')
+        return
+      }
+      setPreparedPdf(file)
+      // A slow fetch can consume the user gesture. The prepared file can be shared on the next tap.
+      if (!preparedPdf && navigator.userActivation?.isActive === false) return
+      await navigator.share(shareData)
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return
+      if (file && !preparedPdf && error instanceof DOMException && error.name === 'NotAllowedError') return
+      setDownloadError(error instanceof Error && !(error instanceof DOMException)
+        ? error.message
+        : 'Le partage est indisponible. Ouvrez le PDF dans Safari.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return <>
     <div className="contract-actions">
-      <a className="cb-button cb-button-primary" href={pdfUrl(item)} download onClick={() => setShowDownloadHelp(true)}>
-        <Download size={16} aria-hidden="true" /> Télécharger le PDF
+      <a className="cb-button cb-button-primary" href={download} download onClick={downloadPdf} aria-busy={busy}>
+        <Download size={16} aria-hidden="true" />
+        {busy ? 'Préparation du PDF…' : preparedPdf ? 'Enregistrer dans Fichiers' : 'Télécharger le PDF'}
       </a>
       <a className="cb-button cb-button-secondary" href={preview} target="_blank" rel="noopener noreferrer">
         <Printer size={16} aria-hidden="true" /> Ouvrir pour imprimer
       </a>
     </div>
-    {showDownloadHelp && <p className="contract-download-help" role="status">
+    {downloadError && <p className="contract-download-help" role="alert">{downloadError}</p>}
+    {preparedPdf && <p className="contract-download-help" role="status">
+      Dans le menu de partage, choisissez Enregistrer dans Fichiers.
+    </p>}
+    {showDownloadHelp && !preparedPdf && !busy && <p className="contract-download-help" role="status">
       Vérifiez le dossier Téléchargements. Sur iPhone, si le fichier n’y apparaît pas,{' '}
       <a href={preview} target="_blank" rel="noopener noreferrer">ouvrez le PDF</a>{' '}
       puis choisissez Partager → Enregistrer dans Fichiers.
