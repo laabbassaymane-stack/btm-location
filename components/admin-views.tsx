@@ -12,6 +12,7 @@ import { adminClient } from '@/lib/admin-client'
 import { createActivationClient } from '@/lib/supabase/client'
 import { bookingStatusLabel, dateTime, moneyDh, paymentStatusLabel, vehicleStatusLabel, type BookingStatus, type StaffAccount, type StaffClient, type StaffPayment, type StaffReservation, type StaffVehicle, type VehicleFormInput } from '@/lib/admin-types'
 import { AdminHeading, AdminMessage, useAdmin } from './admin-shell'
+import { AdminLoginPanel } from './admin-login-panel'
 import { ContractLink } from './contract-link'
 import { useContentReveal } from '@/lib/use-content-reveal'
 import { AdminReservationCreate } from './admin-reservation-create'
@@ -40,18 +41,11 @@ function Loading(){return <div className="cb-empty-screen" role="status">Chargem
 export function AdminLogin() {
   const router=useRouter()
   const { user, loading, error:configurationError, acceptSession }=useAdmin()
-  const [email,setEmail]=useState('')
-  const [password,setPassword]=useState('')
-  const [pending,setPending]=useState(false)
-  const [error,setError]=useState('')
   useEffect(() => { if (!loading && user) router.replace(user.source==='cms'?'/gestion/contenu':'/gestion') }, [loading,user,router])
-  async function submit(event:FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setPending(true); setError('')
-    try { const result=await adminClient.login(email.trim(),password); setPassword(''); acceptSession(result.user); window.location.assign(result.user.source==='cms'?'/gestion/contenu':'/gestion') }
-    catch (cause) { setError(cause instanceof Error ? cause.message : 'Connexion impossible.') }
-    finally { setPending(false) }
-  }
-  return <div className="admin-login-page"><div className="admin-login-card"><Link href="/" className="admin-login-brand">BTM <b>DRIVE</b><small>ESPACE DE GESTION</small></Link><span className="admin-eyebrow">ACCÈS ÉQUIPE</span><h1>Bienvenue à l’agence.</h1><p>Connectez-vous avec le compte fourni par le propriétaire. Votre rôle détermine les actions disponibles.</p>{configurationError&&<AdminMessage>{configurationError}</AdminMessage>}{error&&<AdminMessage>{error}</AdminMessage>}<form onSubmit={submit}><label>Adresse de connexion<input type="email" autoComplete="username" required value={email} onChange={event=>setEmail(event.target.value)}/></label><label>Mot de passe<input type="password" autoComplete="current-password" required value={password} onChange={event=>setPassword(event.target.value)}/></label><button className="btn btn-red full-width" type="submit" disabled={pending}>{pending?'Connexion en cours…':'Se connecter'} <ArrowRight size={17}/></button></form><Link className="admin-back-link" href="/">← Retour au site public</Link></div><div className="admin-login-aside"><span>BTM DRIVE</span><h2>Vos opérations, au même endroit.</h2><p>Demandes, réservations, véhicules et paiements selon vos autorisations.</p><div><ShieldCheck size={18}/> Accès contrôlé par le backend</div></div></div>
+  return <AdminLoginPanel configurationError={configurationError} onAuthenticated={next=>{
+    acceptSession(next)
+    window.location.assign(next.source==='cms'?'/gestion/contenu':'/gestion')
+  }}/>
 }
 
 export function AdminActivation() {

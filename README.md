@@ -1,5 +1,30 @@
 # BTM-CAR — application de location de voitures
 
+## Édition contrats
+
+Après connexion, les comptes Supabase actifs `owner` et `receptionist` ouvrent
+directement le formulaire. Les deux comptes peuvent créer, consulter et télécharger
+les nouveaux contrats. L’enregistrement conserve le PDF du formulaire BTM DRIVE et
+l’identité du membre du personnel qui l’a enregistré. Les anciens contrats signés
+restent consultables selon les droits existants.
+
+Le locataire peut signer à l’écran avant l’enregistrement ou sur papier après
+impression. Le contrat enregistré est verrouillé et apparaît dans « Contrats
+enregistrés », avec le téléchargement et l’ouverture du PDF pour impression.
+
+Pour déployer cette édition, conserver le projet Supabase et la base Neon existants.
+Renseigner `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` et
+`DATABASE_URL` dans l’environnement Vercel. La connexion Neon doit pouvoir créer
+la table et les protections de l’archive à la première utilisation. En local,
+`npm ci` puis `npm run dev` démarrent l’application. Sans `DATABASE_URL`, un
+stockage SQLite local est utilisé. Le test isolé de l’archive se lance avec
+`node tests/issued-contract.integration.mjs`.
+
+## Application historique
+
+Les sections suivantes documentent l’application historique. Ses écrans et API
+sont désactivés dans cette édition.
+
 Site public responsive et espace de gestion pour l’agence **BTM-CAR** à Casablanca, construits avec **Next.js 16, React 19, TypeScript et Supabase**. Supabase fournit l’authentification du personnel, le catalogue opérationnel, les réservations, la disponibilité, les paiements simulés et les politiques d’accès. Le propriétaire peut également modifier les coordonnées, horaires, lieux, options, réductions, médias, avis et textes publics depuis `/gestion/contenu`. Le paiement reste une démonstration : aucune donnée bancaire ni transaction réelle n’est traitée.
 
 ## Démarrer

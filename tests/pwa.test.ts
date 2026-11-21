@@ -2,9 +2,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
-import manifest from '../app/manifest'
+import type { MetadataRoute } from 'next'
 
 const source = readFileSync('public/sw.js', 'utf8')
+const manifest = JSON.parse(readFileSync('public/manifest.webmanifest', 'utf8')) as MetadataRoute.Manifest
 function worker() {
   const listeners: Record<string, (event: any) => void> = {}
   const entries = new Map<string, Response>()
@@ -35,7 +36,7 @@ function worker() {
 }
 
 test('manifest has public identity, unrestricted orientation and launcher icons', () => {
-  const value = manifest()
+  const value = manifest
   assert.equal(value.id, '/'); assert.equal(value.start_url, '/'); assert.equal(value.scope, '/')
   assert.equal(value.name, 'BTM DRIVE'); assert.equal(value.short_name, 'BTM DRIVE'); assert.equal(value.display, 'standalone')
   assert.equal(value.orientation, undefined); assert.equal(value.shortcuts, undefined)

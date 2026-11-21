@@ -1,6 +1,8 @@
 import { createClient } from "@/lib/supabase/server"
+import { validOrigin } from "@/lib/admin-backend"
 
 export async function POST(request: Request) {
+  if (!validOrigin(request)) return Response.json({ message: "Origine non autorisée." }, { status: 403 })
   const body = await request.json().catch(() => null)
 
   const email =

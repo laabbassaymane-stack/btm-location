@@ -18,7 +18,7 @@
     "test:partners": "node tests/partner-assignment.integration.mjs",
     "test:extensions": "node tests/rental-extension.integration.mjs",
     "test:hardening:db": "node tests/workflow-hardening.database.mjs",
-    "lint": "eslint app/layout.tsx app/reservation components/site-shell.tsx components/public-pages.tsx components/shared.tsx components/info-pages.tsx components/booking-page.tsx components/contract-signing.tsx tailwind.config.ts"
+    "lint": "eslint --no-ignore app/*.contract.tsx app/api/gestion/*/route.contract.ts components/admin-login-panel.tsx components/contract-workspace.tsx lib/issued-contract-store.ts proxy.contract.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",
