@@ -147,11 +147,6 @@
   font-size: 13px;
 }
 
-.contract-download-help a {
-  color: var(--cb-text);
-  text-decoration: underline;
-}
-
 .contract-archive {
   display: grid;
   gap: 12px;

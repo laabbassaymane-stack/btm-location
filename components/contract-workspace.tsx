@@ -1,7 +1,7 @@
 'use client'
 
 import Image from 'next/image'
-import { useEffect, useRef, useState, type FormEvent, type MouseEvent, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react'
 import { Archive as ArchiveIcon, Download, FilePlus2, LockKeyhole, LogOut, Moon, Printer, Sun } from 'lucide-react'
 import { adminClient } from '@/lib/admin-client'
 import { formatCasablanca } from '@/lib/casablanca-time'
@@ -28,19 +28,15 @@ function isIOSHomeScreenApp() {
 }
 
 function PdfActions({ item }: { item: SavedContract }) {
-  const [showDownloadHelp, setShowDownloadHelp] = useState(false)
+  const [showFilesHelp, setShowFilesHelp] = useState(false)
   const [preparedPdf, setPreparedPdf] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
   const [downloadError, setDownloadError] = useState('')
   const download = pdfUrl(item)
   const preview = pdfUrl(item, true)
+  const filename = `Contrat-${item.reference.replace(/[^a-z0-9_-]/gi, '-').slice(0, 80)}.pdf`
 
-  async function downloadPdf(event: MouseEvent<HTMLAnchorElement>) {
-    setShowDownloadHelp(true)
-    if (!isIOSHomeScreenApp() || !navigator.share || !navigator.canShare) return
-
-    event.preventDefault()
-    if (busy) return
+  async function sharePdf() {
     setBusy(true)
     setDownloadError('')
     let file = preparedPdf
@@ -50,12 +46,11 @@ function PdfActions({ item }: { item: SavedContract }) {
         if (!response.ok || !response.headers.get('content-type')?.startsWith('application/pdf')) {
           throw new Error('Téléchargement indisponible. Actualisez la page, puis réessayez.')
         }
-        const filename = `Contrat-${item.reference.replace(/[^a-z0-9_-]/gi, '-').slice(0, 80)}.pdf`
         file = new File([await response.blob()], filename, { type: 'application/pdf' })
       }
       const shareData = { files: [file] }
-      if (!navigator.canShare(shareData)) {
-        setDownloadError('Ouvrez le site dans Safari pour enregistrer le PDF.')
+      if (!navigator.canShare?.(shareData) || !navigator.share) {
+        setDownloadError('Ouvrez le PDF pour imprimer, puis choisissez Partager → Enregistrer dans Fichiers.')
         return
       }
       setPreparedPdf(file)
@@ -67,7 +62,7 @@ function PdfActions({ item }: { item: SavedContract }) {
       if (file && !preparedPdf && error instanceof DOMException && error.name === 'NotAllowedError') return
       setDownloadError(error instanceof Error && !(error instanceof DOMException)
         ? error.message
-        : 'Le partage est indisponible. Ouvrez le PDF dans Safari.')
+        : 'Le partage est indisponible. Ouvrez le PDF pour imprimer, puis choisissez Partager → Enregistrer dans Fichiers.')
     } finally {
       setBusy(false)
     }
@@ -75,23 +70,25 @@ function PdfActions({ item }: { item: SavedContract }) {
 
   return <>
     <div className="contract-actions">
-      <a className="cb-button cb-button-primary" href={download} download onClick={downloadPdf} aria-busy={busy}>
-        <Download size={16} aria-hidden="true" />
-        {busy ? 'Préparation du PDF…' : preparedPdf ? 'Enregistrer dans Fichiers' : 'Télécharger le PDF'}
+      <a className="cb-button cb-button-primary" href={download} download={filename}
+        onClick={() => setShowFilesHelp(isIOSHomeScreenApp())}>
+        <Download size={16} aria-hidden="true" /> Télécharger le PDF
       </a>
       <a className="cb-button cb-button-secondary" href={preview} target="_blank" rel="noopener noreferrer">
         <Printer size={16} aria-hidden="true" /> Ouvrir pour imprimer
       </a>
     </div>
-    {downloadError && <p className="contract-download-help" role="alert">{downloadError}</p>}
-    {preparedPdf && <p className="contract-download-help" role="status">
-      Dans le menu de partage, choisissez Enregistrer dans Fichiers.
-    </p>}
-    {showDownloadHelp && !preparedPdf && !busy && <p className="contract-download-help" role="status">
-      Vérifiez le dossier Téléchargements. Sur iPhone, si le fichier n’y apparaît pas,{' '}
-      <a href={preview} target="_blank" rel="noopener noreferrer">ouvrez le PDF</a>{' '}
-      puis choisissez Partager → Enregistrer dans Fichiers.
-    </p>}
+    {showFilesHelp && <div className="contract-download-help">
+      {typeof navigator.share === 'function' && typeof navigator.canShare === 'function' ? <>
+        <button type="button" className="cb-button cb-button-secondary" disabled={busy} onClick={sharePdf}>
+          {busy ? 'Préparation du PDF…' : 'Enregistrer dans Fichiers'}
+        </button>
+        <p role="status">{preparedPdf
+          ? 'Dans le menu de partage, choisissez Enregistrer dans Fichiers.'
+          : 'Si le téléchargement ne démarre pas, utilisez le partage pour enregistrer le PDF.'}</p>
+      </> : <p>Ouvrez le PDF pour imprimer, puis choisissez Partager → Enregistrer dans Fichiers.</p>}
+      {downloadError && <p role="alert">{downloadError}</p>}
+    </div>}
   </>
 }
 
@@ -268,7 +265,7 @@ function Archive({ saved }: { saved: SavedContract | null }) {
     {saved && <section className="cb-card contract-panel contract-saved">
       <h2 role="status"><LockKeyhole size={17} aria-hidden="true" /> Contrat enregistré et verrouillé</h2>
       <p>{saved.customer} · {saved.reference}</p>
-      <PdfActions item={saved} />
+      <PdfActions key={saved.id} item={saved} />
     </section>}
     {error && <div className="cb-card contract-panel">
       <p role="alert" className="contract-error">{error}</p>
