@@ -12,6 +12,8 @@ import { signatureRecord } from './signature-store'
 type Actor = { id: string; name: string }
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 const columns = 'id, reference, customer, issued_at, issued_by_name'
+// Every contract issued before the numbered series used a BTM- prefix.
+const numberedSeries = "reference NOT LIKE 'BTM-%'"
 let initialized: Promise<unknown> | undefined
 
 function schema() {
@@ -135,47 +137,54 @@ export async function issueContract(actor: Actor, form: FormData) {
   const [{ content }, setting] = await Promise.all([contentRecord(), signatureRecord()])
   const { agency } = content
   const issuedAt = new Date().toISOString()
-  const contract: Contract = {
-    ...input, id, reservationId: '', reference: `BTM-${signatureDigest(id).slice(0, 14).toUpperCase()}`,
-    createdAt: issuedAt, expiresAt: '', bookingHash: '', templateVersion: 2,
-    minimumLicenseYears: MIN_LICENSE_YEARS,
-    agency: { name: agency.name, address: agency.address, phone: agency.phoneDisplay, email: agency.email },
-    terms: setting?.contractEnabled ? setting.contractTerms.replace(/caution/gi, 'franchise assurance') : '',
-    agencySignature: { name: '', role: '', image: '', revision: 0 },
-    clientSignature: null,
-  }
-  if (signature) {
-    contract.clientSignature = {
-      name: input.customer.name, image: signature, signedAt: issuedAt,
-      consent: 'J’accepte d’apposer ma signature sur ce contrat.', documentHash: signatureDigest(JSON.stringify(contract)),
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const [latest] = await query(`SELECT reference FROM issued_rental_contracts
+      WHERE ${numberedSeries} ORDER BY CAST(reference AS BIGINT) DESC LIMIT 1`)
+    const reference = String(BigInt(String(latest?.reference ?? '0')) + BigInt(1))
+    const contract: Contract = {
+      ...input, id, reservationId: '', reference,
+      createdAt: issuedAt, expiresAt: '', bookingHash: '', templateVersion: 2,
+      minimumLicenseYears: MIN_LICENSE_YEARS,
+      agency: { name: agency.name, address: agency.address, phone: agency.phoneDisplay, email: agency.email },
+      terms: setting?.contractEnabled ? setting.contractTerms.replace(/caution/gi, 'franchise assurance') : '',
+      agencySignature: { name: '', role: '', image: '', revision: 0 },
+      clientSignature: null,
     }
-  }
-  let pdf
-  try {
-    pdf = await originalContractPdf(contract, { issuedForPrint: true })
-  } catch (error) {
-    if (error instanceof Error && error.message === 'Unsupported character in receipt text') {
-      throw new BackendError('Un caractère saisi ne peut pas être imprimé dans le PDF.', 400)
+    if (signature) {
+      contract.clientSignature = {
+        name: input.customer.name, image: signature, signedAt: issuedAt,
+        consent: 'J’accepte d’apposer ma signature sur ce contrat.', documentHash: signatureDigest(JSON.stringify(contract)),
+      }
     }
-    throw error
+    let pdf
+    try {
+      pdf = await originalContractPdf(contract, { issuedForPrint: true })
+    } catch (error) {
+      if (error instanceof Error && error.message === 'Unsupported character in receipt text') {
+        throw new BackendError('Un caractère saisi ne peut pas être imprimé dans le PDF.', 400)
+      }
+      throw error
+    }
+    // Only a committed PDF consumes a number. A competing save retries with the next reference.
+    const [row] = await query(
+      `INSERT INTO issued_rental_contracts
+        (id, reference, customer, issued_at, issued_by, issued_by_name, request_hash, snapshot, pdf, pdf_hash)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        ON CONFLICT DO NOTHING RETURNING ${columns}`,
+      [id, reference, input.customer.name, issuedAt, actor.id, actor.name, requestHash,
+        JSON.stringify(contract), Buffer.from(pdf).toString('base64'), digestPdf(pdf)],
+    )
+    if (row) return metadata(row)
+    const concurrent = await existing()
+    if (concurrent) return concurrent
   }
-  const [row] = await query(
-    `INSERT INTO issued_rental_contracts
-      (id, reference, customer, issued_at, issued_by, issued_by_name, request_hash, snapshot, pdf, pdf_hash)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-      ON CONFLICT (id) DO NOTHING RETURNING ${columns}`,
-    [id, contract.reference, input.customer.name, issuedAt, actor.id, actor.name, requestHash,
-      JSON.stringify(contract), Buffer.from(pdf).toString('base64'), digestPdf(pdf)],
-  )
-  if (row) return metadata(row)
-  const concurrent = await existing()
-  if (!concurrent) throw new BackendError('Enregistrement indisponible. Réessayez.', 503)
-  return concurrent
+  throw new BackendError('Enregistrement indisponible. Réessayez.', 503)
 }
 
 export async function issuedContractArchive() {
   await schema()
-  return (await query(`SELECT ${columns} FROM issued_rental_contracts ORDER BY issued_at DESC, id DESC`)).map(metadata)
+  return (await query(`SELECT ${columns} FROM issued_rental_contracts
+    WHERE ${numberedSeries} ORDER BY CAST(reference AS BIGINT) DESC`)).map(metadata)
 }
 
 export async function issuedContractPdf(id: string) {

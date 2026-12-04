@@ -1,7 +1,6 @@
 import { BackendError, validOrigin } from '@/lib/admin-backend'
-import { archivedContract, contractArchive } from '@/lib/contract-store'
+import { archivedContract } from '@/lib/contract-store'
 import { contractPdf } from '@/lib/contract-pdf'
-import { readDatabaseIds } from '@/lib/database-pages'
 import { issueContract, issuedContractArchive, issuedContractPdf } from '@/lib/issued-contract-store'
 import { limitedFormData } from '@/lib/limited-form-data'
 import { operationsActor } from '@/lib/operations-store'
@@ -64,21 +63,7 @@ export async function GET(request: Request) {
           'Content-Disposition': `${disposition}; filename="Contrat-${document.reference.replace(/[^a-z0-9_-]/gi, '-').slice(0, 80)}.pdf"` },
       })
     }
-    const [items, archived] = await Promise.all([issuedContractArchive(), contractArchive()])
-    let visible: Set<string> | undefined
-    if (actor.role !== 'owner' && archived.length) {
-      const db = await createClient()
-      const reservations = await readDatabaseIds(archived.map(item => item.reservationId), (ids, after, size) => {
-        let page = db.from('reservations').select('id').in('id', ids).order('id').limit(size)
-        if (after) page = page.gt('id', after)
-        return page
-      })
-      visible = new Set(reservations.map(row => row.id))
-    }
-    const legacy = archived.filter(item => !visible || visible.has(item.reservationId)).map(item => ({
-      id: item.id, reference: item.reference, customer: item.client, issuedAt: item.signedAt, legacy: true,
-    }))
-    return Response.json({ items: [...items, ...legacy].sort((a, b) => b.issuedAt.localeCompare(a.issuedAt)) }, { headers })
+    return Response.json({ items: await issuedContractArchive() }, { headers })
   } catch (error) {
     return failure(error)
   }

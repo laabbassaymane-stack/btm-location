@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
@@ -47,14 +47,27 @@ try {
       } }],
     })
     const { issueContract, issuedContractArchive, issuedContractPdf, query } = require(bundle)
+    assert.deepEqual(await issuedContractArchive(), [])
+    const oldId = randomUUID()
+    const oldPdf = await PDFDocument.create()
+    oldPdf.addPage()
+    const oldBytes = Buffer.from(await oldPdf.save())
+    await query(`INSERT INTO issued_rental_contracts
+      (id, reference, customer, issued_at, issued_by, issued_by_name, request_hash, snapshot, pdf, pdf_hash)
+      VALUES ($1, 'BTM-OLD', 'Ancien contrat', '2026-01-01', 'old', 'Old', '', '{}', $2, $3)`,
+    [oldId, oldBytes.toString('base64'), createHash('sha256').update(oldBytes).digest('hex')])
+    assert.deepEqual(await issuedContractArchive(), [])
     const form = rental()
     const [saved, repeated] = await Promise.all([issueContract(staff, form), issueContract(staff, form)])
     assert.deepEqual(saved, repeated)
+    assert.equal(saved.reference, '1')
     assert.equal(saved.issuedBy, staff.name)
     assert.equal((await issuedContractArchive()).length, 1)
     const original = await issuedContractPdf(saved.id)
-    assert.equal((await PDFDocument.load(original.bytes)).getPageCount(), 3)
-    const [record] = await query('SELECT snapshot FROM issued_rental_contracts')
+    const document = await PDFDocument.load(original.bytes)
+    assert.equal(document.getPageCount(), 3)
+    assert.equal(document.getTitle(), 'Contrat BTM DRIVE 1')
+    const [record] = await query('SELECT snapshot FROM issued_rental_contracts WHERE id = $1', [saved.id])
     const snapshot = JSON.parse(record.snapshot)
     assert.equal(snapshot.clientSignature, null)
     assert.equal(snapshot.displayAmounts.dailyRate, '300.50')
@@ -73,10 +86,12 @@ try {
     signed.set('signature', 'data:image/png;base64,' + Buffer.from(UPNG.encode([pixels.buffer], 400, 100, 0)).toString('base64'))
     await assert.rejects(issueContract(staff, signed), { status: 400 })
     signed.set('consent', 'on')
-    const signedItem = await issueContract(staff, signed)
+    const [signedItem, otherItem] = await Promise.all([issueContract(staff, signed), issueContract(staff, rental())])
+    assert.deepEqual([signedItem.reference, otherItem.reference].sort(), ['2', '3'])
     const [signedRecord] = await query('SELECT snapshot FROM issued_rental_contracts WHERE id = $1', [signedItem.id])
     assert.ok(JSON.parse(signedRecord.snapshot).clientSignature.image)
-    assert.equal((await issuedContractArchive()).length, 2)
+    assert.deepEqual((await issuedContractArchive()).map(item => item.reference), ['3', '2', '1'])
+    assert.deepEqual(Buffer.from((await issuedContractPdf(oldId)).bytes), oldBytes)
     console.log(`PASS ${database}: issued PDF, idempotent save, database lock and optional signature`)
   }
 } finally {
