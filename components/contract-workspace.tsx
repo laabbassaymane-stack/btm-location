@@ -70,7 +70,7 @@ function PdfActions({ item }: { item: SavedContract }) {
 
   return <>
     <div className="contract-actions">
-      <a className="cb-button cb-button-primary" href={download} download={filename}
+      <a className="cb-button cb-button-primary" href={`${download}&download=1`} download={filename}
         onClick={() => setShowFilesHelp(isIOSHomeScreenApp())}>
         <Download size={16} aria-hidden="true" /> Télécharger le PDF
       </a>

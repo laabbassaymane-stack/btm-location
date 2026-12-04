@@ -55,9 +55,12 @@ export async function GET(request: Request) {
         }
         document = { reference: legacy.reference, bytes: new Uint8Array(await contractPdf(legacy)) }
       }
-      const disposition = searchParams.get('view') === '1' ? 'inline' : 'attachment'
+      const preview = searchParams.get('view') === '1'
+      const disposition = preview ? 'inline' : 'attachment'
+      // Explicit downloads should not be dispatched to the browser's inline PDF handler.
+      const contentType = !preview && searchParams.get('download') === '1' ? 'application/octet-stream' : 'application/pdf'
       return new Response(new Uint8Array(document.bytes), {
-        headers: { ...headers, 'Content-Type': 'application/pdf',
+        headers: { ...headers, 'Content-Type': contentType, 'Content-Length': String(document.bytes.byteLength),
           'Content-Disposition': `${disposition}; filename="Contrat-${document.reference.replace(/[^a-z0-9_-]/gi, '-').slice(0, 80)}.pdf"` },
       })
     }
