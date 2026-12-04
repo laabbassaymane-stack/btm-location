@@ -37,6 +37,10 @@ function PdfActions({ item }: { item: SavedContract }) {
   const filename = `Contrat-${item.reference.replace(/[^a-z0-9_-]/gi, '-').slice(0, 80)}.pdf`
 
   async function sharePdf() {
+    if (typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function') {
+      setDownloadError('Le partage de fichiers est indisponible dans ce navigateur. Téléchargez le PDF pour le joindre.')
+      return
+    }
     setBusy(true)
     setDownloadError('')
     let file = preparedPdf
@@ -49,20 +53,24 @@ function PdfActions({ item }: { item: SavedContract }) {
         file = new File([await response.blob()], filename, { type: 'application/pdf' })
       }
       const shareData = { files: [file] }
-      if (!navigator.canShare?.(shareData) || !navigator.share) {
-        setDownloadError('Ouvrez le PDF pour imprimer, puis choisissez Partager → Enregistrer dans Fichiers.')
+      if (!navigator.canShare(shareData)) {
+        setDownloadError('Le partage de fichiers est indisponible dans ce navigateur. Téléchargez le PDF pour le joindre.')
         return
       }
       setPreparedPdf(file)
       // A slow fetch can consume the user gesture. The prepared file can be shared on the next tap.
       if (!preparedPdf && navigator.userActivation?.isActive === false) return
       await navigator.share(shareData)
+      setPreparedPdf(null)
     } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') return
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        setPreparedPdf(null)
+        return
+      }
       if (file && !preparedPdf && error instanceof DOMException && error.name === 'NotAllowedError') return
       setDownloadError(error instanceof Error && !(error instanceof DOMException)
         ? error.message
-        : 'Le partage est indisponible. Ouvrez le PDF pour imprimer, puis choisissez Partager → Enregistrer dans Fichiers.')
+        : 'Le partage est indisponible. Téléchargez le PDF pour le joindre.')
     } finally {
       setBusy(false)
     }
@@ -74,21 +82,20 @@ function PdfActions({ item }: { item: SavedContract }) {
         onClick={() => setShowFilesHelp(isIOSHomeScreenApp())}>
         <Download size={16} aria-hidden="true" /> Télécharger le PDF
       </a>
+      <button type="button" className="cb-button cb-button-secondary" disabled={busy} onClick={sharePdf}>
+        {busy ? 'Préparation du PDF…' : 'Partager le PDF'}
+      </button>
       <a className="cb-button cb-button-secondary" href={preview} target="_blank" rel="noopener noreferrer">
         <Printer size={16} aria-hidden="true" /> Ouvrir pour imprimer
       </a>
     </div>
-    {showFilesHelp && <div className="contract-download-help">
-      {typeof navigator.share === 'function' && typeof navigator.canShare === 'function' ? <>
-        <button type="button" className="cb-button cb-button-secondary" disabled={busy} onClick={sharePdf}>
-          {busy ? 'Préparation du PDF…' : 'Enregistrer dans Fichiers'}
-        </button>
-        <p role="status">{preparedPdf
-          ? 'Dans le menu de partage, choisissez Enregistrer dans Fichiers.'
-          : 'Si le téléchargement ne démarre pas, utilisez le partage pour enregistrer le PDF.'}</p>
-      </> : <p>Ouvrez le PDF pour imprimer, puis choisissez Partager → Enregistrer dans Fichiers.</p>}
-      {downloadError && <p role="alert">{downloadError}</p>}
-    </div>}
+    {preparedPdf && !busy && !downloadError && <p className="contract-download-help" role="status">
+      PDF prêt. Appuyez de nouveau sur Partager le PDF.
+    </p>}
+    {showFilesHelp && !preparedPdf && !busy && !downloadError && <p className="contract-download-help">
+      Si nécessaire, choisissez Enregistrer dans Fichiers depuis le menu de partage.
+    </p>}
+    {downloadError && <p className="contract-download-help" role="alert">{downloadError}</p>}
   </>
 }
 
