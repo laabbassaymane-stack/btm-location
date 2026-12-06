@@ -5,7 +5,7 @@ import { signatureDigest, validateSignature } from './agency-signature'
 import { casablancaTimeToIso } from './casablanca-time'
 import { contentRecord, query } from './cms-store'
 import { clientContractDetails, contractFields, contractPaperFields, MIN_LICENSE_YEARS, validateContractDetails } from './contract-details'
-import { originalContractPdf } from './contract-original-pdf'
+import { issuedContractDocument, IssuedPdfInputError } from './issued-contract-pdf'
 import type { Contract } from './contract-types'
 import { signatureRecord } from './signature-store'
 
@@ -22,6 +22,10 @@ function schema() {
       id TEXT PRIMARY KEY, reference TEXT NOT NULL UNIQUE, customer TEXT NOT NULL,
       issued_at TEXT NOT NULL, issued_by TEXT NOT NULL, issued_by_name TEXT NOT NULL,
       request_hash TEXT NOT NULL, snapshot TEXT NOT NULL, pdf TEXT NOT NULL, pdf_hash TEXT NOT NULL
+    )`)
+    await query(`CREATE TABLE IF NOT EXISTS removed_rental_contracts (
+      id TEXT PRIMARY KEY REFERENCES issued_rental_contracts(id),
+      removed_by TEXT NOT NULL, removed_at TEXT NOT NULL
     )`)
     if (process.env.DATABASE_URL) {
       await query(`CREATE OR REPLACE FUNCTION prevent_issued_contract_change() RETURNS trigger
@@ -158,8 +162,9 @@ export async function issueContract(actor: Actor, form: FormData) {
     }
     let pdf
     try {
-      pdf = await originalContractPdf(contract, { issuedForPrint: true })
+      pdf = await issuedContractDocument(contract)
     } catch (error) {
+      if (error instanceof IssuedPdfInputError) throw new BackendError(error.message, 400)
       if (error instanceof Error && error.message === 'Unsupported character in receipt text') {
         throw new BackendError('Un caractère saisi ne peut pas être imprimé dans le PDF.', 400)
       }
@@ -181,16 +186,32 @@ export async function issueContract(actor: Actor, form: FormData) {
   throw new BackendError('Enregistrement indisponible. Réessayez.', 503)
 }
 
-export async function issuedContractArchive() {
+export async function issuedContractArchive(removed = false) {
   await schema()
   return (await query(`SELECT ${columns} FROM issued_rental_contracts
-    WHERE ${numberedSeries} ORDER BY CAST(reference AS BIGINT) DESC`)).map(metadata)
+    WHERE ${numberedSeries} AND ${removed ? '' : 'NOT '}EXISTS (
+      SELECT 1 FROM removed_rental_contracts WHERE removed_rental_contracts.id = issued_rental_contracts.id
+    ) ORDER BY CAST(reference AS BIGINT) DESC`)).map(metadata)
 }
 
-export async function issuedContractPdf(id: string) {
+export async function setIssuedContractRemoved(id: string, actor: Actor, removed: boolean) {
+  if (!uuid.test(id)) throw new BackendError('Contrat introuvable.', 404)
+  await schema()
+  const [contract] = await query(`SELECT id FROM issued_rental_contracts WHERE id = $1 AND ${numberedSeries}`, [id])
+  if (!contract) throw new BackendError('Contrat introuvable.', 404)
+  if (removed) {
+    await query(`INSERT INTO removed_rental_contracts (id, removed_by, removed_at) VALUES ($1, $2, $3)
+      ON CONFLICT (id) DO NOTHING`, [id, actor.id, new Date().toISOString()])
+  } else {
+    await query('DELETE FROM removed_rental_contracts WHERE id = $1', [id])
+  }
+}
+
+export async function issuedContractPdf(id: string, includeRemoved = false) {
   if (!uuid.test(id)) return null
   await schema()
-  const [row] = await query('SELECT reference, pdf, pdf_hash FROM issued_rental_contracts WHERE id = $1', [id])
+  const [row] = await query(`SELECT reference, pdf, pdf_hash FROM issued_rental_contracts WHERE id = $1
+    ${includeRemoved ? '' : 'AND id NOT IN (SELECT id FROM removed_rental_contracts)'}`, [id])
   if (!row) return null
   const bytes = Buffer.from(String(row.pdf), 'base64')
   if (digestPdf(bytes) !== row.pdf_hash) throw new BackendError('Intégrité du PDF non vérifiée.', 503)

@@ -213,7 +213,7 @@ function ContractForm({ onSaved }: { onSaved: (item: SavedContract) => void }) {
             !['vehicleName', 'registration', 'insuranceExcess', 'driverIdentity', 'driverLicense', 'fuel'].includes(key)
             && !key.startsWith('partner')).map(([key, label]) => (
               <Field key={key} name={key} label={label}
-                type={/Km$|^(advance|balance)\d$/.test(key) ? 'number' :
+                type={/^extension[12]$/.test(key) ? 'datetime-local' : /Km$|^(advance|balance)\d$/.test(key) ? 'number' :
                   /Date$|Expiry$|^paymentDate\d$/.test(key) ? 'date' : 'text'} />
             ))}
           <label className="cb-field">Carburant
@@ -249,15 +249,20 @@ function ContractForm({ onSaved }: { onSaved: (item: SavedContract) => void }) {
   </form>
 }
 
-function Archive({ saved }: { saved: SavedContract | null }) {
+function Archive({ saved, canRemove, onRemoveSaved }: {
+  saved: SavedContract | null; canRemove: boolean; onRemoveSaved: () => void
+}) {
   const [items, setItems] = useState<SavedContract[] | null>(null)
   const [error, setError] = useState('')
+  const [actionError, setActionError] = useState('')
+  const [removed, setRemoved] = useState(false)
+  const [pending, setPending] = useState(false)
   const [retry, setRetry] = useState(0)
   useEffect(() => {
     const controller = new AbortController()
     async function load() {
       try {
-        const response = await fetch(endpoint, { cache: 'no-store', signal: controller.signal })
+        const response = await fetch(removed ? `${endpoint}?removed=1` : endpoint, { cache: 'no-store', signal: controller.signal })
         const data = await response.json()
         if (!response.ok) throw new Error(data.message)
         setItems(data.items)
@@ -267,24 +272,54 @@ function Archive({ saved }: { saved: SavedContract | null }) {
     }
     void load()
     return () => controller.abort()
-  }, [retry])
+  }, [removed, retry])
+
+  async function changeArchive(item: SavedContract) {
+    if (pending) return
+    if (!removed && !window.confirm(`Retirer le contrat n° ${item.reference} de la liste ? Vous pourrez le restaurer.`)) return
+    setPending(true)
+    setActionError('')
+    try {
+      const params = new URLSearchParams({ id: item.id, action: removed ? 'restore' : 'remove' })
+      const result = await fetch(`${endpoint}?${params}`, { method: 'PATCH' })
+      if (!result.ok) throw new Error((await result.json()).message)
+      setItems(values => values?.filter(value => value.id !== item.id) ?? null)
+      if (item.id === saved?.id) onRemoveSaved()
+    } catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : 'Action indisponible. Réessayez.')
+    } finally {
+      setPending(false)
+    }
+  }
+
+  function archiveAction(item: SavedContract) {
+    return canRemove && <Button variant="ghost" disabled={pending} onClick={() => void changeArchive(item)}>
+      {removed ? 'Restaurer' : 'Supprimer de la liste'}
+    </Button>
+  }
   return <>
-    {saved && <section className="cb-card contract-panel contract-saved">
+    {canRemove && <Button variant="ghost" disabled={pending} onClick={() => {
+      setItems(null); setError(''); setActionError(''); setRemoved(value => !value)
+    }}>{removed ? 'Voir les contrats enregistrés' : 'Voir les contrats supprimés'}</Button>}
+    {actionError && <p role="alert" className="contract-error">{actionError}</p>}
+    {saved && !removed && <section className="cb-card contract-panel contract-saved">
       <h2 role="status"><LockKeyhole size={17} aria-hidden="true" /> Contrat enregistré et verrouillé</h2>
       <p>{saved.customer} · {saved.reference}</p>
       <PdfActions key={saved.id} item={saved} />
+      {archiveAction(saved)}
     </section>}
     {error && <div className="cb-card contract-panel">
       <p role="alert" className="contract-error">{error}</p>
       <Button onClick={() => { setError(''); setRetry(retry + 1) }}>Réessayer</Button>
     </div>}
     {!items && !error && <p role="status">Chargement des contrats…</p>}
-    {items?.length === 0 && <p>Aucun contrat enregistré.</p>}
+    {items?.length === 0 && <p>{removed ? 'Aucun contrat supprimé.' : 'Aucun contrat enregistré.'}</p>}
     {items && <ul className="contract-archive">
       {items.filter(item => item.id !== saved?.id).map(item => <li className="cb-card contract-panel" key={item.id}>
         <h2>{item.customer}</h2>
         <p>{item.reference} · {formatCasablanca(item.issuedAt)}{item.issuedBy && ` · ${item.issuedBy}`}</p>
         <PdfActions item={item} />
+        {archiveAction(item)}
       </li>)}
     </ul>}
   </>
@@ -368,7 +403,7 @@ export function ContractWorkspace({ staff }: { staff: { name: string; role: stri
         <div hidden={page !== 'new'}>
           <ContractForm key={saved?.id ?? 'first'} onSaved={item => { setSaved(item); navigate('archive') }} />
         </div>
-        {page === 'archive' && <Archive saved={saved} />}
+        {page === 'archive' && <Archive saved={saved} canRemove={staff.role === 'owner'} onRemoveSaved={() => setSaved(null)} />}
       </main>
     </div>
     <BottomNav aria-label="Contrats">{navigation}</BottomNav>
