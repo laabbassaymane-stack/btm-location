@@ -12,6 +12,18 @@ Le locataire peut signer à l’écran avant l’enregistrement ou sur papier ap
 impression. Le contrat enregistré est verrouillé et apparaît dans « Contrats
 enregistrés », avec le téléchargement et l’ouverture du PDF pour impression.
 
+Chaque contrat enregistré affiche son montant et propose deux actions séparées du contrat :
+
+- **Facture** (propriétaire uniquement, facultative) : facture BTM DRIVE avec H.T, TVA 20 % et
+  T.T.C, numérotée à la suite (`FB000014`, `FB000015`…). Le premier numéro est demandé une seule
+  fois. Une facture enregistrée est verrouillée ; elle peut être annulée, son numéro est conservé.
+- **Prolonger** (propriétaire et réceptionniste) : avenant lié au contrat, suivi d’une copie du
+  contrat avec la case Prolongation remplie. Le PDF d’origine n’est jamais modifié. Si le contrat
+  est déjà facturé, la prolongation se facture séparément.
+
+Les tables nécessaires sont créées automatiquement à la première utilisation. Le test se lance
+avec `node tests/contract-documents.integration.mjs`.
+
 Pour déployer cette édition, conserver le projet Supabase et la base Neon existants.
 Renseigner `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` et
 `DATABASE_URL` dans l’environnement Vercel. La connexion Neon doit pouvoir créer
@@ -120,3 +132,5 @@ Les tables `agency_signature_versions`, `receipt_signature_snapshots` et `rental
 ## Exploitation quotidienne
 
 Les modules départ/retour, entretien, dépenses, agences partenaires, accidents/amendes, documents privés, alertes, factures et rentabilité sont accessibles depuis le menu de gestion. Voir [le guide des opérations](docs/operations.md) pour les parcours, permissions, stockage, exports et la migration de sécurité du planning à appliquer sur Supabase.
+#   B T M - - C A R  
+ 
